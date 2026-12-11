@@ -15,7 +15,7 @@ import { useCollection } from './contexts/CollectionContext';
 import { useOpenCollection } from './contexts/OpenCollectionContext';
 import { usePanes } from './contexts/PanesContext';
 import { useValidation } from './contexts/ValidationContext';
-import { alertSeverity } from './validation/severity';
+import { alertSeverity, isProblem } from './validation/severity';
 import RuleLinks from './RuleLinks';
 
 interface CollectionListItemHeaderProps {
@@ -175,7 +175,8 @@ const CollectionsList = () => {
                 ? (validationResult.collectionErrors[collection.id] ?? [])
                 : undefined
             }
-            hasErrors={!!(validationResult.collectionErrors && validationResult.collectionErrors[collection.id])}
+            // Notes aren't issues
+            hasErrors={(validationResult.collectionErrors?.[collection.id] ?? []).some(isProblem)}
             fallbackLicense={license}
           />
           {/* Below the row's button rather than in it, since a button can't hold a button, and clear of a long title */}

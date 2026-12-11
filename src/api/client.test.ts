@@ -73,6 +73,39 @@ describe('getCollections', () => {
     }
   });
 
+  it('says which declared class it couldn’t read, with the conformance findings (KNMI’s Common Part 1 core)', async () => {
+    const API = 'https://edr10.example/edr';
+    const typo = 'http://www.opengis.net/spec/ogcapi-common-1/1.0.conf/core';
+    serve({
+      [`${API}/?f=json`]: { links: [{ rel: 'data', href: `${API}/collections` }, { rel: 'conformance', href: `${API}/conformance` }] },
+      [`${API}/conformance?f=json`]: { conformsTo: ['http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf/core', typo] },
+      [`${API}/collections?f=json`]: { links: [], collections: [] },
+    });
+    const { validation } = await getCollections(API);
+    const found = validation.errors?.filter(error => error.title === 'Unknown Conformance Class') ?? [];
+    expect(found.map(error => [error.section, error.severity])).toEqual([['conformance', 'warning']]);
+    expect(found[0].message.startsWith(`"${typo}" isn't a conformance class`)).toBe(true);
+    // Read against what loaded: EDR 1.0's schemas did, Common Part 1's didn't
+    expect(validation.collectionsValidation?.schemaResults?.map(result => result.schema)).toEqual(['OGC API EDR Part 1 v1.0 (1.0.1 corrigendum schemas)']);
+    expect(found[0].message.endsWith('So no OGC API Common Part 1 schema checked this API.')).toBe(true);
+    // The conformance's own findings, which its verdict and the API's count
+    expect(validation.conformanceValidation?.errors?.filter(error => error.title === 'Unknown Conformance Class')).toHaveLength(1);
+    expect(validation.conformanceValidation?.isValid).toBe(false);
+    expect(validation.isValid).toBe(false);
+  });
+
+  it('counts a class it couldn’t read as no problem of the conformance where it’s the app’s own notice', async () => {
+    const API = 'https://edr13.example/edr';
+    serve({
+      [`${API}/?f=json`]: { links: [{ rel: 'data', href: `${API}/collections` }, { rel: 'conformance', href: `${API}/conformance` }] },
+      [`${API}/conformance?f=json`]: { conformsTo: ['http://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core', 'http://www.opengis.net/spec/ogcapi-edr-1/1.3/conf/core'] },
+      [`${API}/collections?f=json`]: { links: [], collections: [] },
+    });
+    const { validation } = await getCollections(API);
+    expect(validation.conformanceValidation?.errors?.map(error => [error.title, error.source])).toEqual([['Unknown Conformance Class', 'app']]);
+    expect(validation.conformanceValidation?.isValid).toBe(true);
+  });
+
   it('moves on from a data link that answers without a collections list', async () => {
     const landing = { links: [{ rel: 'data', href: `${MG}/other` }, { rel: 'data', href: `${MG}/collections` }] };
     serve({ [`${MG}/?f=json`]: landing, [`${MG}/other?f=json`]: { hello: 'world' }, [`${MG}/collections?f=json`]: meteogate[`${MG}/collections?f=json`] });

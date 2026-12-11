@@ -3,7 +3,9 @@ import addFormats from 'ajv-formats';
 import { COMMON1, EDR11, EDR12, FEATURES1, FEATURES2, MAPS1, RECORDS1 } from './standards';
 import type { ValidationError } from './types/api';
 import { publicUrl } from './utils/publicUrl';
+import { conformanceClassFindings as findingsOfClasses, type CheckedStandard } from './validation/conformanceClasses';
 import { appFault, isProblem } from './validation/severity';
+import { temporalValueForm } from './validation/temporalValues';
 
 // Schema type definitions
 type SchemaType = 'edr-p1-v1.0' | 'edr-p1-v1.1' | 'edr-p1-v1.2' | 'features-p1-v1.0' | 'features-p2-v1.0' | 'common-p1-v1.0' | 'common-p2-v1.0' | 'records-p1-v1.0' | 'maps-p1-v1.0';
@@ -80,7 +82,8 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
   {
     type: 'edr-p1-v1.0',
     conformancePattern: '/spec/ogcapi-edr-1/1.0/conf/core',
-    displayName: 'OGC API EDR Part 1 v1.0',
+    // schemas.opengis.net's edr/1.0 holds the 1.0.1 corrigendum's (OGC 19-086r5), whose classes are still 1.0's
+    displayName: 'OGC API EDR Part 1 v1.0 (1.0.1 corrigendum schemas)',
     schemas: {
       landingPage: '/schemas/individual/edr-p1-v1.0/landingPage.json',
       collections: '/schemas/individual/edr-p1-v1.0/collections.json',
@@ -163,11 +166,31 @@ const VARIABLES_TEXT: Record<string, { severity: 'info' | 'warning'; says: strin
   description: { severity: 'info', says: "EDR 1.2's text doesn't ask for one, where its schema requires it" },
 };
 
+// EDR 1.0.1's and 1.1's schemas give a temporal extent's values format date-time, which their own description and
+// examples don't keep to: a repeating interval, start/end, a time to the minute (see temporalValues.ts). The schema
+// contradicts itself, which isn't the server's fault, so a value in one of those forms is a note. EDR 1.2 dropped the format
+const TEMPORAL_VALUE_PATH = /^\/collections\/\d+\/extent\/temporal\/values\/\d+$/;
+const DATE_TIME_FAULT: Partial<Record<SchemaType, string>> = {
+  'edr-p1-v1.0': "EDR 1.0.1's schema (the 1.0 corrigendum)",
+  'edr-p1-v1.1': "EDR 1.1's schema",
+};
+
 // A schema's finding, with the schema it's of
 type Found = ValidationError & { schemaType?: SchemaType };
 
-// A schema error as the text rates it. Only EDR 1.2's collections schema asks more than its text
+// A schema error as the text rates it: where EDR 1.2's collections schema asks more than its text, and where EDR 1.0.1's
+// and 1.1's contradict their own description of temporal values
 function asTheTextSays(error: Found, schemaType: SchemaType): Found {
+  const fault = DATE_TIME_FAULT[schemaType];
+  if (fault && error.keyword === 'format' && error.params?.format === 'date-time' && TEMPORAL_VALUE_PATH.test(error.path ?? '')) {
+    const form = temporalValueForm(error.data);
+    if (!form) return error;
+    return {
+      ...error,
+      severity: 'info',
+      message: `${error.path}: "${error.data}" is ${form}, as the schema's own description and examples give these values, though its format says date-time. That's a fault of ${fault}, not of the server: EDR 1.2 dropped the format.`,
+    };
+  }
   if (schemaType !== 'edr-p1-v1.2' || error.keyword !== 'required' || !VARIABLES_PATH.test(error.path ?? '')) return error;
   const missing = error.params?.missingProperty;
   const text = typeof missing === 'string' && Object.prototype.hasOwnProperty.call(VARIABLES_TEXT, missing) ? VARIABLES_TEXT[missing] : null;
@@ -626,6 +649,24 @@ export class SchemaValidator {
       errors: allErrors.length > 0 ? allErrors : null,
       schemaResults: schemaResults.length > 0 ? schemaResults : undefined
     };
+  }
+
+  // Findings for the conformance classes declared under a standard the app checks that aren't one of its classes, with
+  // what that left unchecked. Call it after loadSchemaBasedOnConformance, whose schemas it says were used
+  public conformanceClassFindings(conformsTo: readonly unknown[]): ValidationError[] {
+    const standards = new Map<string, CheckedStandard>();
+    for (const config of SCHEMA_CONFIGS) {
+      // /spec/ogcapi-edr-1/1.2/conf/core
+      const [, , id, version] = config.conformancePattern.split('/');
+      const standard = standards.get(id) ?? { id, versions: [], checked: 'none' };
+      if (!standard.versions.includes(version)) standard.versions.push(version);
+      if (this.loadedSchemas.has(config.type)) {
+        standard.checked = this.assumed ? 'assumed' : 'declared';
+        if (this.assumed) standard.assumedVersion = version;
+      }
+      standards.set(id, standard);
+    }
+    return findingsOfClasses(conformsTo, [...standards.values()]);
   }
 
   public isLoaded(): boolean {

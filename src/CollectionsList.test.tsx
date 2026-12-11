@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionsList from './CollectionsList';
 import type { Collection, ValidationResult } from './types/api';
 import { COMMON1, EDR } from './standards';
+import { words } from './coverage/cellsTestData';
 
 const state = vi.hoisted(() => ({
   api: {} as Record<string, unknown>,
@@ -45,6 +46,22 @@ describe('CollectionsList', () => {
     const html = render();
     expect(html).toContain('Found 1 collections');
     expect(html).toContain('First collection');
+  });
+
+  it('counts a collection’s errors and issues on its row, and its notes as no issue', () => {
+    state.collections = [collection];
+    const note = { message: 'a note', severity: 'info' as const };
+    const noted = render({ isValid: true, errors: null, collectionErrors: { one: [note] } });
+    expect(words(noted)).toContain('✓ Valid · 1 note');
+    const erred = render({ isValid: true, errors: null, collectionErrors: { one: [{ message: 'an error' }, note] } });
+    expect(words(erred)).toContain('⚠ 1 issue');
+    // The row's edge: green with notes only, orange with an issue
+    expect(noted).toContain('border-left:3px solid;border-color:#2e7d32');
+    expect(erred).toContain('border-left:3px solid;border-color:#ed6c02');
+    // The line's own colour, in the style just before it: green with notes only, orange with an issue
+    const styleOf = (html: string, text: string) => html.slice(html.lastIndexOf('<style', html.indexOf(text)), html.indexOf(text));
+    expect(styleOf(noted, '✓ Valid · 1 note')).toContain(';color:#2e7d32;');
+    expect(styleOf(erred, '⚠ 1 issue')).toContain(';color:#ed6c02;');
   });
 
   it('keeps long descriptions short on the row', () => {

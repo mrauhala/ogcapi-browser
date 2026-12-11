@@ -16,7 +16,7 @@ names say both. The validator picks the sets that match the conformance classes 
 | `individual/common-p2-v1.0` | OGC API - Common Part 2 v1.0 (draft, from GitHub) | landingPage, confClasses, collections |
 | `individual/features-p1-v1.0` | OGC API - Features Part 1 v1.0 | landingPage, collections, confClasses |
 | `individual/features-p2-v1.0` | OGC API - Features Part 2 v1.0 (CRS) | collections |
-| `individual/edr-p1-v1.0` | OGC API - EDR Part 1 v1.0 | landingPage, collections, confClasses |
+| `individual/edr-p1-v1.0` | OGC API - EDR Part 1 v1.0, as the 1.0.1 corrigendum's schemas | landingPage, collections, confClasses |
 | `individual/edr-p1-v1.1` | OGC API - EDR Part 1 v1.1 | landingPage, collections, confClasses |
 | `individual/edr-p1-v1.2` | OGC API - EDR Part 1 v1.2 | landingPage, collections, confClasses |
 | `individual/records-p1-v1.0` | OGC API - Records Part 1 v1.0 | landingPage, catalogs |
@@ -35,7 +35,11 @@ Response and document schemas:
 
 - **schemas.opengis.net:** Features, EDR 1.0 and 1.1, Common Part 1, Records and Maps, as YAML.
   They are converted to JSON and fully dereferenced (`@apidevtools/json-schema-ref-parser`), so
-  each file stands alone.
+  each file stands alone. schemas.opengis.net replaces files in place: its `edr/1.0` folder holds
+  the schemas of the 1.0.1 corrigendum (OGC 19-086r5, 2022), not 1.0.0's. A corrigendum keeps its
+  version's conformance classes (`…/ogcapi-edr-1/1.0/conf/core`), so an API declaring EDR 1.0 is
+  checked against them. Each file the script writes says in its `$comment` where it came from and
+  on which day.
 - **EDR 1.2** isn't on schemas.opengis.net yet. Its schemas (`landingPage`, `collections`,
   `confClasses`, `edrFeatureCollectionGeoJSON`) are extracted from `components.schemas` of the
   upstream OpenAPI 3.1 bundle in `opengeospatial/ogcapi-environmental-data-retrieval`.
@@ -67,12 +71,22 @@ npm run schemas -- "OpenAPI"
 Run it from the repository root; it writes into `public/schemas/`. Afterwards run `npm test`: the
 OpenAPI structure tests validate real servers' documents against the regenerated schemas.
 
-Three entries are marked `skip` because the committed files carry manual fixes on top of upstream,
+Two entries are marked `skip` because the committed files carry manual fixes on top of upstream,
 and regenerating would lose them (see their git history):
 
-- EDR Part 1 v1.0 and v1.1 collections
+- EDR Part 1 v1.0 collections: the 1.0.1 corrigendum put the bbox's `minItems` and `maxItems` (4 or
+  6) on each number instead of on the array, so both `oneOf` branches are the same and every bbox
+  fails. They're on the array, as in 1.0.0. Reported in
+  [ogcapi-environmental-data-retrieval#654](https://github.com/opengeospatial/ogcapi-environmental-data-retrieval/issues/654)
+  and fixed in its `1.0.1` branch by [#681](https://github.com/opengeospatial/ogcapi-environmental-data-retrieval/pull/681), not yet on schemas.opengis.net
 - Maps Part 1 v1.0 collections: the UAD extent's `allOf[1]` omits `spatial` and `temporal` from its
   `properties`, so `additionalProperties` misclassified them; they're declared as known properties
+
+One fault is left in the schemas and handled by the validator instead: EDR 1.0.1's and 1.1's
+collections give a temporal extent's `values` `format: date-time`, while their own description and
+examples have repeating intervals (`R4/2017-11-14T21:00Z/PT3H`), start/end intervals and times to
+the minute. A value in one of those forms is a note that the schema is at fault, not the server;
+anything else stays an error. EDR 1.2 dropped the format.
 
 To add a standard or version, add an entry to the `schemas` list in `scripts/download-schemas.js`
 and a matching set in `SchemaValidator.ts`.
