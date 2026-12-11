@@ -42,7 +42,10 @@ const schemas = [
     name: 'EDR Part 1 v1.0 - Collections',
     url: 'https://schemas.opengis.net/ogcapi/edr/1.0/openapi/schemas/collections.yaml',
     output: 'public/schemas/individual/edr-p1-v1.0/collections.json',
-    skip: true,  // Manual fixes on top of upstream — see git history. Do not regenerate.
+    // Manual fix on top of upstream: the 1.0.1 corrigendum put the bbox's minItems/maxItems (4 or 6) on each number
+    // instead of the array, so both oneOf branches are the same and every bbox fails. 1.0.0 had them on the array.
+    // Reported as ogcapi-environmental-data-retrieval#654, fixed in its 1.0.1 branch by #681, not yet published
+    skip: true,
   },
   {
     name: 'EDR Part 1 v1.0 - Conformance',
@@ -59,8 +62,7 @@ const schemas = [
   {
     name: 'EDR Part 1 v1.1 - Collections',
     url: 'https://schemas.opengis.net/ogcapi/edr/1.1/openapi/schemas/collections/collections.yaml',
-    output: 'public/schemas/individual/edr-p1-v1.1/collections.json',
-    skip: true,  // Manual fixes on top of upstream — see git history. Do not regenerate.
+    output: 'public/schemas/individual/edr-p1-v1.1/collections.json'
   },
   {
     name: 'EDR Part 1 v1.1 - Conformance',
@@ -301,10 +303,13 @@ async function downloadAndDereference(schema) {
       fs.mkdirSync(outputDir, { recursive: true });
     }
     
-    // Write dereferenced JSON
+    // Write dereferenced JSON, saying where and when it came from: schemas.opengis.net replaces files in place (its
+    // edr/1.0 holds the 1.0.1 corrigendum's), so a copy is only as good as the day it was taken
+    const source = `${schema.url}${schema.component ? ` (#/components/schemas/${schema.component})` : ''}`;
+    const fetched = new Date().toISOString().slice(0, 10);
     fs.writeFileSync(
       schema.output,
-      JSON.stringify(dereferencedSchema, null, 2)
+      JSON.stringify({ $comment: `Downloaded from ${source} on ${fetched}`, ...dereferencedSchema }, null, 2)
     );
     
     const stats = fs.statSync(schema.output);
