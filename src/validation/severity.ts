@@ -29,3 +29,14 @@ export function allSectionsValid(result: ValidationResult): boolean {
 
 // How many problems a service has, as the validation badge and the service panel show it
 export const problemCount = (result: ValidationResult): number => result.errors?.filter(isProblem).length ?? 0;
+
+const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+// A collection's findings as its line sums them up: the problems if there are any, else valid, with any notes. A note
+// isn't counted as an issue, as the shield's counts don't
+export function findingsSummary(findings: readonly ValidationError[]): { text: string; ok: boolean } {
+  const problems = findings.filter(isProblem).length;
+  if (problems > 0) return { text: `⚠ ${counted(problems, 'issue')}`, ok: false };
+  const notes = findings.filter(finding => finding.severity !== 'pass').length;
+  return { text: notes > 0 ? `✓ Valid · ${counted(notes, 'note')}` : '✓ Valid', ok: true };
+}

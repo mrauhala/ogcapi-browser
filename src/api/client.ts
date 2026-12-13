@@ -9,6 +9,7 @@ import { makeRoomForWireTiming } from './responseSizes';
 import { pickOpenApiLink } from '../validation/openapi/loadServiceDescription';
 import { classifyDataLinks, dataLinkUrls, hasCollectionsList } from './landingPageLinks';
 import { COMMON1, EDR, FEATURES1, MAPS1 } from '../standards';
+import { isProblem } from '../validation/severity';
 
 // The landing page's URL: at {root}/, as OGC API Common has it, or at the root as given; with f=json unless f is set
 export function landingUrlOf(apiUrl: string, atRoot: boolean): string {
@@ -330,6 +331,8 @@ export async function getCollections(apiUrl: string, auth?: AuthCredentials, sig
     } catch (error) {
       console.warn('Error loading schema, continuing with default:', error);
     }
+    // A class declared under a standard the app checks that isn't one of its classes, and what it left unchecked
+    const classFindings = Array.isArray(conformsTo) ? validator.conformanceClassFindings(conformsTo) : [];
 
     let landingPageValidation: {
       valid: boolean;
@@ -427,6 +430,14 @@ export async function getCollections(apiUrl: string, auth?: AuthCredentials, sig
     } else if (conformanceError) {
       // If we failed to fetch conformance, include that error in validation
       conformanceValidation = { valid: false, errors: [conformanceError] };
+    }
+    // The classes it couldn't read are the conformance's findings, which its verdict counts
+    if (classFindings.length > 0) {
+      conformanceValidation = {
+        ...conformanceValidation,
+        valid: conformanceValidation.valid && !classFindings.some(isProblem),
+        errors: [...(conformanceValidation.errors ?? []), ...classFindings],
+      };
     }
 
     // Combine all validation results

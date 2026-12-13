@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertSeverity, allSectionsValid, appFault, isAppFault, isProblem, problemCount } from './severity';
+import { alertSeverity, allSectionsValid, appFault, findingsSummary, isAppFault, isProblem, problemCount } from './severity';
 import type { ValidationError, ValidationResult } from '../types/api';
 
 describe('isProblem', () => {
@@ -66,5 +66,20 @@ describe('alertSeverity', () => {
     expect(alertSeverity('warning')).toBe('warning');
     expect(alertSeverity('info')).toBe('info');
     expect(alertSeverity('pass')).toBe('success');
+  });
+});
+
+describe('findingsSummary', () => {
+  const note: ValidationError = { message: 'n', severity: 'info' };
+  it('counts errors and issues, not notes', () => {
+    expect(findingsSummary([])).toEqual({ text: '✓ Valid', ok: true });
+    expect(findingsSummary([note])).toEqual({ text: '✓ Valid · 1 note', ok: true });
+    expect(findingsSummary([note, note])).toEqual({ text: '✓ Valid · 2 notes', ok: true });
+    expect(findingsSummary([{ message: 'e' }, note])).toEqual({ text: '⚠ 1 issue', ok: false });
+    expect(findingsSummary([{ message: 'e', severity: 'error' }, { message: 'w', severity: 'warning' }])).toEqual({ text: '⚠ 2 issues', ok: false });
+  });
+  it('counts neither passes nor, as issues, the app’s own notices', () => {
+    expect(findingsSummary([{ message: 'p', severity: 'pass' }])).toEqual({ text: '✓ Valid', ok: true });
+    expect(findingsSummary([appFault('not checked')])).toEqual({ text: '✓ Valid · 1 note', ok: true });
   });
 });

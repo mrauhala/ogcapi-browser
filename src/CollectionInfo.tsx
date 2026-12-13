@@ -22,6 +22,7 @@ import {
   getOverallVerticalExtent,
   getVerticalUnit,
 } from './DataRetrievalAPI';
+import { findingsSummary } from './validation/severity';
 
 /** Parsed license info: a human-readable label and a URL. */
 export interface LicenseInfo {
@@ -324,20 +325,17 @@ export default function CollectionInfo({
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <Box>
-      {/* 0. Validation status — before title, no separator */}
-      {validationErrors != null && (
-        <Box sx={{ mb: 0.5 }}>
-          {validationErrors.length === 0 ? (
-            <Box sx={{ fontSize: '0.7rem', fontWeight: 500, color: 'success.main' }}>
-              ✓ Valid
+      {/* 0. Validation status — before title, no separator. Notes aren't issues */}
+      {validationErrors != null && (() => {
+        const summary = findingsSummary(validationErrors);
+        return (
+          <Box sx={{ mb: 0.5 }}>
+            <Box sx={{ fontSize: '0.7rem', fontWeight: 500, color: summary.ok ? 'success.main' : 'warning.main' }}>
+              {summary.text}
             </Box>
-          ) : (
-            <Box sx={{ fontSize: '0.7rem', fontWeight: 500, color: 'warning.main' }}>
-              ⚠ {validationErrors.length} {validationErrors.length === 1 ? 'issue' : 'issues'}
-            </Box>
-          )}
-        </Box>
-      )}
+          </Box>
+        );
+      })()}
 
       {/* 1. Title */}
       <Typography

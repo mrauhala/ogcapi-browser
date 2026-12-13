@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionPane from './CollectionPane';
 import type { Collection, ValidationResult } from './types/api';
+import { words } from './coverage/cellsTestData';
 
 const state = vi.hoisted(() => ({
   selected: null as unknown,
@@ -158,6 +159,21 @@ describe('CollectionPane', () => {
       const html = render(edr);
       expect(html.indexOf('Next collection')).toBeLessThan(html.indexOf('First collection'));
     });
+  });
+
+  it('counts a collection’s errors and issues on its line, and its notes as no issue', () => {
+    const line = (findings: ValidationResult['collectionErrors']) => words(render(edr, { isValid: true, errors: null, collectionErrors: findings }));
+    expect(line({ one: [{ message: 'a note', severity: 'info' }] })).toContain('✓ Valid · 1 note');
+    expect(line({ one: [{ message: 'an error' }, { message: 'a note', severity: 'info' }] })).toContain('⚠ 1 issue');
+    expect(line({ other: [{ message: 'an error' }] })).toContain('✓ Valid');
+    expect(line({ other: [{ message: 'an error' }] })).not.toContain('note');
+    // The line's own colour, in the style just before it: green with notes only, orange with an issue
+    const styleOf = (findings: ValidationResult['collectionErrors'], text: string) => {
+      const html = render(edr, { isValid: true, errors: null, collectionErrors: findings });
+      return html.slice(html.lastIndexOf('<style', html.indexOf(text)), html.indexOf(text));
+    };
+    expect(styleOf({ one: [{ message: 'a note', severity: 'info' }] }, '✓ Valid · 1 note')).toContain(';color:#2e7d32;');
+    expect(styleOf({ one: [{ message: 'an error' }] }, '⚠ 1 issue')).toContain(';color:#ed6c02;');
   });
 
   it('heads it with name, ID and description, and a way back', () => {

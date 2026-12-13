@@ -4,6 +4,7 @@ import { ValidationResult } from './DataRetrievalAPI';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import InfoIcon from '@mui/icons-material/Info';
+import { alertSeverity, isProblem } from './validation/severity';
 
 interface ValidationResultsProps {
   validation: ValidationResult;
@@ -44,7 +45,8 @@ const ValidationResults: React.FC<ValidationResultsProps> = ({ validation, expan
         {hasFetchError && validationData.errors && (
           <Box sx={{ mb: 1 }}>
             {validationData.errors.filter(err => err.type === 'cors' || err.type === 'network' || err.section).map((error, index) => (
-              <Alert key={index} severity="warning" sx={{ mb: 0.5, py: 0.5 }}>
+              // As the finding is rated, a note as a note; one that isn't rated, as before, a warning
+              <Alert key={index} severity={error.severity ? alertSeverity(error.severity) : 'warning'} sx={{ mb: 0.5, py: 0.5 }}>
                 <Typography variant="body2" sx={{ fontSize: '0.875rem' }}>
                   {error.message}
                 </Typography>
@@ -209,6 +211,8 @@ const ValidationResults: React.FC<ValidationResultsProps> = ({ validation, expan
                   {error.schema && (
                     <strong>[{error.schema}] </strong>
                   )}
+                  {/* A note is listed, but isn't a difference that counts */}
+                  {!isProblem(error) && error.severity !== 'pass' && 'Note: '}
                   {error.message}
                 </Typography>
               </ListItem>
@@ -217,7 +221,7 @@ const ValidationResults: React.FC<ValidationResultsProps> = ({ validation, expan
             {validation.errors && validation.errors.length > 10 && (
               <ListItem>
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                  ...and {validation.errors.length - 10} more errors
+                  ...and {validation.errors.length - 10} more
                 </Typography>
               </ListItem>
             )}

@@ -25,6 +25,7 @@ import { usePanes } from './contexts/PanesContext';
 import { useQueryBuilder } from './contexts/QueryBuilderContext';
 import { useValidation } from './contexts/ValidationContext';
 import { withLinkQueries } from './query/mapQuery';
+import { findingsSummary } from './validation/severity';
 
 function StepButton({ label, keyName, hint, Icon, target }: {
   label: string;
@@ -137,7 +138,8 @@ function OpenCollection({ collection }: { collection: Collection }) {
 
   const about = aboutCollection(collection, license);
   const summary = aboutSummary(about);
-  const issues = validationResult.collectionErrors?.[collection.id];
+  // Its findings, of which notes aren't issues
+  const checks = findingsSummary(validationResult.collectionErrors?.[collection.id] ?? []);
   // A Features or Records collection's items link is its items query, and a Maps collection's map link its map query
   const queried = withLinkQueries(collection);
 
@@ -146,8 +148,8 @@ function OpenCollection({ collection }: { collection: Collection }) {
     <Box sx={{ isolation: 'isolate' }}>
       <Box sx={{ px: 2, pb: 2 }}>
         {validationResult.collectionErrors && (
-          <Box sx={{ fontSize: '0.7rem', fontWeight: 500, mb: 0.5, color: issues ? 'warning.main' : 'success.main' }}>
-            {issues ? `⚠ ${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}` : '✓ Valid'}
+          <Box sx={{ fontSize: '0.7rem', fontWeight: 500, mb: 0.5, color: checks.ok ? 'success.main' : 'warning.main' }}>
+            {checks.text}
           </Box>
         )}
         <Typography variant="subtitle1" component="h1" sx={{ fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>

@@ -291,7 +291,7 @@
                     "items": {
                       "type": "string",
                       "minItems": 1,
-                      "format": "string",
+                      "format": "date-time",
                       "nullable": true,
                       "example": [
                         [
@@ -1649,7 +1649,7 @@
                             "items": {
                               "type": "string",
                               "minItems": 1,
-                              "format": "string",
+                              "format": "date-time",
                               "nullable": true,
                               "example": [
                                 [

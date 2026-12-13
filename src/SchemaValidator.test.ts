@@ -174,3 +174,99 @@ describe('SchemaValidator: the rules Features Part 2’s, Records’ and Maps’
     citing(/^\/collections\/1\/extent\/temporalResolution/, MAPS1.additionalDimensions);
   });
 });
+
+describe('SchemaValidator: EDR 1.0.1’s and 1.1’s temporal values, by their own description over their format', () => {
+  const VALUES = '/collections/0/extent/temporal/values';
+  const withValues = (values: unknown[]) => {
+    const collection = copy(meteocore) as Json;
+    collection.extent.temporal.values = values;
+    return { links: [], collections: [collection] };
+  };
+  const valueFindings = async (version: string) => {
+    await validator.loadSchemaBasedOnConformance([`http://www.opengis.net/spec/ogcapi-edr-1/${version}/conf/core`]);
+    const result = await validator.validateCollections(withValues(['R80/2026-12-10T18:00:00Z/PT1H', '2026-12-10 18:00', '2020-11-12T12:15Z', '2026-12-10T18:00:00Z']));
+    return (result.errors ?? []).filter(error => error.path?.startsWith(VALUES)).map(error => [error.path, error.severity ?? 'error', error.message]);
+  };
+  const fault = { '1.0': "EDR 1.0.1's schema (the 1.0 corrigendum)", '1.1': "EDR 1.1's schema" };
+
+  for (const version of ['1.0', '1.1'] as const) {
+    it(`notes a value in a form the ${version} schema’s description gives, and keeps the error on anything else`, async () => {
+      expect(await valueFindings(version)).toEqual([
+        [`${VALUES}/0`, 'info', `${VALUES}/0: "R80/2026-12-10T18:00:00Z/PT1H" is a repeating interval, as the schema's own description and examples give these values, though its format says date-time. That's a fault of ${fault[version]}, not of the server: EDR 1.2 dropped the format.`],
+        [`${VALUES}/1`, 'error', `${VALUES}/1: must match format "date-time"`],
+        [`${VALUES}/2`, 'info', `${VALUES}/2: "2020-11-12T12:15Z" is a time without seconds, as the schema's own description and examples give these values, though its format says date-time. That's a fault of ${fault[version]}, not of the server: EDR 1.2 dropped the format.`],
+      ]);
+    });
+  }
+
+  it('keeps the error on a time without seconds elsewhere, where the format is the schema’s word', async () => {
+    await validator.loadSchemaBasedOnConformance(['http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf/core']);
+    const collection = copy(meteocore) as Json;
+    collection.extent.temporal.interval = [['2020-11-12T12:15Z', null]];
+    const result = await validator.validateCollections({ links: [], collections: [collection] });
+    const INTERVAL = '/collections/0/extent/temporal/interval/0/0';
+    expect((result.errors ?? []).filter(error => error.path === INTERVAL).map(error => [error.severity ?? 'error', error.message]))
+      .toEqual([['error', `${INTERVAL}: must match format "date-time"`]]);
+  });
+
+  it('finds nothing in them against 1.2, which has no format', async () => {
+    expect(await valueFindings('1.2')).toEqual([]);
+  });
+
+  it('says the 1.0 schemas are the 1.0.1 corrigendum’s, and counts a note against no collection', async () => {
+    await validator.loadSchemaBasedOnConformance(['http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf/core']);
+    const result = await validator.validateCollections(withValues(['R80/2026-12-10T18:00:00Z/PT1H']));
+    const notes = (result.errors ?? []).filter(error => error.path?.startsWith(VALUES));
+    expect(notes.map(note => note.schema)).toEqual(['OGC API EDR Part 1 v1.0 (1.0.1 corrigendum schemas)']);
+    expect(notes.some(isProblem)).toBe(false);
+  });
+});
+
+describe('SchemaValidator: EDR 1.0’s bbox, as 1.0.0 had it rather than the 1.0.1 corrigendum', () => {
+  it('takes four or six numbers and nothing else', async () => {
+    await validator.loadSchemaBasedOnConformance(['http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf/core']);
+    const bboxFindings = async (bbox: number[][]) => {
+      const collection = copy(meteocore) as Json;
+      collection.extent.spatial.bbox = bbox;
+      const result = await validator.validateCollections({ links: [], collections: [collection] });
+      return (result.errors ?? []).filter(error => error.path?.startsWith('/collections/0/extent/spatial/bbox')).length;
+    };
+    expect(await bboxFindings([[19, 59, 32, 71]])).toBe(0);
+    expect(await bboxFindings([[19, 59, 0, 32, 71, 1000]])).toBe(0);
+    expect(await bboxFindings([[19, 59, 32, 71, 1]])).toBeGreaterThan(0);
+  });
+});
+
+describe('SchemaValidator: conformance classes it can’t read, and what they left unchecked', () => {
+  const OGC = 'http://www.opengis.net/spec';
+  const findingsFor = async (conformsTo: string[]) => {
+    await validator.loadSchemaBasedOnConformance(conformsTo);
+    return validator.conformanceClassFindings(conformsTo).map(finding => finding.message);
+  };
+
+  it('says KNMI’s Common Part 1 core left Common Part 1 unchecked, beside the EDR it does declare', async () => {
+    const knmi = [`${OGC}/ogcapi-edr-1/1.0/conf/core`, `${OGC}/ogcapi-common-1/1.0.conf/core`, `${OGC}/ogcapi-common-2/1.0/conf/collections`, `${OGC}/ogcapi-edr-1/1.0/conf/geojson`];
+    expect(await findingsFor(knmi)).toEqual([
+      `"${OGC}/ogcapi-common-1/1.0.conf/core" isn't a conformance class: OGC API Common Part 1's are …/ogcapi-common-1/{version}/conf/{class}. So no OGC API Common Part 1 schema checked this API.`,
+    ]);
+  });
+
+  it('says no EDR schema checked an API whose only EDR core is a corrigendum’s, where Common Part 2’s was read', async () => {
+    const found = await findingsFor([`${OGC}/ogcapi-edr-1/1.0.1/conf/core`, `${OGC}/ogcapi-common-2/1.0/conf/collections`]);
+    expect(found).toHaveLength(1);
+    expect(found[0].endsWith('…/ogcapi-edr-1/1.0/conf/core. So no OGC API EDR Part 1 schema checked this API.')).toBe(true);
+  });
+
+  it('says EDR 1.1 was assumed where nothing at all could be read', async () => {
+    const found = await findingsFor([`${OGC}/ogcapi-edr-1/1.0.1/conf/core`]);
+    expect(found).toHaveLength(1);
+    expect(found[0].endsWith('So this API was checked against OGC API EDR Part 1 v1.1, assumed.')).toBe(true);
+  });
+
+  it('says no more than the class where the standard was checked by another', async () => {
+    const uri = 'https://www.opengis.net/spec/ogcapi-edr-1/1.2/req/oas31';
+    expect(await findingsFor(['https://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core', uri])).toEqual([
+      `"${uri}" is a requirements class (/req/), not a conformance class (/conf/), which is what conformsTo lists.`,
+    ]);
+  });
+});
