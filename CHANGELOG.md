@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/mrauhala/ogcapi-browser/compare/v0.6.0...v0.7.0) (2026-12-14)
+
+
+### Features
+
+* a map's format is checked against the Accept it was sent with, which Headers shows and Data reads its Content-Type against ([#220](https://github.com/mrauhala/ogcapi-browser/issues/220)) ([e07fb50](https://github.com/mrauhala/ogcapi-browser/commit/e07fb50ef2370e66b55089e8e4ab7cadf149fa26))
+
+
+### Bug Fixes
+
+* **deps:** cross-spawn 7.1.2, dompurify 3.5.1 and minimatch 11.0.13, for eight Dependabot alerts ([#224](https://github.com/mrauhala/ogcapi-browser/issues/224)) ([ce548c8](https://github.com/mrauhala/ogcapi-browser/commit/ce548c840b6a2f5a744ffd97d34dbba1f5d18c1f))
+* EDR 1.0's and 1.1's temporal values are notes in the forms their schemas describe, and a conformance class the app can't read is a finding ([#223](https://github.com/mrauhala/ogcapi-browser/issues/223)) ([d52edf4](https://github.com/mrauhala/ogcapi-browser/commit/d52edf4fde88a6ede33c5e1e5c3ea816f9d5b19c))
+
 ## [0.6.0](https://github.com/mrauhala/ogcapi-browser/compare/v0.5.0...v0.6.0) (2026-11-21)
 
 
