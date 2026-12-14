@@ -6,13 +6,15 @@ service follows the standards.
 
 **Use it online:** https://ogcapi-browser.meteo.fi (also at https://mrauhala.github.io/ogcapi-browser/)
 
+**User manual:** [docs/user-manual.md](docs/user-manual.md), also as a [PDF](docs/user-manual.pdf).
+
 ![The browser with MeteoCore's ECMWF IFS forecast: the query on the left, the temperature at 850 hPa over the Nordic countries on the map, and the same grid in the Data tab](docs/images/grid.webp)
 
 *An area query on MeteoCore: the temperature at 850 hPa, drawn on the map and in the Data tab. [Open it in the app](https://ogcapi-browser.meteo.fi/#request=https%3A%2F%2Fmeteocore.app.meteo.fi%2Fedr%2Fcollections%2Fecmwf-ifs-pressure%2Farea%3Fcoords%3DPOLYGON%28%285%2054%2C32%2054%2C32%2071%2C5%2071%2C5%2054%29%29%26z%3D850%26parameter-name%3Dt).*
 
 ## Features
 
-- **Services:** 20 presets (EDR services such as FMI, DMI, DWD, Met Office, MeteoCore, Meteogate
+- **Services:** 21 presets (EDR services such as FMI, DMI, DWD, Met Office, MeteoCore, Meteogate
   and SWIM; WMO WIS2 Global Discovery Catalogues; STAC catalogues; MSC GeoMet), or any URL. Services can
   use an API key, a bearer token, basic authentication or a custom header.
 - **Map:** collection extents, location features, OGC API - Maps layers (map images or map tiles,
@@ -177,6 +179,7 @@ npm run lint        # ESLint
 npm run build       # production build to build/
 npm run preview     # serve the production build
 npm run schemas     # regenerate the bundled OGC and OpenAPI schemas
+npm run manual      # rebuild docs/user-manual.pdf from docs/user-manual.md (needs Chrome)
 ```
 
 The app is React, TypeScript and Vite, with MUI for the interface and OpenLayers for the map.
@@ -191,9 +194,9 @@ The app is React, TypeScript and Vite, with MUI for the interface and OpenLayers
 | `src/api/` | fetching from OGC API services |
 | `src/contexts/` | shared app state |
 | `public/schemas/` | the bundled JSON Schemas ([docs/schemas.md](docs/schemas.md)) |
-| `scripts/` | the schema download script |
+| `scripts/` | the schema download script, and the user manual's PDF build (`npm run manual`) |
 
-More: [releasing](docs/releasing.md), [bundled schemas](docs/schemas.md),
+More: [user manual](docs/user-manual.md) ([PDF](docs/user-manual.pdf)), [releasing](docs/releasing.md), [bundled schemas](docs/schemas.md),
 [CI and deployment workflows](.github/workflows/README.md).
 
 ## License
