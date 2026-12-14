@@ -117,38 +117,49 @@ function chromePath() {
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
-// Prints the HTML file to PDF bytes with headless Chrome over the DevTools protocol
+// Prints the HTML file to PDF bytes with headless Chrome, driven over the DevTools protocol on a pipe, so no port is opened
 async function print(htmlFile, work) {
-  const profile = join(work, 'profile');
-  const chrome = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
-  try {
-    // Chrome writes the port it picked to DevToolsActivePort in its profile
-    const portFile = join(profile, 'DevToolsActivePort');
-    for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
-    const port = readFileSync(portFile, 'utf8').split('\n')[0];
-    let target;
-    for (let i = 0; i < 50 && !target; i++) {
-      target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(each => each.type === 'page');
-      if (!target) await sleep(100);
+  // Chrome reads commands from its fd 3 and writes answers and events to its fd 4, each message ended by a NUL
+  const chrome = spawn(chromePath(), ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${join(work, 'profile')}`, '--no-first-run'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const [, , , toChrome, fromChrome] = chrome.stdio;
+  let id = 0;
+  let sessionId;
+  const pending = new Map();
+  const events = new Map();
+  const failAll = error => {
+    for (const { fail } of pending.values()) fail(error);
+    pending.clear();
+  };
+  const handle = message => {
+    if (message.id && pending.has(message.id)) {
+      const { done, fail } = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) fail(new Error(`${message.error.message} ${message.error.data ?? ''}`));
+      else done(message.result);
+    } else if (message.method && events.has(message.method)) {
+      events.get(message.method)(message.params);
     }
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((done, fail) => { socket.addEventListener('open', done); socket.addEventListener('error', fail); });
-    let id = 0;
-    const pending = new Map();
-    const events = new Map();
-    socket.addEventListener('message', ({ data }) => {
-      const message = JSON.parse(data);
-      if (message.id && pending.has(message.id)) {
-        const { done, fail } = pending.get(message.id);
-        pending.delete(message.id);
-        if (message.error) fail(new Error(`${message.error.message} ${message.error.data ?? ''}`));
-        else done(message.result);
-      } else if (message.method && events.has(message.method)) {
-        events.get(message.method)(message.params);
-      }
-    });
-    const send = (method, params = {}) => new Promise((done, fail) => { pending.set(++id, { done, fail }); socket.send(JSON.stringify({ id, method, params })); });
-    const once = method => new Promise(done => events.set(method, done));
+  };
+  // A message may come in many chunks, and a chunk may end one message and start the next
+  let unfinished = '';
+  fromChrome.setEncoding('utf8');
+  fromChrome.on('data', chunk => {
+    const pieces = chunk.split('\0');
+    pieces[0] = unfinished + pieces[0];
+    unfinished = pieces.pop();
+    pieces.forEach(piece => handle(JSON.parse(piece)));
+  });
+  fromChrome.on('close', () => failAll(new Error('Chrome closed the DevTools pipe')));
+  toChrome.on('error', failAll);
+  const send = (method, params = {}) => new Promise((done, fail) => {
+    pending.set(++id, { done, fail });
+    toChrome.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+  });
+  const once = method => new Promise(done => events.set(method, done));
+  try {
+    // A page of its own, whose commands and events go through the session that attaching gives
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    ({ sessionId } = await send('Target.attachToTarget', { targetId, flatten: true }));
 
     await send('Page.enable');
     const loaded = once('Page.loadEventFired');
@@ -192,7 +203,6 @@ async function print(htmlFile, work) {
       generateDocumentOutline: true,
       generateTaggedPDF: true,
     });
-    socket.close();
     return Buffer.from(data, 'base64');
   } finally {
     chrome.kill();
