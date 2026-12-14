@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Collection, ValidationResult } from '../types/api';
-import { adjacentCollection, collectionUrlOf, extentsOf, geoJsonLinksOf, withLocationsValidation, withoutLocationsValidation } from './openingCollection';
+import { adjacentCollection, collectionUrlOf, extentsOf, geoJsonLayersOf, geoJsonLinksOf, withLocationsValidation, withoutLocationsValidation } from './openingCollection';
 
 const collection = (overrides: Partial<Collection> = {}) => ({
   id: 'a',
@@ -87,6 +87,35 @@ describe('geoJsonLinksOf', () => {
   it('adds to a query that is already there', () => {
     const links = [{ ...GEOJSON, href: 'https://api.test/a/items?f=json' }];
     expect(geoJsonLinksOf(collection({ links, ...WITH_TIME } as Partial<Collection>), 'x')[0].url).toBe('https://api.test/a/items?f=json&datetime=x');
+  });
+});
+
+describe('geoJsonLayersOf', () => {
+  const KEY = { apiKey: 'DUMMYKEY1234', apiKeyParam: 'api-key' };
+  const OTHER = { ...GEOJSON, href: 'https://other.test/a.geojson', title: 'Elsewhere' };
+  // As the API is saved: its own URLs only
+  const savedForApi = (url: string) => (url.startsWith('https://api.test/') ? KEY : undefined);
+
+  it("gives each layer the API key saved for its own URL: the API's link the API's, another host's none", () => {
+    const layers = geoJsonLayersOf(collection({ links: [GEOJSON, OTHER] } as Partial<Collection>), '', savedForApi);
+    expect(layers).toEqual([
+      { url: GEOJSON.href, title: 'Items', visible: false, labelProperty: undefined, data: undefined, apiKey: 'DUMMYKEY1234', apiKeyParam: 'api-key' },
+      { url: OTHER.href, title: 'Elsewhere', visible: false, labelProperty: undefined, data: undefined, apiKey: undefined, apiKeyParam: undefined },
+    ]);
+  });
+
+  it('looks the key up for the URL asked, time and all, and keeps what the layers shown had, by place', () => {
+    const asked: string[] = [];
+    const shown = [{ url: 'old', title: 'Old', visible: true, labelProperty: 'name', data: { type: 'FeatureCollection', features: [] } }];
+    const layers = geoJsonLayersOf(collection({ links: [GEOJSON, OTHER], ...WITH_TIME } as Partial<Collection>), '2026-01-02', url => {
+      asked.push(url);
+      return savedForApi(url);
+    }, shown);
+    expect(asked).toEqual([`${GEOJSON.href}?datetime=2026-01-02`, `${OTHER.href}?datetime=2026-01-02`]);
+    expect(layers.map(layer => [layer.visible, layer.labelProperty, layer.data, layer.apiKey])).toEqual([
+      [true, 'name', shown[0].data, 'DUMMYKEY1234'],
+      [false, undefined, undefined, undefined],
+    ]);
   });
 });
 

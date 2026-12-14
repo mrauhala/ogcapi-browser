@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import axios from 'axios';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { Collection } from '../types/api';
+import type { AuthCredentials, Collection } from '../types/api';
+import type { GeoJsonLayer } from './GeoJsonLayerContext';
 import { OpenCollectionProvider, useOpenCollection } from './OpenCollectionContext';
 
 // What the request line gets on opening a collection and on leaving its query. What the provider needs from
@@ -9,6 +11,9 @@ const around = vi.hoisted(() => ({
   selectedCollection: null as unknown,
   setCollectionUrl: vi.fn(),
   selectDataQuery: vi.fn(),
+  // The credentials saved, by URL, and the map's GeoJSON layers as set
+  credentialsFor: (() => undefined) as (url: string) => AuthCredentials | undefined,
+  geoJsonLayers: [] as GeoJsonLayer[],
 }));
 const nothing = () => {};
 vi.mock('./CollectionContext', () => ({
@@ -17,9 +22,11 @@ vi.mock('./CollectionContext', () => ({
     setCollectionUrl: around.setCollectionUrl, setSelectedCollectionExtents: nothing, setLocationFeatures: nothing,
   }),
 }));
-vi.mock('./GeoJsonLayerContext', () => ({ useGeoJsonLayers: () => ({ geoJsonLayers: [], setGeoJsonLayers: nothing }) }));
+vi.mock('./GeoJsonLayerContext', () => ({
+  useGeoJsonLayers: () => ({ geoJsonLayers: [], setGeoJsonLayers: (layers: GeoJsonLayer[]) => { around.geoJsonLayers = layers; } }),
+}));
 vi.mock('./MapInteractionContext', () => ({ useMapInteraction: () => ({ setClickedCoords: nothing, setDataQuery: nothing }) }));
-vi.mock('./ServiceContext', () => ({ useService: () => ({ getAuthCredentials: () => undefined }) }));
+vi.mock('./ServiceContext', () => ({ useService: () => ({ getAuthCredentials: (url: string) => around.credentialsFor(url) }) }));
 // As KNMI is listed, with a slash at the end
 vi.mock('./ApiContext', () => ({ useApi: () => ({ apiUrl: 'https://api.test/edr/', conformsTo: [] }) }));
 vi.mock('./ValidationContext', () => ({ useValidation: () => ({ setValidationResult: nothing, setEndpointUrls: nothing, setRawResponses: nothing }) }));
@@ -78,5 +85,70 @@ describe('OpenCollectionProvider', () => {
     provided().leaveQuery();
     expect(around.selectDataQuery).not.toHaveBeenCalled();
     expect(around.setCollectionUrl).not.toHaveBeenCalled();
+  });
+});
+
+// A credential saved for the API goes with what the collection links on the API's own host, and nowhere else
+describe('opening a collection with a credential saved for its API', () => {
+  const API = 'https://api.test/edr';
+  const OTHER = 'https://other.test';
+  const KEY: AuthCredentials = { apiKey: 'DUMMYKEY1234', apiKeyParam: 'api-key' };
+  const BEARER: AuthCredentials = { bearerToken: 'DUMMY-TOKEN' };
+  // As the service is saved: its path and below on its origin
+  const savedFor = (auth: AuthCredentials) => (url: string) => (url.startsWith(`${API}/`) ? auth : undefined);
+  const withLocationsAt = (base: string) => ({
+    id: 'c',
+    links: [
+      { rel: 'items', type: 'application/geo+json', href: `${API}/collections/c/items`, title: 'Own' },
+      { rel: 'alternate', type: 'application/geo+json', href: `${OTHER}/c.geojson`, title: 'Elsewhere' },
+    ],
+    extent: {},
+    data_queries: { locations: { link: { href: `${base}/collections/c/locations`, rel: 'data' } } },
+  }) as unknown as Collection;
+  // What the locations request carried
+  const locationsAsked = () => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { type: 'FeatureCollection', features: [] } });
+    return () => get.mock.calls.map(([url, config]) => [String(url), (config?.headers as Record<string, string> | undefined)?.Authorization ?? null]);
+  };
+
+  beforeEach(() => {
+    around.geoJsonLayers = [];
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks for locations on another host without the API key or the bearer token', async () => {
+    around.credentialsFor = savedFor(KEY);
+    let asked = locationsAsked();
+    await provided().openCollection(withLocationsAt(OTHER));
+    expect(asked()).toEqual([[`${OTHER}/collections/c/locations?f=json`, null]]);
+    vi.restoreAllMocks();
+
+    around.credentialsFor = savedFor(BEARER);
+    asked = locationsAsked();
+    await provided().openCollection(withLocationsAt(OTHER));
+    expect(asked()).toEqual([[`${OTHER}/collections/c/locations?f=json`, null]]);
+  });
+
+  it("asks for the API's own locations with them", async () => {
+    around.credentialsFor = savedFor(KEY);
+    let asked = locationsAsked();
+    await provided().openCollection(withLocationsAt(API));
+    expect(asked()).toEqual([[`${API}/collections/c/locations?f=json&api-key=DUMMYKEY1234`, null]]);
+    vi.restoreAllMocks();
+
+    around.credentialsFor = savedFor(BEARER);
+    asked = locationsAsked();
+    await provided().openCollection(withLocationsAt(API));
+    expect(asked()).toEqual([[`${API}/collections/c/locations?f=json`, 'Bearer DUMMY-TOKEN']]);
+  });
+
+  it("gives the API key to the API's own GeoJSON layer only", async () => {
+    around.credentialsFor = savedFor(KEY);
+    locationsAsked();
+    await provided().openCollection(withLocationsAt(API));
+    expect(around.geoJsonLayers.map(layer => [layer.title, layer.apiKey, layer.apiKeyParam])).toEqual([
+      ['Own', 'DUMMYKEY1234', 'api-key'],
+      ['Elsewhere', undefined, undefined],
+    ]);
   });
 });

@@ -26,7 +26,6 @@ import type { UseQueryUrlReturn } from './hooks/useQueryUrl';
 
 interface MapsPanelProps {
   collection: Collection;
-  apiUrl: string;
   queryState: UseQueryUrlReturn;
 }
 
@@ -46,7 +45,7 @@ function sourceText(source: LayerSource): string {
 
 // Layers on the map from the collection's map: what the map query's form has chosen, over the map's own view. Each
 // layer keeps what it was added with
-export default function MapsPanel({ collection, apiUrl, queryState }: MapsPanelProps) {
+export default function MapsPanel({ collection, queryState }: MapsPanelProps) {
   const { setMapsLayers, setMapsBundles } = useMapsLayers();
   const { getAuthCredentials } = useService();
   const { queryValidation } = useQueryValidationContext();
@@ -80,10 +79,10 @@ export default function MapsPanel({ collection, apiUrl, queryState }: MapsPanelP
   const tilesHref = choices?.styleId ? style?.tilesHref ?? null : normalizeHref(links.tilesetsLink?.href);
 
   // Tiles where they take every choice, else the map for each view, saying why
-  const drawnBy = async (params: Pairs, auth: ReturnType<typeof getAuthCredentials>): Promise<Drawn | null> => {
+  const drawnBy = async (params: Pairs): Promise<Drawn | null> => {
     let because: string | null = choices?.styleId && !tilesHref ? `the style ${choices.styleId} has no tiles of its own` : null;
     if (tilesHref) {
-      const templates = await resolveWebMercatorTileTemplates(tilesHref, auth);
+      const templates = await resolveWebMercatorTileTemplates(tilesHref, getAuthCredentials);
       const operation = templates[0] && index ? matchOperation(index, templates[0].href.replace('{z}', '0').replace('{y}', '0').replace('{x}', '0')) : null;
       const apiDocs = operation ? operation.entry.params.filter(param => param.in === 'query').map(param => param.name) : null;
       const tiles = tilesFor(params, { templates, apiDocs, datetimeClass: tilesDatetimeDeclared(conformsTo) });
@@ -96,20 +95,24 @@ export default function MapsPanel({ collection, apiUrl, queryState }: MapsPanelP
   // One layer per collection, source and choices, so that two parameters make two layers
   const layerId = (drawn: Drawn, params: Pairs) =>
     `${collection.id}::${drawn.sourceType}::${drawn.sourceType === 'tiles' ? drawn.tileUrl : choices!.endpoint}?${readableQuery(params)}`;
-  const layerOf = (drawn: Drawn, title: string, auth: ReturnType<typeof getAuthCredentials>): MapsLayer => ({
-    id: layerId(drawn, drawn.params),
-    collectionId: collection.id,
-    styleId: choices?.styleId || undefined,
-    title,
-    visible: true,
-    opacity: 1,
-    zIndex: 50,
-    sourceType: drawn.sourceType,
-    ...(drawn.sourceType === 'tiles' ? { tileUrl: drawn.tileUrl } : { dynamicEndpoint: choices!.endpoint, crs: mapCrsOf(collection).crs }),
-    params: drawn.params,
-    apiKey: auth?.apiKey,
-    apiKeyParam: auth?.apiKeyParam,
-  });
+  // With the API key for where the layer's requests go, the tiles' host or the map's, which needn't be the API's
+  const layerOf = (drawn: Drawn, title: string): MapsLayer => {
+    const auth = getAuthCredentials(drawn.sourceType === 'tiles' ? drawn.tileUrl : choices!.endpoint);
+    return {
+      id: layerId(drawn, drawn.params),
+      collectionId: collection.id,
+      styleId: choices?.styleId || undefined,
+      title,
+      visible: true,
+      opacity: 1,
+      zIndex: 50,
+      sourceType: drawn.sourceType,
+      ...(drawn.sourceType === 'tiles' ? { tileUrl: drawn.tileUrl } : { dynamicEndpoint: choices!.endpoint, crs: mapCrsOf(collection).crs }),
+      params: drawn.params,
+      apiKey: auth?.apiKey,
+      apiKeyParam: auth?.apiKeyParam,
+    };
+  };
 
   // How it was added, and in what CRS where the collection doesn't list the map's
   const howDrawn = (drawn: Drawn) => (drawn.sourceType === 'tiles'
@@ -122,15 +125,14 @@ export default function MapsPanel({ collection, apiUrl, queryState }: MapsPanelP
     setAddError(null);
     setNotice(null);
     try {
-      const auth = getAuthCredentials(apiUrl);
       const params = choices?.params ?? [];
-      const drawn = await drawnBy(params, auth);
+      const drawn = await drawnBy(params);
       if (!drawn) {
         setAddError('The collection has no map, and no WebMercatorQuad tiles to draw.');
         return;
       }
       const title = layerTitle(collection.title || collection.id, { styleId: choices?.styleId ?? '', params });
-      const layer = layerOf(drawn, title, auth);
+      const layer = layerOf(drawn, title);
       setMapsLayers(prev => {
         const idx = prev.findIndex(l => l.id === layer.id);
         if (idx >= 0) {
@@ -157,10 +159,9 @@ export default function MapsPanel({ collection, apiUrl, queryState }: MapsPanelP
     setAddError(null);
     setNotice(null);
     try {
-      const auth = getAuthCredentials(apiUrl);
       const params = choices?.params ?? [];
       // Tiles only if they take the time as well as the rest
-      const drawn = await drawnBy(frameParams(params, series.times[0]), auth);
+      const drawn = await drawnBy(frameParams(params, series.times[0]));
       if (!drawn) {
         setAddError('The collection has no map, and no WebMercatorQuad tiles to draw.');
         return;
@@ -170,7 +171,7 @@ export default function MapsPanel({ collection, apiUrl, queryState }: MapsPanelP
       const bundleId = `bundle::${layerId(drawn, rest)}::${series.times[0]}_${series.times[series.times.length - 1]}_${series.times.length}`;
       const frames: MapsLayer[] = series.times.map((time, i) => {
         const frame = { ...drawn, params: frameParams(drawn.sourceType === 'tiles' ? drawn.params : params, time) };
-        return { ...layerOf(frame, `${collectionTitle} @ ${time}`, auth), id: `${bundleId}#${i}`, bundleId, frameIndex: i, frameTime: time };
+        return { ...layerOf(frame, `${collectionTitle} @ ${time}`), id: `${bundleId}#${i}`, bundleId, frameIndex: i, frameTime: time };
       });
 
       setMapsLayers(prev => [...prev.filter(l => l.bundleId !== bundleId), ...frames]);

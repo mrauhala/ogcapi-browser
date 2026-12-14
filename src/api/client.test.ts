@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import axios from 'axios';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getCollections, landingUrlOf } from './client';
+import type { AuthCredentials } from '../types/api';
 import { COMMON1, EDR, EDR11, EDR12, FEATURES1, MAPS1 } from '../standards';
 import meteogate from './__fixtures__/meteogate-climate.json';
 
@@ -327,7 +328,7 @@ describe('getCollections when a request fails', () => {
     it('asks with the API key, and keeps the URL without it', async () => {
       const keyed = Object.fromEntries(Object.entries(responses).map(([url, body]) => [`${url}&api-key=sekret1`, body]));
       const get = serve(keyed);
-      const { captured } = await getCollections(API, { apiKey: 'sekret1', apiKeyParam: 'api-key' });
+      const { captured } = await getCollections(API, () => ({ apiKey: 'sekret1', apiKeyParam: 'api-key' }));
       expect(get.mock.calls.every(([url]) => String(url).includes('api-key=sekret1'))).toBe(true);
       for (const capture of [captured?.landingPage, captured?.conformance, captured?.collections]) {
         expect(capture?.url).not.toContain('sekret1');
@@ -398,5 +399,88 @@ describe('getCollections when a request fails', () => {
       const { captured } = await getCollections(API);
       expect(captured?.collections?.url).toBe(`${API}/collections?f=json`);
     });
+  });
+});
+
+// A credential saved for one API goes with that API's own requests only, wherever its landing page links
+describe('getCollections with a saved credential', () => {
+  const API = 'https://api.a.test/edr';
+  const OTHER = 'https://other.b.test';
+  const KEY: AuthCredentials = { apiKey: 'DUMMYKEY1234', apiKeyParam: 'api-key' };
+  const BEARER: AuthCredentials = { bearerToken: 'DUMMY-TOKEN' };
+  // As the service is saved: for the API's path and below on its origin, and nothing else
+  const savedFor = (auth: AuthCredentials) => (url: string) => {
+    const { origin, pathname } = new URL(url);
+    return origin === 'https://api.a.test' && (pathname === '/edr' || pathname.startsWith('/edr/')) ? auth : undefined;
+  };
+  // Answers by origin and path, whatever the query, and records what each request carried
+  const answering = (bodies: Record<string, unknown>, withResponseUrl = true) => vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+    const { origin, pathname } = new URL(url);
+    if (!(`${origin}${pathname}` in bodies)) throw Object.assign(new Error(`404 ${url}`), { response: { headers: {}, statusText: 'Not Found', status: 404 } });
+    return { data: bodies[`${origin}${pathname}`], status: 200, headers: {}, request: withResponseUrl ? { responseURL: url } : {} };
+  });
+  const sent = (get: ReturnType<typeof answering>) => get.mock.calls.map(([url, config]) =>
+    [String(url), (config?.headers as Record<string, string> | undefined)?.Authorization ?? null]);
+  // A landing page whose conformance and collections are at the base given
+  const linking = (base: string, collections: unknown = { links: [], collections: [{ id: 'c', links: [] }] }) => ({
+    [`${API}/`]: { links: [{ rel: 'conformance', href: `${base}/conformance` }, { rel: 'data', href: `${base}/collections` }] },
+    [`${base}/conformance`]: { conformsTo: [] },
+    [`${base}/collections`]: collections,
+  });
+
+  it('sends no API key to another host the landing page links its conformance and collections to', async () => {
+    const get = answering(linking(OTHER));
+    const { collections } = await getCollections(API, savedFor(KEY));
+    expect(collections.map(collection => collection.id)).toEqual(['c']);
+    expect(sent(get)).toEqual([
+      [`${API}/?f=json&api-key=DUMMYKEY1234`, null],
+      [`${OTHER}/conformance?f=json`, null],
+      [`${OTHER}/collections?f=json`, null],
+    ]);
+  });
+
+  it('sends no bearer token there either', async () => {
+    const get = answering(linking(OTHER));
+    await getCollections(API, savedFor(BEARER));
+    expect(sent(get)).toEqual([
+      [`${API}/?f=json`, 'Bearer DUMMY-TOKEN'],
+      [`${OTHER}/conformance?f=json`, null],
+      [`${OTHER}/collections?f=json`, null],
+    ]);
+  });
+
+  it("still sends it with the API's own links", async () => {
+    let get = answering(linking(API));
+    await getCollections(API, savedFor(KEY));
+    expect(sent(get)).toEqual([
+      [`${API}/?f=json&api-key=DUMMYKEY1234`, null],
+      [`${API}/conformance?f=json&api-key=DUMMYKEY1234`, null],
+      [`${API}/collections?f=json&api-key=DUMMYKEY1234`, null],
+    ]);
+    vi.restoreAllMocks();
+    get = answering(linking(API));
+    await getCollections(API, savedFor(BEARER));
+    expect(sent(get).map(([, authorization]) => authorization)).toEqual(['Bearer DUMMY-TOKEN', 'Bearer DUMMY-TOKEN', 'Bearer DUMMY-TOKEN']);
+  });
+
+  it('and with the landing page where it answers without the slash', async () => {
+    const { [`${API}/`]: landing, ...rest } = linking(API);
+    const get = answering({ ...rest, [API]: landing });
+    await getCollections(API, savedFor(KEY));
+    expect(sent(get).map(([url]) => url)).toEqual([
+      `${API}/?f=json&api-key=DUMMYKEY1234`,
+      `${API}?f=json&api-key=DUMMYKEY1234`,
+      `${API}/conformance?f=json&api-key=DUMMYKEY1234`,
+      `${API}/collections?f=json&api-key=DUMMYKEY1234`,
+    ]);
+  });
+
+  it("repairs another host's appended hrefs by the URL it asked, which had no key", async () => {
+    // DMI's way of linking, from a list that came without the URL it was answered from
+    const appended = `${OTHER}/collections?f=json/c/position`;
+    const get = answering(linking(OTHER, { links: [], collections: [{ id: 'c', links: [], data_queries: { position: { link: { href: appended, rel: 'data' } } } }] }), false);
+    const { collections } = await getCollections(API, savedFor(KEY));
+    expect(sent(get)[2]).toEqual([`${OTHER}/collections?f=json`, null]);
+    expect(collections[0].data_queries?.position?.link?.href).toBe(`${OTHER}/collections/c/position`);
   });
 });

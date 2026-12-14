@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { executeLocationQuery, getLocationQueryUrl, hasLocationQuery } from '../DataRetrievalAPI';
-import { collectionUrlOf, extentsOf, geoJsonLinksOf, withLocationsValidation, withoutLocationsValidation } from '../collections/openingCollection';
+import { collectionUrlOf, extentsOf, geoJsonLayersOf, withLocationsValidation, withoutLocationsValidation } from '../collections/openingCollection';
 import type { Collection } from '../types/api';
 import { detectEdrVersion } from '../standards';
 import { locationsSchemaFor, validateLocationsResponse } from '../validation/locationsValidator';
@@ -59,14 +59,7 @@ export function OpenCollectionProvider({ children }: { children: ReactNode }) {
     setOpenSerial(serial => serial + 1);
     setSelectedCollection(collection);
     setSelectedFeature(null);
-    const auth = getAuthCredentials(apiUrl);
-    setGeoJsonLayers(geoJsonLinksOf(collection, datetime).map(link => ({
-      url: link.url,
-      title: link.title,
-      visible: false,
-      apiKey: auth?.apiKey,
-      apiKeyParam: auth?.apiKeyParam,
-    })));
+    setGeoJsonLayers(geoJsonLayersOf(collection, datetime, getAuthCredentials));
     setCollectionUrl(collectionUrlOf(collection, apiUrl));
     resetQueryState();
     setClickedCoords([]);
@@ -77,7 +70,8 @@ export function OpenCollectionProvider({ children }: { children: ReactNode }) {
     const locationsUrl = hasLocationQuery(collection) ? getLocationQueryUrl(collection) : null;
     if (!locationsUrl) return;
     try {
-      const locations = await executeLocationQuery(locationsUrl, auth);
+      // The server names where its locations are, which needn't be the API's own host
+      const locations = await executeLocationQuery(locationsUrl, getAuthCredentials(locationsUrl));
       if (openRef.current !== collection || !locations?.features) return;
       setLocationFeatures(locations.features);
 
@@ -124,19 +118,7 @@ export function OpenCollectionProvider({ children }: { children: ReactNode }) {
   // The layers follow the time chosen
   useEffect(() => {
     if (!selectedCollection || geoJsonLayers.length === 0) return;
-    const auth = getAuthCredentials(apiUrl);
-    setGeoJsonLayers(geoJsonLinksOf(selectedCollection, datetime).map((link, index) => {
-      const existing = geoJsonLayers[index];
-      return {
-        url: link.url,
-        title: link.title,
-        visible: existing?.visible ?? false,
-        labelProperty: existing?.labelProperty,
-        data: existing?.data,
-        apiKey: auth?.apiKey,
-        apiKeyParam: auth?.apiKeyParam,
-      };
-    }));
+    setGeoJsonLayers(geoJsonLayersOf(selectedCollection, datetime, getAuthCredentials, geoJsonLayers));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datetime]);
 

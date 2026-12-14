@@ -2,7 +2,7 @@ import axios from 'axios';
 import type { AuthCredentials, Collection, Link } from '../types/api';
 import { OGC_REL } from '../types/api';
 import { normalizeHref } from '../utils/href';
-import { getAxiosConfig, addApiKeyToUrl } from './auth';
+import { getAxiosConfig, addApiKeyToUrl, noCredentials, type CredentialsFor } from './auth';
 
 export interface MapsLinks {
   mapLink?: Link;
@@ -141,13 +141,13 @@ export function tileTemplatesOf(links?: Link[]): TileTemplate[] {
 }
 
 // The tile URL templates of a tilesets list's WebMercatorQuad tileset: on its entry in the list, else in the tileset's
-// own document. Empty where there's none
-export async function resolveWebMercatorTileTemplates(tilesetsUrl: string, auth?: AuthCredentials, signal?: AbortSignal): Promise<TileTemplate[]> {
-  const list = await fetchTilesetsList(tilesetsUrl, auth, signal);
+// own document. Empty where there's none. Each document is asked for with the credential for its own URL
+export async function resolveWebMercatorTileTemplates(tilesetsUrl: string, credentialsFor: CredentialsFor = noCredentials, signal?: AbortSignal): Promise<TileTemplate[]> {
+  const list = await fetchTilesetsList(tilesetsUrl, credentialsFor(tilesetsUrl), signal);
   const wmq = list?.tilesets.find(t => isWebMercatorQuad(t.tileMatrixSetURI) || isWebMercatorQuad(t.tileMatrixSetId));
   if (!wmq) return [];
   const templates = tileTemplatesOf(wmq.links);
   if (templates.length) return templates;
   const metaUrl = normalizeHref(wmq.links?.find(l => l.rel === 'self' || l.rel === 'item')?.href);
-  return metaUrl ? tileTemplatesOf((await fetchTileset(metaUrl, auth, signal))?.links) : [];
+  return metaUrl ? tileTemplatesOf((await fetchTileset(metaUrl, credentialsFor(metaUrl), signal))?.links) : [];
 }
