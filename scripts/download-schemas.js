@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const $RefParser = require('@apidevtools/json-schema-ref-parser');
+// Every read goes through these, which follow $refs only on the OGC schema sources (see schema-refs.mjs)
+const { parseSchema, bundleSchema, dereferenceSchema } = require('./schema-refs.mjs');
 
 // EDR 1.2 is not on schemas.opengis.net yet; its schemas are extracted from the
 // upstream OpenAPI 3.1 bundle (entries with `component` pick components.schemas[component]).
@@ -238,7 +239,7 @@ const parsedBundles = new Map();
 
 function parseBundle(url) {
   if (!parsedBundles.has(url)) {
-    parsedBundles.set(url, $RefParser.parse(url));
+    parsedBundles.set(url, parseSchema(url));
   }
   return parsedBundles.get(url);
 }
@@ -286,13 +287,14 @@ async function downloadAndDereference(schema) {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       dereferencedSchema = schema.transform(await response.json());
     } else if (schema.bundle) {
-      dereferencedSchema = await $RefParser.bundle(schema.url);
+      dereferencedSchema = await bundleSchema(schema.url);
     } else if (schema.component) {
       const bundle = await parseBundle(schema.url);
-      dereferencedSchema = await $RefParser.dereference(componentDocument(bundle, schema.component));
+      // The bundle's URL as its base, so a relative $ref in the component is looked for beside the bundle
+      dereferencedSchema = await dereferenceSchema(schema.url, componentDocument(bundle, schema.component));
       delete dereferencedSchema.components;
     } else {
-      dereferencedSchema = await $RefParser.dereference(schema.url);
+      dereferencedSchema = await dereferenceSchema(schema.url);
     }
 
     console.log(`   ✅ Downloaded and dereferenced`);
@@ -366,6 +368,8 @@ async function main() {
     errors.forEach(e => {
       console.log(`   - ${e.schema}: ${e.error}`);
     });
+    // A schema that failed, a refused $ref included, fails the run
+    process.exitCode = 1;
   }
   
   console.log(`\nSchemas saved to: public/schemas/individual/`);
@@ -377,4 +381,7 @@ async function main() {
   }
 }
 
-main().catch(console.error);
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
