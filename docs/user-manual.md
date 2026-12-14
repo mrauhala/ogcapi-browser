@@ -235,10 +235,11 @@ To add one:
 
 1. Open **Settings** (gear button, or `S`).
 2. Under **SERVICES**, press **+**.
-3. Fill in **Service Name** and **Service URL**. **Service Type** is optional; it groups the service
-   in the service list.
+3. Fill in **Service Name** and **Service URL**, a full URL that starts with `http://` or `https://`.
+   **Service Type** is optional; it groups the service in the service list.
 4. Choose an **Authentication Method** and fill in its fields.
-5. Press **Add**. The service is added and loaded.
+5. Press **Add**. The service is added and loaded. **Add** stays off until there's a name and a URL
+   the app can send to.
 
 To change or delete a custom service, use its edit and delete buttons in the settings drawer.
 Delete has no confirmation.
@@ -251,9 +252,14 @@ Delete has no confirmation.
 | API Key (Query Parameter) | **API Key**, **Query Parameter Name** (default `api-key`) | `?<name>=<key>`, added to the URL when the request is sent |
 | Custom Authorization Header | **Authorization Header Value** | `Authorization: <value>` |
 
-Credentials are sent with every request to the service: one whose host and port are the service
-URL's, and whose path starts with its path. That covers the landing page, conformance, collections,
-the OpenAPI document, search and **Send**.
+Credentials are sent with every request to the service: one with the service URL's scheme, host and
+port, and with its path or a path below it. That covers the landing page, conformance, collections,
+the OpenAPI document, search and **Send**. For `https://example.com/edr` it is
+`https://example.com/edr` and `https://example.com/edr/…`, but not `http://example.com/edr` or
+`https://example.com/edr-test`. A service URL with no path covers its whole host.
+
+A service saved earlier with a URL that doesn't start with `http://` or `https://` gets no
+credentials sent. The settings drawer says so under its URL; edit the service to fix the URL.
 
 > **Note:** Credentials are stored as plain text in your browser's local storage, under the key
 > `customServices`. Anyone with access to your browser profile can read them. Use credentials with

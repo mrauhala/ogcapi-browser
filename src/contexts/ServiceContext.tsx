@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { CustomService } from '../types/CustomService';
 import { AuthCredentials } from '../DataRetrievalAPI';
+import { inCredentialScope } from './credentialScope';
 
 interface ServiceContextValue {
   customServices: CustomService[];
@@ -22,18 +23,7 @@ export function ServiceProvider({ children, customServices }: ServiceProviderPro
   const [serviceDescUrl, setServiceDescUrl] = useState<string | null>(null);
   const getAuthCredentials = useMemo(() => {
     return (url: string): AuthCredentials | undefined => {
-      const service = customServices.find(s => {
-        try {
-          const reqUrl = new URL(url);
-          const svcUrl = new URL(s.url);
-          return reqUrl.hostname === svcUrl.hostname
-            && reqUrl.port === svcUrl.port
-            && reqUrl.pathname.startsWith(svcUrl.pathname.replace(/\/$/, ''));
-        } catch {
-          // Fallback for invalid URLs
-          return url.includes(s.url);
-        }
-      });
+      const service = customServices.find(s => inCredentialScope(url, s.url));
       if (service) {
         if (service.customAuthHeader) {
           return { customAuthHeader: service.customAuthHeader };
