@@ -5,7 +5,7 @@ import type { MapResponseReading } from '../query/mapResponse';
 // what the pane holds, with Data's opacity. This view never sends a request.
 
 export interface MapImage {
-  // A blob: URL, released when the next request is sent
+  // A raster's blob: URL, released when the next request is sent, or any other image's data: URL
   imageUrl: string;
   reading: MapResponseReading;
 }
