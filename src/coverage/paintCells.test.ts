@@ -4,7 +4,7 @@ import { readCells, type DrawableCells, type GridGeometry } from './coverageCell
 import type { Waypoint } from './coverageSection';
 import {
   LEVEL_LABEL_GAP, axisToPixels, cellAtPixel, clampView, clearOfText, floorRuns, fullView, gridMaps, hitTest, levelTicks, marginsOf, paintAxes, paintGrid, paintGridDetail,
-  paintPolygons, paintSamples, paintSectionDetail, paintThumb, pixelOf, plotLayout, positionRug, scaleText, sectionXTicks, standOut, ticks, waypointMarks,
+  paintPolygons, paintSamples, paintSectionDetail, paintThumb, pixelOf, plotLayout, plotPixels, positionRug, scaleText, sectionXTicks, standOut, ticks, waypointMarks,
   type CellsPalette, type PaintedPlot,
 } from './paintCells';
 import { readResponseCells } from './sectionCells';
@@ -17,12 +17,15 @@ import mcRadarFikorZ from './__fixtures__/sections/mc-radar-fikor-z.json';
 const drawn = (json: unknown) => readCells(json) as DrawableCells;
 
 interface FakeImage { data: Uint8ClampedArray; width: number; height: number }
-// As much of a canvas as painting a grid uses
+// As much of a canvas as painting a grid uses. Its sizes are whole pixels, as a canvas's are
 function fakeContext() {
   const context = {
     image: null as FakeImage | null,
     at: [0, 0],
-    createImageData: (width: number, height: number): FakeImage => ({ data: new Uint8ClampedArray(width * height * 4), width, height }),
+    createImageData(w: number, h: number): FakeImage {
+      const [width, height] = [Math.trunc(w), Math.trunc(h)];
+      return { data: new Uint8ClampedArray(width * height * 4), width, height };
+    },
     putImageData(image: FakeImage, x: number, y: number) {
       context.image = image;
       context.at = [x, y];
@@ -109,6 +112,19 @@ describe('painting a grid', () => {
     expect(ctx.pixel(0, 0)).toBe(lut[0]);
     expect(ctx.pixel(1, 0)).toBe(lut[255]);
     expect(ctx.pixel(0, 1)).toBe(lut[128]);
+  });
+
+  // At 150% scaling, a plot 365 pixels wide was 547.5 of the canvas's: the canvas made it 547, every other row was left
+  // unpainted, and the rest slanted
+  it('paints every row of the plot at a device pixel ratio of 1.5', () => {
+    const box = { width: 420, height: 560, plotX: 41, plotY: 9, plotW: 365, plotH: 517, v: { x0: 0, x1: 1, y0: 1, y1: 0 } };
+    const { ox, oy, W, H } = plotPixels(box, 1.5);
+    expect([ox, oy, W, H]).toEqual([62, 14, 548, 776]);
+    const g = geometry(109, 69);
+    const ctx = fakeContext();
+    paintGrid(ctx, ox, oy, W, H, g, new Uint16Array(g.cells).fill(100), lut, gridMaps(g, view(g), W, H), { scale: 1.5, mode: 'dark', highlight: null });
+    expect([ctx.image!.width, ctx.image!.height]).toEqual([W, H]);
+    expect(new Set(new Uint32Array(ctx.image!.data.buffer))).toEqual(new Set([lut[100]]));
   });
 
   it('hatches a null in the pane, and leaves a hole on the map', () => {

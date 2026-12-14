@@ -38,6 +38,13 @@ export interface PlotBox {
   v: PlotView;
 }
 
+// The plot in the canvas's own pixels. A canvas and its ImageData hold whole pixels, but the layout times a device
+// pixel ratio of 1.5 (150% scaling) needn't come to whole numbers, and paintGrid writes its rows W pixels apart: with a
+// W of 547.5 it skipped every other row and slanted the rest
+export function plotPixels({ plotX, plotY, plotW, plotH }: PlotBox, ratio: number) {
+  return { ox: Math.round(plotX * ratio), oy: Math.round(plotY * ratio), W: Math.round(plotW * ratio), H: Math.round(plotH * ratio) };
+}
+
 export interface GridMaps {
   ex: Float64Array;
   ey: Float64Array;

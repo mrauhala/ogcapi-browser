@@ -8,7 +8,7 @@ import { lutFor } from './colourScale';
 import { notNumbersText, type DrawableCells } from './coverageCells';
 import {
   clampView, gridMaps, hitTest, marginsOf, paintAxes, paintGrid, paintGridDetail, paintMarks, paintPolygons, paintSamples, paintSectionDetail, plotLayout,
-  scaleText, type PaintedPlot, type PlotView,
+  plotPixels, scaleText, type PaintedPlot, type PlotView,
 } from './paintCells';
 import { useCellsPalette } from './useCellsPalette';
 
@@ -67,18 +67,15 @@ export default function CellsCanvas({ readoutBelow }: { readoutBelow: boolean })
     const box = plotLayout(cells, width, zoom, tallest);
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     for (const each of [canvas, marks]) {
-      each.width = box.width * ratio;
-      each.height = box.height * ratio;
+      each.width = Math.round(box.width * ratio);
+      each.height = Math.round(box.height * ratio);
       each.style.width = `${box.width}px`;
       each.style.height = `${box.height}px`;
     }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const lut = lutFor(ramp, palette.mode, lit);
-    const W = box.plotW * ratio;
-    const H = box.plotH * ratio;
-    const ox = box.plotX * ratio;
-    const oy = box.plotY * ratio;
+    const { ox, oy, W, H } = plotPixels(box, ratio);
     ctx.fillStyle = palette.plot;
     ctx.fillRect(ox, oy, W, H);
     let maps = null;
