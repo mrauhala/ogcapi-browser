@@ -1,7 +1,7 @@
 import axios from 'axios';
-import type { Collection, AuthCredentials } from '../types/api';
+import type { Collection } from '../types/api';
 import { normalizeHref } from '../utils/href';
-import { getAxiosConfig, addApiKeyToUrl } from './auth';
+import { getAxiosConfig, addApiKeyToUrl, noCredentials, type CredentialsFor } from './auth';
 
 export interface QueryableProperty {
   name: string;
@@ -60,7 +60,7 @@ export function getQueryablesUrl(collection: Collection): string | null {
  */
 export async function fetchQueryables(
   collection: Collection,
-  auth?: AuthCredentials,
+  credentialsFor: CredentialsFor = noCredentials,
   signal?: AbortSignal
 ): Promise<QueryablesSchema | null> {
   const url = getQueryablesUrl(collection);
@@ -73,6 +73,8 @@ export async function fetchQueryables(
   }
 
   try {
+    // With the credential saved for the link's own URL
+    const auth = credentialsFor(url);
     const fetchUrl = addApiKeyToUrl(url, auth);
     const response = await axios.get(fetchUrl, {
       ...getAxiosConfig(auth, signal),

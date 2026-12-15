@@ -128,7 +128,7 @@ function CollectionNav({ collection }: { collection: Collection }) {
 }
 
 function OpenCollection({ collection }: { collection: Collection }) {
-  const { apiUrl, license } = useApi();
+  const { license } = useApi();
   const { locationFeatures, setSelectedFeature } = useCollection();
   const { showMap } = usePanes();
   const { validationResult } = useValidation();
@@ -191,7 +191,7 @@ function OpenCollection({ collection }: { collection: Collection }) {
 
           {/* Layers on the map, not a request: the map query is the request */}
           {hasMapsSupport(collection) && (
-            <MapsPanel collection={collection} apiUrl={apiUrl} queryState={queryState} />
+            <MapsPanel collection={collection} queryState={queryState} />
           )}
 
           {hasLocationQuery(collection) && locationFeatures && (

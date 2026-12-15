@@ -91,7 +91,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
 
     async function load() {
       try {
-        const result = await getCollections(url, getAuthCredentials(url), controller.signal);
+        const result = await getCollections(url, getAuthCredentials, controller.signal);
         if (controller.signal.aborted) return;
         setCollections(result.collections || []);
         setValidationResult(result.validation);

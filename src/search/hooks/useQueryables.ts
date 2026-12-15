@@ -42,8 +42,7 @@ export function useQueryables(
     const load = async () => {
       setQueryablesLoading(true);
       try {
-        const auth = getAuthCredentials('');
-        const result = await fetchQueryables(collection, auth, controller.signal);
+        const result = await fetchQueryables(collection, getAuthCredentials, controller.signal);
         if (cancelled) return;
         setQueryables(result);
       } catch {

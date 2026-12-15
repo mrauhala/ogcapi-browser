@@ -1,3 +1,5 @@
+import type { CredentialsFor } from '../api/auth';
+import type { GeoJsonLayer } from '../contexts/GeoJsonLayerContext';
 import type { Collection, ValidationResult } from '../types/api';
 import { normalizeBbox } from '../utils/extents/bbox';
 import { normalizeHref, pathSegment } from '../utils/href';
@@ -27,6 +29,24 @@ export function geoJsonLinksOf(collection: Collection, datetime = ''): { url: st
     if (!href) return [];
     const url = time ? `${href}${href.includes('?') ? '&' : '?'}datetime=${time}` : href;
     return [{ url, title: link.title || link.rel || 'GeoJSON Layer' }];
+  });
+}
+
+// Those links as the map's layers, keeping what the layers already there had, by place. Each with the API key saved for
+// its own URL, not the API's: a link can lead to another host
+export function geoJsonLayersOf(collection: Collection, datetime: string, credentialsFor: CredentialsFor, shown: GeoJsonLayer[] = []): GeoJsonLayer[] {
+  return geoJsonLinksOf(collection, datetime).map((link, index) => {
+    const auth = credentialsFor(link.url);
+    const kept = shown[index];
+    return {
+      url: link.url,
+      title: link.title,
+      visible: kept?.visible ?? false,
+      labelProperty: kept?.labelProperty,
+      data: kept?.data,
+      apiKey: auth?.apiKey,
+      apiKeyParam: auth?.apiKeyParam,
+    };
   });
 }
 

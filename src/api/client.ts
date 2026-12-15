@@ -1,9 +1,9 @@
 import axios from 'axios';
 import SchemaValidator from '../SchemaValidator';
-import type { AuthCredentials, Collection, CollectionsResponse, GetCollectionsResult, LandingPage, Link, ValidationError, ValidationResult } from '../types/api';
+import type { Collection, CollectionsResponse, GetCollectionsResult, LandingPage, Link, ValidationError, ValidationResult } from '../types/api';
 import { normalizeHref, resolveCollectionHrefs, resolveHref } from '../utils/href';
 import { sanitizeUrl } from '../utils/sanitizeUrl';
-import { addApiKeyToUrl } from './auth';
+import { addApiKeyToUrl, noCredentials, type CredentialsFor } from './auth';
 import { capturedGet, type CapturedLoad, type CapturedResponse } from './capture';
 import { makeRoomForWireTiming } from './responseSizes';
 import { pickOpenApiLink } from '../validation/openapi/loadServiceDescription';
@@ -38,7 +38,8 @@ const crossOrigin = (conformsTo?: string[]): ValidationError['rule'] => [
   EDR.crossOrigin, FEATURES1.crossOrigin, ...(conformsTo?.some(uri => uri.endsWith(MAPS_CORS)) ? [MAPS1.cors] : []),
 ];
 
-export async function getCollections(apiUrl: string, auth?: AuthCredentials, signal?: AbortSignal): Promise<GetCollectionsResult> {
+// Each request with the credential for its own URL: the landing page's links may lead to another host
+export async function getCollections(apiUrl: string, credentialsFor: CredentialsFor = noCredentials, signal?: AbortSignal): Promise<GetCollectionsResult> {
   // Initialize the schema validator outside the try block so it's accessible in the catch block
   const validator = SchemaValidator.getInstance();
   // Hoisted so these are available in the catch block for partial error returns
@@ -66,11 +67,11 @@ export async function getCollections(apiUrl: string, auth?: AuthCredentials, sig
     let landingPageResponse;
     let answeredAt = atRoot;
     try {
-      landingPageResponse = await capturedGet<LandingPage>(atRoot, auth, signal, record);
+      landingPageResponse = await capturedGet<LandingPage>(atRoot, credentialsFor(atRoot), signal, record);
     } catch (error) {
       const asGiven = landingUrlOf(apiUrl, false);
       if (asGiven === atRoot || (error as { response?: { status?: number } }).response?.status !== 404) throw error;
-      landingPageResponse = await capturedGet<LandingPage>(asGiven, auth, signal, record);
+      landingPageResponse = await capturedGet<LandingPage>(asGiven, credentialsFor(asGiven), signal, record);
       answeredAt = asGiven;
       // A SHALL in each standard an API of the app's is checked against: EDR's and Features' /req/core/root-op A, "The
       // server SHALL support the HTTP GET operation at the path /", and Common's, "… on the URI {root}/"
@@ -182,7 +183,8 @@ export async function getCollections(apiUrl: string, auth?: AuthCredentials, sig
       if (!conformanceUrlWithFormat.searchParams.has('f')) {
         conformanceUrlWithFormat.searchParams.set('f', 'json');
       }
-      const conformanceResponse = await capturedGet<{ conformsTo: string[] }>(conformanceUrlWithFormat.toString(), auth, signal, capture => { captured.conformance = capture; });
+      const target = conformanceUrlWithFormat.toString();
+      const conformanceResponse = await capturedGet<{ conformsTo: string[] }>(target, credentialsFor(target), signal, capture => { captured.conformance = capture; });
       return conformanceResponse.data?.conformsTo;
     })();
 
@@ -213,12 +215,14 @@ export async function getCollections(apiUrl: string, auth?: AuthCredentials, sig
             urlWithFormat.searchParams.set('f', 'json');
           }
           let capture: CapturedResponse | undefined;
-          const result = await capturedGet<CollectionsResponse>(urlWithFormat.toString(), auth, signal, answer => {
+          const target = urlWithFormat.toString();
+          const auth = credentialsFor(target);
+          const result = await capturedGet<CollectionsResponse>(target, auth, signal, answer => {
             capture = answer;
             // Until one's accepted, the latest is what there is to show
             captured.collections = answer;
           });
-          const answer = { result, candidate, requestUrl: (result.request as XMLHttpRequest | undefined)?.responseURL || addApiKeyToUrl(urlWithFormat.toString(), auth), capture };
+          const answer = { result, candidate, requestUrl: (result.request as XMLHttpRequest | undefined)?.responseURL || addApiKeyToUrl(target, auth), capture };
           if (hasCollectionsList(result.data)) {
             console.log('Collections fetch succeeded from:', sanitizeUrl(candidate), 'status:', result.status);
             return accept(answer);

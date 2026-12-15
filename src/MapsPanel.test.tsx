@@ -21,6 +21,9 @@ const state = vi.hoisted(() => ({
   layers: [] as unknown[],
   bundles: {} as Record<string, unknown>,
   clicks: {} as Record<string, () => Promise<void>>,
+  // The credentials saved, by URL, and what the tiles were looked up with
+  credentialsFor: (() => undefined) as (url: string) => unknown,
+  resolvedWith: null as unknown,
 }));
 vi.mock('./contexts/MapsLayerContext', () => ({
   useMapsLayers: () => ({
@@ -28,13 +31,16 @@ vi.mock('./contexts/MapsLayerContext', () => ({
     setMapsBundles: (next: (bundles: Record<string, unknown>) => Record<string, unknown>) => { state.bundles = next(state.bundles); },
   }),
 }));
-vi.mock('./contexts/ServiceContext', () => ({ useService: () => ({ getAuthCredentials: () => undefined }) }));
+vi.mock('./contexts/ServiceContext', () => ({ useService: () => ({ getAuthCredentials: state.credentialsFor }) }));
 vi.mock('./contexts/QueryValidationContext', () => ({ useQueryValidationContext: () => ({ queryValidation: state.validation }) }));
 vi.mock('./contexts/OpenApiContext', () => ({ useOpenApi: () => ({ index: state.index }) }));
 vi.mock('./contexts/ApiContext', () => ({ useApi: () => ({ conformsTo: state.conformsTo }) }));
 vi.mock('./api/maps', async importOriginal => ({
   ...await importOriginal<typeof import('./api/maps')>(),
-  resolveWebMercatorTileTemplates: async () => state.templates,
+  resolveWebMercatorTileTemplates: async (_url: string, credentialsFor: unknown) => {
+    state.resolvedWith = credentialsFor;
+    return state.templates;
+  },
 }));
 // As it is, but keeping what each button does when pressed, by its text, which the server renderer leaves out
 vi.mock('@mui/material/Button', async importOriginal => {
@@ -69,7 +75,7 @@ const picked = (collection: Collection, styleId = ''): Partial<UseQueryUrlReturn
 const built = (collection: Collection, url: string, issues: QueryIssue[] = []): QueryValidationState =>
   ({ url, issues, apiOperation: null, declaring: { query: 'map', collection: withMapQuery(collection) } });
 const render = (collection: Collection, queryState: Partial<UseQueryUrlReturn> = { queryTarget: null, styleId: '', mapStyles: { status: 'idle', styles: [], source: null } }) =>
-  renderToStaticMarkup(<MapsPanel collection={collection} apiUrl="https://meteocore.app.meteo.fi" queryState={queryState as UseQueryUrlReturn} />);
+  renderToStaticMarkup(<MapsPanel collection={collection} queryState={queryState as UseQueryUrlReturn} />);
 const layers = () => state.layers as MapsLayer[];
 const disabled = (html: string, label: string) => html.split('<button').find(button => button.includes(`${label}</button>`))?.includes(' disabled=""');
 
@@ -81,6 +87,8 @@ beforeEach(() => {
   state.layers = [];
   state.bundles = {};
   state.clicks = {};
+  state.credentialsFor = () => undefined;
+  state.resolvedWith = null;
 });
 
 describe('MapsPanel', () => {
@@ -288,5 +296,61 @@ describe('Add animated series', () => {
     expect(disabled(html, 'Add animated series')).toBe(true);
     expect(disabled(html, 'Add layer')).toBe(false);
     expect(words(html)).toContain('The request asks its time as time(…) in subset: a series steps through datetime');
+  });
+});
+
+// A layer's API key is the one saved for where its requests go, which needn't be the API's host
+describe('the API key a layer carries', () => {
+  const KEY = { apiKey: 'DUMMYKEY1234', apiKeyParam: 'api-key' };
+  const OTHER_TILES = 'https://tiles.other.test/WebMercatorQuad/{z}/{y}/{x}';
+  beforeEach(() => {
+    // As MeteoCore is saved, with a key
+    state.credentialsFor = url => (url.startsWith('https://meteocore.app.meteo.fi/') ? KEY : undefined);
+  });
+
+  it("is the API's on the API's own tiles, and the tiles are looked up with the saved credentials", async () => {
+    render(collectionOf('opera-precipitation'));
+    state.templates = [{ href: `${ROOT}/opera-precipitation/map/tiles/WebMercatorQuad/{z}/{y}/{x}`, type: 'image/png' }];
+    await state.clicks['Add layer']();
+    expect(layers()[0]).toMatchObject({ sourceType: 'tiles', apiKey: 'DUMMYKEY1234', apiKeyParam: 'api-key' });
+    expect(state.resolvedWith).toBe(state.credentialsFor);
+  });
+
+  it('is none on tiles from another host', async () => {
+    state.templates = [{ href: OTHER_TILES, type: 'image/png' }];
+    render(collectionOf('opera-precipitation'));
+    await state.clicks['Add layer']();
+    expect(layers()[0]).toMatchObject({ sourceType: 'tiles', tileUrl: OTHER_TILES });
+    expect(layers()[0].apiKey).toBeUndefined();
+    expect(layers()[0].apiKeyParam).toBeUndefined();
+  });
+
+  it("is the map's own, for a map asked for each view, on the API's host or not", async () => {
+    state.validation = built(IFS, `${ROOT}/ecmwf-ifs-pressure/styles/fmi-hires/map?parameter-name=t`);
+    render(IFS, picked(IFS, 'fmi-hires'));
+    await state.clicks['Add layer']();
+    expect(layers()[0]).toMatchObject({ sourceType: 'dynamic', apiKey: 'DUMMYKEY1234', apiKeyParam: 'api-key' });
+    // Saved for another host only, the API's map gets none
+    state.layers = [];
+    state.credentialsFor = url => (url.startsWith('https://tiles.other.test/') ? KEY : undefined);
+    render(IFS, picked(IFS, 'fmi-hires'));
+    await state.clicks['Add layer']();
+    expect(layers()[0].sourceType).toBe('dynamic');
+    expect(layers()[0].apiKey).toBeUndefined();
+  });
+
+  it("is each frame's, by where the frames' tiles are", async () => {
+    const grid = (IFS.extent!.temporal!.grid!.coordinates as string[]).map(time => time.replace('+00:00', 'Z'));
+    state.validation = built(IFS, `${ROOT}/ecmwf-ifs-pressure/map?parameter-name=t&datetime=${grid[2]}/${grid[3]}`);
+    render(IFS, picked(IFS));
+    await state.clicks['Add animated series']();
+    expect(layers().map(layer => [layer.sourceType, layer.apiKey])).toEqual([['tiles', 'DUMMYKEY1234'], ['tiles', 'DUMMYKEY1234']]);
+    // Tiles from another host take the time, as the API declares Tiles' datetime class
+    state.layers = [];
+    state.templates = [{ href: OTHER_TILES, type: 'image/png' }];
+    state.validation = built(IFS, `${ROOT}/ecmwf-ifs-pressure/map?datetime=${grid[2]}/${grid[3]}`);
+    render(IFS, picked(IFS));
+    await state.clicks['Add animated series']();
+    expect(layers().map(layer => [layer.sourceType, layer.tileUrl, layer.apiKey])).toEqual([['tiles', OTHER_TILES, undefined], ['tiles', OTHER_TILES, undefined]]);
   });
 });

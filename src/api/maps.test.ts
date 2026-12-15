@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMapsLinks, getStyleLinks, hasMapsSupport, resolveWebMercatorTileTemplates, tileTemplatesOf } from './maps';
-import type { Collection } from '../types/api';
+import type { AuthCredentials, Collection } from '../types/api';
 import fixture from '../query/__fixtures__/meteocore-map-layers.json';
 
 // What each URL answers: a body, or a failure
-const served = vi.hoisted(() => ({ bodies: {} as Record<string, unknown>, asked: [] as string[] }));
+const served = vi.hoisted(() => ({ bodies: {} as Record<string, unknown>, asked: [] as string[], authorization: [] as (string | null)[] }));
 vi.mock('axios', () => ({
   default: {
-    get: async (url: string) => {
+    get: async (url: string, config?: { headers?: Record<string, string> }) => {
       served.asked.push(url);
+      served.authorization.push(config?.headers?.Authorization ?? null);
       if (!(url in served.bodies)) throw new Error(`404 ${url}`);
       return { data: served.bodies[url] };
     },
@@ -67,6 +68,7 @@ describe('resolveWebMercatorTileTemplates', () => {
   beforeEach(() => {
     served.bodies = {};
     served.asked = [];
+    served.authorization = [];
   });
 
   it('takes the templates from the WebMercatorQuad entry of the tilesets list', async () => {
@@ -84,5 +86,30 @@ describe('resolveWebMercatorTileTemplates', () => {
     expect(await resolveWebMercatorTileTemplates(TILESETS)).toEqual([]);
     delete served.bodies[TILESETS];
     expect(await resolveWebMercatorTileTemplates(TILESETS)).toEqual([]);
+  });
+  // The list on the API's host, as the service is saved, and its tileset's document on another
+  const OTHER_TILESET = 'https://tiles.other.test/WebMercatorQuad';
+  const savedForApi = (auth: AuthCredentials) => (url: string) => (url.startsWith('https://meteocore.app.meteo.fi/') ? auth : undefined);
+  const listLinkingTo = (tileset: string) => ({ tilesets: [{ tileMatrixSetId: 'WebMercatorQuad', links: [{ href: tileset, rel: 'self' }] }] });
+
+  it("asks for each document with the credential for its own URL: the API's list with it, another host's tileset without", async () => {
+    served.bodies[`${TILESETS}?api-key=DUMMYKEY1234`] = listLinkingTo(OTHER_TILESET);
+    served.bodies[OTHER_TILESET] = { links: fixture.tilesets.tilesets[0].links };
+    expect(await resolveWebMercatorTileTemplates(TILESETS, savedForApi({ apiKey: 'DUMMYKEY1234', apiKeyParam: 'api-key' }))).toEqual([{ href: XYZ, type: 'image/png' }]);
+    expect(served.asked).toEqual([`${TILESETS}?api-key=DUMMYKEY1234`, OTHER_TILESET]);
+
+    served.bodies[TILESETS] = listLinkingTo(OTHER_TILESET);
+    served.asked = [];
+    await resolveWebMercatorTileTemplates(TILESETS, savedForApi({ bearerToken: 'DUMMY-TOKEN' }));
+    expect(served.asked).toEqual([TILESETS, OTHER_TILESET]);
+    expect(served.authorization.slice(-2)).toEqual(['Bearer DUMMY-TOKEN', null]);
+  });
+
+  it("and with it for the API's own tileset", async () => {
+    const tileset = `${TILESETS}/WebMercatorQuad`;
+    served.bodies[TILESETS] = listLinkingTo(tileset);
+    served.bodies[tileset] = { links: fixture.tilesets.tilesets[0].links };
+    expect(await resolveWebMercatorTileTemplates(TILESETS, savedForApi({ bearerToken: 'DUMMY-TOKEN' }))).toEqual([{ href: XYZ, type: 'image/png' }]);
+    expect(served.authorization).toEqual(['Bearer DUMMY-TOKEN', 'Bearer DUMMY-TOKEN']);
   });
 });

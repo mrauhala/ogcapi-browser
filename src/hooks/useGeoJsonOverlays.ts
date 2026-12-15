@@ -6,12 +6,21 @@ import GeoJSON from 'ol/format/GeoJSON';
 import { Style, Stroke, Fill, Circle, Text } from 'ol/style';
 import { bbox as bboxStrategy } from 'ol/loadingstrategy';
 import { toLonLat } from 'ol/proj';
+import { addApiKeyToUrl } from '../api/auth';
 import { sanitizeUrl } from '../utils/sanitizeUrl';
-import { useGeoJsonLayers } from '../contexts/GeoJsonLayerContext';
+import { useGeoJsonLayers, type GeoJsonLayer } from '../contexts/GeoJsonLayerContext';
 
 export interface UseGeoJsonOverlaysReturn {
   geoJsonVectorLayers: { [key: string]: VectorLayer<VectorSource> };
   geoJsonMetadata: { [key: string]: { numberReturned?: number; numberMatched?: number } };
+}
+
+// What a GeoJSON layer asks for the view's box with. Its API key, which is the one saved for the layer's own URL,
+// goes in encoded
+export function geoJsonViewUrl(layer: Pick<GeoJsonLayer, 'url' | 'apiKey' | 'apiKeyParam'>, bbox: string): string {
+  const separator = layer.url.includes('?') ? '&' : '?';
+  const url = `${layer.url}${separator}bbox=${bbox}&limit=2000`;
+  return layer.apiKey ? addApiKeyToUrl(url, { apiKey: layer.apiKey, apiKeyParam: layer.apiKeyParam }) : url;
 }
 
 export function useGeoJsonOverlays(map: Map | null): UseGeoJsonOverlaysReturn {
@@ -117,14 +126,7 @@ export function useGeoJsonOverlays(map: Map | null): UseGeoJsonOverlaysReturn {
               const [minLon, minLat] = toLonLat([minX, minY]);
               const [maxLon, maxLat] = toLonLat([maxX, maxY]);
               const bboxString = `${minLon},${minLat},${maxLon},${maxLat}`;
-
-              const separator = layerConfig.url.includes('?') ? '&' : '?';
-              let finalUrl = `${layerConfig.url}${separator}bbox=${bboxString}&limit=2000`;
-
-              if (layerConfig.apiKey) {
-                const paramName = layerConfig.apiKeyParam || 'api-key';
-                finalUrl = `${finalUrl}&${paramName}=${layerConfig.apiKey}`;
-              }
+              const finalUrl = geoJsonViewUrl(layerConfig, bboxString);
 
               console.log('Loading GeoJSON with bbox:', sanitizeUrl(finalUrl));
 
