@@ -6,7 +6,6 @@ import IconButton from '@mui/material/IconButton';
 import CloseIcon from '@mui/icons-material/Close';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import Button from '@mui/material/Button';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import SettingsBrightnessIcon from '@mui/icons-material/SettingsBrightness';
@@ -14,28 +13,14 @@ import Divider from '@mui/material/Divider';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
-import TextField from '@mui/material/TextField';
-import Dialog from '@mui/material/Dialog';
-import DialogTitle from '@mui/material/DialogTitle';
-import DialogContent from '@mui/material/DialogContent';
-import DialogActions from '@mui/material/DialogActions';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemText from '@mui/material/ListItemText';
-import Radio from '@mui/material/Radio';
-import RadioGroup from '@mui/material/RadioGroup';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import FormControl from '@mui/material/FormControl';
-import FormLabel from '@mui/material/FormLabel';
 
 import ProjectLinks from './ProjectLinks';
+import ServiceDialog from './ServiceDialog';
 import { CustomService } from './types/CustomService';
-import { ServiceType } from './types/ServiceType';
-import { SERVICE_TYPE_CONFIG, SERVICE_TYPE_ORDER } from './config/serviceTypeConfig';
-import Select, { SelectChangeEvent } from '@mui/material/Select';
-import MenuItem from '@mui/material/MenuItem';
-import InputLabel from '@mui/material/InputLabel';
-import Chip from '@mui/material/Chip';
+import { isSendableUrl } from './query/requestUrl';
 export type { CustomService };
 
 interface SettingsDrawerProps {
@@ -61,118 +46,26 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onRemoveService,
   onServiceSelect
 }) => {
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [serviceName, setServiceName] = useState('');
-  const [serviceUrl, setServiceUrl] = useState('');
-  const [serviceUsername, setServiceUsername] = useState('');
-  const [servicePassword, setServicePassword] = useState('');
-  const [serviceApiKey, setServiceApiKey] = useState('');
-  const [serviceApiKeyParam, setServiceApiKeyParam] = useState('api-key');
-  const [serviceBearerToken, setServiceBearerToken] = useState('');
-  const [serviceCustomAuthHeader, setServiceCustomAuthHeader] = useState('');
-  const [serviceType, setServiceType] = useState<ServiceType | ''>('');
-  const [authMethod, setAuthMethod] = useState<'none' | 'basic' | 'apikey' | 'bearer' | 'custom'>('none');
-  const [editingService, setEditingService] = useState<CustomService | null>(null);
+  // The dialog, with the service it edits (null for a new one). A new key each time it opens, to start from that
+  // service, while closing keeps what it shows until it has faded out
+  const [dialog, setDialog] = useState<{ open: boolean; service: CustomService | null; key: number }>({ open: false, service: null, key: 0 });
 
   const handleModeClick = (mode: 'light' | 'dark' | 'system') => {
     onThemeModeChange(mode);
   };
 
-  const handleOpenDialog = () => {
-    setEditingService(null);
-    setServiceName('');
-    setServiceUrl('');
-    setServiceType('');
-    setServiceUsername('');
-    setServicePassword('');
-    setServiceApiKey('');
-    setServiceApiKeyParam('api-key');
-    setServiceBearerToken('');
-    setServiceCustomAuthHeader('');
-    setAuthMethod('none');
-    setDialogOpen(true);
-  };
+  const openDialog = (service: CustomService | null) => setDialog(({ key }) => ({ open: true, service, key: key + 1 }));
+  const closeDialog = () => setDialog(current => ({ ...current, open: false }));
 
-  const handleOpenEditDialog = (service: CustomService) => {
-    setEditingService(service);
-    setServiceName(service.name);
-    setServiceUrl(service.url);
-    setServiceType(service.type || '');
-    setServiceUsername(service.username || '');
-    setServicePassword(service.password || '');
-    setServiceApiKey(service.apiKey || '');
-    setServiceApiKeyParam(service.apiKeyParam || 'api-key');
-    setServiceBearerToken(service.bearerToken || '');
-    setServiceCustomAuthHeader(service.customAuthHeader || '');
-
-    // Determine auth method based on what's set
-    if (service.customAuthHeader) {
-      setAuthMethod('custom');
-    } else if (service.bearerToken) {
-      setAuthMethod('bearer');
-    } else if (service.apiKey) {
-      setAuthMethod('apikey');
-    } else if (service.username) {
-      setAuthMethod('basic');
+  const saveService = (service: CustomService) => {
+    if (dialog.service) {
+      onUpdateService(service);
     } else {
-      setAuthMethod('none');
+      onAddService(service);
+      // Auto-select the newly added service
+      onServiceSelect(service.url);
     }
-    
-    setDialogOpen(true);
-  };
-
-  const handleCloseDialog = () => {
-    setDialogOpen(false);
-    setServiceName('');
-    setServiceUrl('');
-    setServiceType('');
-    setServiceUsername('');
-    setServicePassword('');
-    setServiceApiKey('');
-    setServiceApiKeyParam('api-key');
-    setServiceBearerToken('');
-    setServiceCustomAuthHeader('');
-    setAuthMethod('none');
-    setEditingService(null);
-  };
-
-  const handleSaveService = () => {
-    if (serviceName.trim() && serviceUrl.trim()) {
-      if (editingService) {
-        // Update existing service
-        const updatedService: CustomService = {
-          ...editingService,
-          name: serviceName.trim(),
-          url: serviceUrl.trim(),
-          type: serviceType || undefined,
-          username: authMethod === 'basic' ? (serviceUsername.trim() || undefined) : undefined,
-          password: authMethod === 'basic' ? (servicePassword.trim() || undefined) : undefined,
-          apiKey: authMethod === 'apikey' ? (serviceApiKey.trim() || undefined) : undefined,
-          apiKeyParam: authMethod === 'apikey' ? (serviceApiKeyParam.trim() || 'api-key') : undefined,
-          bearerToken: authMethod === 'bearer' ? (serviceBearerToken.trim() || undefined) : undefined,
-          customAuthHeader: authMethod === 'custom' ? (serviceCustomAuthHeader.trim() || undefined) : undefined
-        };
-        onUpdateService(updatedService);
-      } else {
-        // Add new service
-        const newService: CustomService = {
-          id: Date.now().toString(),
-          name: serviceName.trim(),
-          url: serviceUrl.trim(),
-          type: serviceType || undefined,
-          username: authMethod === 'basic' ? (serviceUsername.trim() || undefined) : undefined,
-          password: authMethod === 'basic' ? (servicePassword.trim() || undefined) : undefined,
-          apiKey: authMethod === 'apikey' ? (serviceApiKey.trim() || undefined) : undefined,
-          apiKeyParam: authMethod === 'apikey' ? (serviceApiKeyParam.trim() || 'api-key') : undefined,
-          bearerToken: authMethod === 'bearer' ? (serviceBearerToken.trim() || undefined) : undefined,
-          customAuthHeader: authMethod === 'custom' ? (serviceCustomAuthHeader.trim() || undefined) : undefined
-        };
-        onAddService(newService);
-        // Auto-select the newly added service
-        onServiceSelect(newService.url);
-      }
-      handleCloseDialog();
-    }
+    closeDialog();
   };
 
   const modes = [
@@ -261,7 +154,7 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             <IconButton
               size="small"
               color="primary"
-              onClick={handleOpenDialog}
+              onClick={() => openDialog(null)}
               aria-label="add service"
             >
               <AddIcon />
@@ -279,7 +172,7 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         edge="end"
                         aria-label="edit"
                         size="small"
-                        onClick={() => handleOpenEditDialog(service)}
+                        onClick={() => openDialog(service)}
                       >
                         <EditIcon fontSize="small" />
                       </IconButton>
@@ -296,18 +189,22 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 >
                   <ListItemText
                     primary={service.name}
-                    secondary={service.url}
+                    secondary={
+                      <>
+                        <Box component="span" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {service.url}
+                        </Box>
+                        {/* Saved before the dialog asked for one the app can send to */}
+                        {!isSendableUrl(service.url) && (
+                          <Box component="span" sx={{ display: 'block', color: 'error.main' }}>
+                            Not an http(s) URL, so no credentials are sent
+                          </Box>
+                        )}
+                      </>
+                    }
                     slotProps={{
                       primary: { variant: 'body2' },
-
-                      secondary: { 
-                        variant: 'caption',
-                        sx: { 
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap'
-                        }
-                      }
+                      secondary: { variant: 'caption' }
                     }} />
                 </ListItem>
               ))}
@@ -324,177 +221,13 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         </Box>
       </Box>
 
-      {/* Add/Edit Service Dialog */}
-      <Dialog open={dialogOpen} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
-        <DialogTitle>{editingService ? 'Edit Custom Service' : 'Add Custom Service'}</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            margin="dense"
-            label="Service Name"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={serviceName}
-            onChange={(e) => setServiceName(e.target.value)}
-            sx={{ mb: 2 }}
-          />
-          <TextField
-            margin="dense"
-            label="Service URL"
-            type="url"
-            fullWidth
-            variant="outlined"
-            value={serviceUrl}
-            onChange={(e) => setServiceUrl(e.target.value)}
-            placeholder="https://example.com/api"
-            sx={{ mb: 2 }}
-          />
-
-          <FormControl fullWidth sx={{ mb: 3 }}>
-            <InputLabel id="service-type-label">Service Type (optional)</InputLabel>
-            <Select
-              labelId="service-type-label"
-              value={serviceType}
-              label="Service Type (optional)"
-              onChange={(e: SelectChangeEvent) => setServiceType(e.target.value as ServiceType | '')}
-            >
-              <MenuItem value="">
-                <em>None</em>
-              </MenuItem>
-              {SERVICE_TYPE_ORDER.map(type => {
-                const config = SERVICE_TYPE_CONFIG[type];
-                return (
-                  <MenuItem key={type} value={type}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Chip
-                        label={config.abbreviation}
-                        size="small"
-                        sx={{
-                          bgcolor: config.color,
-                          color: '#fff',
-                          fontWeight: 600,
-                          fontSize: '0.7rem',
-                          height: 20,
-                          '& .MuiChip-label': { px: 0.75 },
-                        }}
-                      />
-                      {type}
-                    </Box>
-                  </MenuItem>
-                );
-              })}
-            </Select>
-          </FormControl>
-
-          <FormControl component="fieldset" sx={{ mb: 2 }}>
-            <FormLabel component="legend">Authentication Method</FormLabel>
-            <RadioGroup
-              value={authMethod}
-              onChange={(e) => setAuthMethod(e.target.value as 'none' | 'basic' | 'apikey' | 'bearer' | 'custom')}
-            >
-              <FormControlLabel value="none" control={<Radio />} label="None" />
-              <FormControlLabel value="basic" control={<Radio />} label="HTTP Basic Auth" />
-              <FormControlLabel value="bearer" control={<Radio />} label="Bearer Token" />
-              <FormControlLabel value="apikey" control={<Radio />} label="API Key (Query Parameter)" />
-              <FormControlLabel value="custom" control={<Radio />} label="Custom Authorization Header" />
-            </RadioGroup>
-          </FormControl>
-
-          {authMethod === 'basic' && (
-            <>
-              <TextField
-                margin="dense"
-                label="Username"
-                type="text"
-                fullWidth
-                variant="outlined"
-                value={serviceUsername}
-                onChange={(e) => setServiceUsername(e.target.value)}
-                placeholder="Enter username for HTTP Basic Auth"
-                sx={{ mb: 2 }}
-              />
-              <TextField
-                margin="dense"
-                label="Password"
-                type="password"
-                fullWidth
-                variant="outlined"
-                value={servicePassword}
-                onChange={(e) => setServicePassword(e.target.value)}
-                placeholder="Enter password for HTTP Basic Auth"
-              />
-            </>
-          )}
-          
-          {authMethod === 'bearer' && (
-            <TextField
-              margin="dense"
-              label="Bearer Token"
-              type="text"
-              fullWidth
-              variant="outlined"
-              value={serviceBearerToken}
-              onChange={(e) => setServiceBearerToken(e.target.value)}
-              placeholder="Enter your Bearer token"
-              helperText="The token will be sent in the Authorization header as 'Bearer <token>'"
-            />
-          )}
-          
-          {authMethod === 'apikey' && (
-            <>
-              <TextField
-                margin="dense"
-                label="API Key"
-                type="text"
-                fullWidth
-                variant="outlined"
-                value={serviceApiKey}
-                onChange={(e) => setServiceApiKey(e.target.value)}
-                placeholder="Enter your API key"
-                sx={{ mb: 2 }}
-              />
-              <TextField
-                margin="dense"
-                label="Query Parameter Name"
-                type="text"
-                fullWidth
-                variant="outlined"
-                value={serviceApiKeyParam}
-                onChange={(e) => setServiceApiKeyParam(e.target.value)}
-                placeholder="api-key"
-                helperText="The query parameter name (e.g., 'api-key', 'apikey', 'key')"
-              />
-            </>
-          )}
-          
-          {authMethod === 'custom' && (
-            <TextField
-              margin="dense"
-              label="Authorization Header Value"
-              type="text"
-              fullWidth
-              variant="outlined"
-              value={serviceCustomAuthHeader}
-              onChange={(e) => setServiceCustomAuthHeader(e.target.value)}
-              placeholder="Bearer token123 or any custom value"
-              helperText="The complete value for the Authorization header (e.g., 'Bearer xyz', 'Token abc', 'Custom value')"
-              multiline
-              rows={2}
-            />
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDialog}>Cancel</Button>
-          <Button 
-            onClick={handleSaveService} 
-            variant="contained"
-            disabled={!serviceName.trim() || !serviceUrl.trim()}
-          >
-            {editingService ? 'Save' : 'Add'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ServiceDialog
+        key={dialog.key}
+        open={dialog.open}
+        service={dialog.service}
+        onClose={closeDialog}
+        onSave={saveService}
+      />
     </Drawer>
   );
 };
