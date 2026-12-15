@@ -71,6 +71,13 @@ npm run schemas -- "OpenAPI"
 Run it from the repository root; it writes into `public/schemas/`. Afterwards run `npm test`: the
 OpenAPI structure tests validate real servers' documents against the regenerated schemas.
 
+The OGC schemas, and every `$ref` in them, are read only from `https://schemas.opengis.net/` and
+`https://raw.githubusercontent.com/opengeospatial/` (`scripts/schema-refs.mjs`). A `$ref` to a file on
+your machine or to another host isn't followed: that schema fails with a message naming the `$ref`,
+nothing is written for it, and the run exits with an error. If an upstream schema starts to use
+another source, add it to `SCHEMA_SOURCES` there. The OpenAPI schemas are fetched from their own
+URLs and not dereferenced, so they have no `$ref`s to follow.
+
 Two entries are marked `skip` because the committed files carry manual fixes on top of upstream,
 and regenerating would lose them (see their git history):
 
