@@ -7,6 +7,7 @@ import { useGeoJsonLayers } from '../contexts/GeoJsonLayerContext';
 import { useMapInteraction } from '../contexts/MapInteractionContext';
 import { useService } from '../contexts/ServiceContext';
 import { locationsSchemaOf, validateQueryResponse } from '../locations/locationsList';
+import { imageUrlOf, releaseImageUrl } from '../query/imageUrl';
 import { notAnImage, readImageBytes, type ImageBytes } from '../query/mapResponse';
 import type { ValidationError } from '../types/api';
 
@@ -39,10 +40,10 @@ export function useQueryResponse(showResponse: () => void) {
   const [validationSchemaName, setValidationSchemaName] = useState<string | null>(null);
   const [scrollToPath, setScrollToPath] = useState<string | undefined>();
 
-  // Release any image blob URL from a previous response
+  // Release the image URL of a previous response
   const releaseImage = useCallback(() => {
     if (imageUrlRef.current) {
-      URL.revokeObjectURL(imageUrlRef.current);
+      releaseImageUrl(imageUrlRef.current);
       imageUrlRef.current = null;
     }
     setImageUrl(null);
@@ -106,13 +107,12 @@ export function useQueryResponse(showResponse: () => void) {
       const failure = httpFailure(status, body);
       if (failure) setError(failure);
 
-      // Binary image response (image/png, image/jpeg, image/webp, image/svg+xml, etc.):
-      // wrap the arraybuffer in a blob URL so the pane can render it via <img>.
+      // An image response (image/png, image/jpeg, image/webp, image/svg+xml, etc.), for the pane's <img> and the map:
+      // a raster as a blob: URL, anything else as a data: URL (imageUrlOf says why)
       if (responseType.startsWith('image/')) {
-        const blob = new Blob([body], { type: responseType });
-        const objectUrl = URL.createObjectURL(blob);
-        imageUrlRef.current = objectUrl;
-        setImageUrl(objectUrl);
+        const shownFrom = imageUrlOf(body, responseType);
+        imageUrlRef.current = shownFrom;
+        setImageUrl(shownFrom);
         const bytes = readImageBytes(new Uint8Array(body, 0, Math.min(body.byteLength, 64 * 1024)));
         setImage(bytes);
         // Bytes that aren't the image their type says, such as a server's JSON error sent as image/png: Raw shows them

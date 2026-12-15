@@ -66,7 +66,7 @@ interface ResponsePaneProps {
   open: boolean;
   onClose: () => void;
   data: string | null;
-  // For image/* responses: a blob: URL the pane renders via <img>. data stays null in that case.
+  // For image/* responses: a blob: or data: URL the pane renders via <img>. data stays null in that case.
   imageUrl?: string | null;
   // What the image's bytes say: its format, size and what it starts with
   image?: ImageBytes | null;
