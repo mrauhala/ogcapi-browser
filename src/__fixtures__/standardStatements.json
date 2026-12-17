@@ -145,6 +145,7 @@
   "https://docs.ogc.org/is/19-086r9/19-086r9.html#_fab3a148-185f-b720-f07c-2b384ea2ba73": "/req/core/datetime-response A",
   "https://docs.ogc.org/is/19-086r9/19-086r9.html#_fd7fd338-4045-0d52-4d1e-2b024d934796": "/req/edr/rc-collection-info E",
   "https://docs.ogc.org/is/19-086r9/19-086r9.html#_fdf8ce8b-2e96-d412-325e-360181ae5a2b": "/req/core/root-success B",
+  "https://docs.ogc.org/is/20-004r1/20-004r1.html#_420816aa-5dc5-0bd8-fb77-33a19b0654e9": "/req/record-collection/links-records A",
   "https://docs.ogc.org/is/20-004r1/20-004r1.html#_44df133b-a83d-5dff-4cff-97f094da86ad": "/req/records-api/catalogs-response B",
   "https://docs.ogc.org/is/20-004r1/20-004r1.html#_533a148f-c263-499d-840a-1917d0bacbac": "/req/record-collection/mandatory-properties-collection A",
   "https://docs.ogc.org/is/20-004r1/20-004r1.html#_6b8fcab1-1090-e860-2ade-4cd7856bcfd4": "/req/record-core-query-parameters/datetime A",

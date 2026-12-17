@@ -195,17 +195,248 @@ describe('CollectionChecks', () => {
       expect(html).not.toContain('MUST have');
     });
 
-    // EDR's collections.yaml and Features Part 1's alike have the box as an array of boxes
-    it('cites the schema for a flat bounding box, EDR’s and Features’', () => {
+    // EDR's collections.yaml has the box as an array of boxes. Features' has too, but this collection is EDR's
+    it('cites EDR’s schema alone for a flat bounding box of an EDR collection, naming EDR', () => {
       const html = render({ ...full, extent: { spatial: { bbox: [20, 55, 30, 65], crs: 'CRS84' } } });
       expect(titled(html, 'Legacy bbox format')).toContain('>EDR 1.1 /req/collections/rc-md-success B, test B.10</a>');
-      expect(titled(html, 'Legacy bbox format')).toContain('href="https://docs.ogc.org/is/17-069r4/17-069r4.html#req_core_fc-md-success"');
-      expect(titled(html, 'Legacy bbox format')).toContain('>Features 1 /req/core/fc-md-success B</a>');
+      expect(titled(html, 'Legacy bbox format')).not.toContain('Features 1');
+      expect(html).toContain('instead of the EDR standard array-of-bbox-arrays format');
     });
 
     it('cites nothing for what Maps isn’t asked for', () => {
       const html = render({ id: 'one', links: [MAP_LINK] });
       expect(titled(html, V11.dataQueries)).not.toContain('<a ');
+    });
+  });
+
+  // Each collection is checked, and its checks cited, by the standard it's served under
+  describe('by the standard it is served under', () => {
+    const COMMON = ['http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core', 'http://www.opengis.net/spec/ogcapi-common-2/1.0/conf/collections'];
+    const FEATURES = [...COMMON, 'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core', 'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/geojson'];
+    // pygeoapi's, with EDR 1.0, which is cited against 1.1 with a note
+    const EDR_AND_FEATURES = [...FEATURES, 'http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf/core'];
+    const RECORDS = [...COMMON, 'http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/core', 'http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/json'];
+    const ITEMS = { href: 'https://a.example/collections/one/items?f=json', rel: 'items', type: 'application/geo+json', title: 'Items as GeoJSON' };
+
+    // Each alert's severity and title, in the order shown
+    const alertsOf = (html: string) => [...html.matchAll(/class="[^"]*MuiAlert-color(Success|Warning|Error|Info)[\s\S]*?class="[^"]*MuiAlertTitle-root[^"]*">([^<]*)/g)]
+      .map(match => ({ severity: match[1], title: match[2].trim() }));
+    const severities = (html: string) => Object.fromEntries(alertsOf(html).map(({ severity, title }) => [title, severity]));
+    // What follows a title, up to the alert's message: its rule links
+    const titled = (html: string, title: string) => {
+      const at = html.search(new RegExp(`>${title}[ <]`));
+      return at < 0 ? '' : html.slice(at, html.indexOf('</div>', at));
+    };
+    const EDR_ONLY = ['DATA_QUERIES', 'OUTPUT_FORMATS', 'PARAMETER_NAMES'];
+
+    // As MSC GeoMet's hydrometric-daily-mean
+    const feature = {
+      id: 'hydrometric-daily-mean',
+      title: 'Daily Mean of Water Level or Flow',
+      description: 'The daily mean is the average of all unit values for a given day.',
+      keywords: ['Daily', 'Hydrometric'],
+      links: [{ href: 'https://a.example/collections/one', rel: 'self', type: 'application/json' }, ITEMS],
+      extent: { spatial: { bbox: [[-142, 42, -52, 84]], crs: 'http://www.opengis.net/def/crs/OGC/1.3/CRS84' }, temporal: { interval: [['1850-01-01T00:00:00Z', null]] } },
+      itemType: 'feature',
+      crs: ['http://www.opengis.net/def/crs/OGC/1.3/CRS84'],
+    };
+
+    describe('a Features collection on an API declaring Features', () => {
+      it('is checked against Features 1 alone, with nothing of EDR’s', () => {
+        api.conformsTo = FEATURES;
+        const html = render(feature);
+        expect(alertsOf(html).map(({ title }) => title)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'ITEMS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+        expect(new Set(Object.values(severities(html)))).toEqual(new Set(['Success']));
+        // No EDR rule, statement, letter or version note
+        expect(html).not.toContain('EDR');
+        expect(html).not.toContain('/req/edr/');
+        expect(html).not.toContain('The API declares');
+        for (const title of EDR_ONLY) expect(html).not.toContain(title);
+        expect(html).toContain('Items as GeoJSON');
+        // Its CRSs, as a list
+        expect(render({ ...feature, crs: ['http://www.opengis.net/def/crs/OGC/1.3/CRS84', 'http://www.opengis.net/def/crs/EPSG/0/3978'] }))
+          .toContain('http://www.opengis.net/def/crs/OGC/1.3/CRS84, http://www.opengis.net/def/crs/EPSG/0/3978');
+      });
+
+      it('cites what Features 1 says of a collection: collection.yaml’s id and links, its items link and its extent', () => {
+        api.conformsTo = FEATURES;
+        const html = render(feature);
+        for (const title of ['ID', 'LINKS']) expect(titled(html, title), title).toContain('>Features 1 /req/core/fc-md-success B</a>');
+        expect(titled(html, 'ITEMS')).toContain('href="https://docs.ogc.org/is/17-069r4/17-069r4.html#req_core_fc-md-items-links"');
+        expect(titled(html, 'ITEMS')).toContain('>Features 1 /req/core/fc-md-items-links A</a>');
+        expect(titled(html, 'EXTENT')).toContain('>Features 1 /req/core/fc-md-extent A</a>');
+        // It doesn't ask for a title, description, keywords or crs, so nothing is cited for them
+        for (const title of ['TITLE', 'DESCRIPTION', 'KEYWORDS', 'CRS']) expect(titled(html, title), title).not.toContain('<a ');
+      });
+
+      it('holds what collection.yaml requires and the items link against it, and only notes what Features 1 doesn’t ask for', () => {
+        api.conformsTo = FEATURES;
+        const html = render({ itemType: 'feature' });
+        expect(severities(html)).toEqual({
+          ID: 'Error', TITLE: 'Info', DESCRIPTION: 'Info', KEYWORDS: 'Info', LINKS: 'Error', ITEMS: 'Error', EXTENT: 'Info', CRS: 'Info',
+        });
+        expect(html).toContain('collection.yaml, the schema the collections response SHALL be based upon, requires an id.');
+        expect(html).toContain('collection.yaml, the schema the collections response SHALL be based upon, requires links.');
+        expect(html).toContain('the links property of the collection SHALL include an item for each supported encoding with a link to the features resource (relation: items).');
+        expect(html).not.toContain('SHOULD');
+        expect(html).toContain('Not given; Features 1 doesn&#x27;t ask for it.');
+        // The notes cite nothing
+        for (const title of ['TITLE', 'DESCRIPTION', 'KEYWORDS', 'EXTENT', 'CRS']) expect(titled(html, title), title).not.toContain('<a ');
+        expect(html).not.toContain('EDR');
+      });
+
+      // Its spatial member "only needs to be provided … if features in the feature collection have spatial properties", and
+      // its CRS defaults to CRS84
+      it('takes an extent without a spatial part, or a box without its CRS, as given', () => {
+        api.conformsTo = FEATURES;
+        const timeOnly = render({ ...feature, extent: { temporal: feature.extent.temporal } });
+        expect(severities(timeOnly)['Spatial Extent (Optional)']).toBe('Info');
+        expect(timeOnly).not.toContain('MuiAlert-colorError');
+        const noCrs = render({ ...feature, extent: { spatial: { bbox: [[1, 2, 3, 4]] } } });
+        expect(severities(noCrs)['Spatial Extent (Optional)']).toBe('Success');
+        expect(noCrs).toContain('Bbox 1: [1, 2, 3, 4]');
+        expect(noCrs).not.toContain('CRS:</strong>');
+      });
+
+      it('cites Features 1’s schema alone for a flat bounding box, naming Features', () => {
+        api.conformsTo = FEATURES;
+        const html = render({ ...feature, extent: { spatial: { bbox: [20, 55, 30, 65] } } });
+        expect(severities(html)['Legacy bbox format']).toBe('Error');
+        expect(titled(html, 'Legacy bbox format')).toContain('>Features 1 /req/core/fc-md-success B</a>');
+        expect(html).toContain('instead of the OGC API Features Part 1 array-of-bbox-arrays format');
+        expect(html).not.toContain('EDR');
+      });
+    });
+
+    describe('on an API declaring EDR and Features', () => {
+      it('checks a collection with an items link and no data_queries as Features’, without the EDR version note', () => {
+        api.conformsTo = EDR_AND_FEATURES;
+        const html = render(feature);
+        expect(titled(html, 'ITEMS')).toContain('>Features 1 /req/core/fc-md-items-links A</a>');
+        expect(html).not.toContain('EDR');
+        for (const title of EDR_ONLY) expect(html).not.toContain(title);
+      });
+
+      it('checks one with data_queries as EDR’s, noting the version it’s cited against', () => {
+        api.conformsTo = EDR_AND_FEATURES;
+        const html = render(full);
+        expect(html).toContain('The API declares EDR 1.0; cited against EDR 1.1');
+        expect(titlesOf(html).filter(title => !title.includes('.'))).toEqual(Object.values(V11));
+        expect(html).not.toContain('>ITEMS<');
+      });
+
+      it('holds one with neither data_queries nor an items link to EDR, the fields it lacks as errors', () => {
+        api.conformsTo = EDR_AND_FEATURES;
+        const html = render({ id: 'one', links: [] });
+        for (const title of [V11.dataQueries, V11.outputFormats, V11.parameterNames]) expect(severityOf(html, title), title).toBe('Error');
+      });
+    });
+
+    it('holds an EDR API’s collection with neither data_queries nor an items link to EDR, in the version declared', () => {
+      api.conformsTo = EDR_1_2;
+      const html = render({ id: 'one', links: [] });
+      for (const title of [V12.dataQueries, V12.outputFormats, V12.parameterNames, V12.crs, V12.extent]) {
+        expect(severityOf(html, title), title).toBe('Error');
+      }
+      expect(titled(html, V12.dataQueries)).toContain('>EDR 1.2 /req/edr/rc-collection-info G, test B.14</a>');
+      // And one with an items link, as the API doesn't declare Features
+      const items = render({ id: 'one', links: [ITEMS] });
+      expect(severityOf(items, V12.dataQueries)).toBe('Error');
+      expect(items).not.toContain('>ITEMS<');
+    });
+
+    describe('a Records catalog', () => {
+      // As WMO GDC Canada's wis2-discovery-metadata, which has no type
+      const catalog = {
+        id: 'wis2-discovery-metadata',
+        title: 'WMO WIS2 discovery metadata',
+        description: 'Discovery metadata of the WIS2 Global Discovery Catalogue',
+        keywords: ['wmo', 'wis2'],
+        links: [ITEMS],
+        extent: { spatial: { bbox: [[-180, -90, 180, 90]], crs: 'http://www.opengis.net/def/crs/OGC/1.3/CRS84' } },
+        itemType: 'record',
+      };
+
+      it('is checked against Records 1: Table 11’s mandatory properties, its items link and its recommendations', () => {
+        api.conformsTo = RECORDS;
+        const html = render({ ...catalog, type: 'Collection' });
+        expect(alertsOf(html).map(({ title }) => title)).toEqual(['ID', 'TYPE', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'ITEMS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+        expect(severities(html)).toMatchObject({ ID: 'Success', TYPE: 'Success', TITLE: 'Success', LINKS: 'Success', ITEMS: 'Success', EXTENT: 'Success', CRS: 'Info' });
+        for (const title of ['ID', 'TYPE', 'LINKS']) {
+          expect(titled(html, title), title).toContain('>Records 1 /req/record-collection/mandatory-properties-collection A</a>');
+        }
+        expect(titled(html, 'ITEMS')).toContain('>Records 1 /req/record-collection/links-records A</a>');
+        expect(titled(html, 'TITLE')).toContain('>Records 1 /rec/record-core/catalog-title A</a>');
+        expect(titled(html, 'DESCRIPTION')).toContain('>Records 1 /rec/record-core/catalog-description A</a>');
+        expect(titled(html, 'KEYWORDS')).toContain('>Records 1 /rec/record-collection/keywords-themes A</a>');
+        // Its extent is Features 1's, whose core a Records API implements
+        expect(titled(html, 'EXTENT')).toContain('>Features 1 /req/core/fc-md-extent A</a>');
+        expect(html).not.toContain('EDR');
+        for (const title of EDR_ONLY) expect(html).not.toContain(title);
+      });
+
+      it('holds a missing or wrong type, id, links and items link against it, and warns of what it recommends', () => {
+        api.conformsTo = RECORDS;
+        expect(severities(render(catalog)).TYPE).toBe('Error');
+        expect(render(catalog)).toContain('A catalog SHALL include all the mandatory properties listed in Table 11, a type with the fixed value of “Collection” among them.');
+        const wrong = render({ ...catalog, type: 'FeatureCollection' });
+        expect(severities(wrong).TYPE).toBe('Error');
+        expect(wrong).toContain('Its type is &quot;FeatureCollection&quot;, where Table 11 has the fixed value of “Collection”.');
+        const bare = render({ itemType: 'record' });
+        expect(severities(bare)).toMatchObject({ ID: 'Error', TYPE: 'Error', TITLE: 'Warning', DESCRIPTION: 'Warning', KEYWORDS: 'Warning', LINKS: 'Error', ITEMS: 'Error', EXTENT: 'Info' });
+        expect(bare).toContain('A catalog SHALL include all the mandatory properties listed in Table 11, an id among them.');
+        expect(bare).toContain('A catalog SHOULD include the title property.');
+        expect(bare).toContain('A link (relation: items) SHALL be included in the links section of the catalog');
+      });
+
+      it('cites the catalog schema for a flat bounding box', () => {
+        api.conformsTo = RECORDS;
+        const html = render({ ...catalog, extent: { spatial: { bbox: [-180, -90, 180, 90] } } });
+        expect(titled(html, 'Legacy bbox format')).toContain('>Records 1 /req/records-api/catalogs-response B</a>');
+        expect(html).toContain('instead of the OGC API Records Part 1 array-of-bbox-arrays format');
+      });
+    });
+
+    describe('a Maps collection', () => {
+      const MAPS_AND_FEATURES = [...FEATURES, 'http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/core'];
+
+      it('is checked as before, on any API', () => {
+        api.conformsTo = MAPS_AND_FEATURES;
+        const html = render({ id: 'one', links: [MAP_LINK] });
+        expect(titlesOf(html).filter(title => !title.includes('.'))).toEqual(Object.values(V11));
+        for (const title of [V11.dataQueries, V11.outputFormats, V11.parameterNames]) expect(severityOf(html, title)).toBe('Info');
+        expect(titled(html, V11.dataQueries)).not.toContain('<a ');
+        api.conformsTo = null;
+        expect(render({ id: 'one', links: [MAP_LINK] })).toBe(html);
+      });
+
+      // As MeteoCore's MeteoAlarm Finland, with items and a map
+      it('with items, on an API declaring Features, is Features’', () => {
+        api.conformsTo = MAPS_AND_FEATURES;
+        const html = render({ ...feature, links: [MAP_LINK, ITEMS] });
+        expect(severities(html).ITEMS).toBe('Success');
+        expect(html).not.toContain('EDR');
+        expect(html).not.toContain('Not applicable');
+      });
+    });
+
+    describe('a collection of none of these', () => {
+      it('shows what it gives under plain titles, notes what it doesn’t, and cites nothing', () => {
+        api.conformsTo = COMMON;
+        const html = render({ ...feature, links: [{ href: 'https://a.example/collections/one/coverage', rel: 'http://www.opengis.net/def/rel/ogc/1.0/coverage' }], itemType: undefined });
+        expect(html).toContain('served under none of the standards checked here');
+        expect(alertsOf(html).map(({ title }) => title)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+        expect(new Set(Object.values(severities(html)))).toEqual(new Set(['Success']));
+        expect(html).not.toContain('docs.ogc.org');
+        expect(html).not.toContain('The API declares');
+        const bare = render({});
+        expect(new Set(Object.values(severities(bare)))).toEqual(new Set(['Info']));
+        expect(bare).not.toContain('docs.ogc.org');
+        // A flat box is shown, with no rule to hold it to
+        const flat = render({ id: 'one', extent: { spatial: { bbox: [1, 2, 3, 4] } } });
+        expect(flat).toContain('[1, 2, 3, 4]');
+        expect(flat).not.toContain('Legacy bbox format');
+      });
     });
   });
 
