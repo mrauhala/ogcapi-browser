@@ -1,8 +1,9 @@
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import { COMMON1, EDR11, EDR12, FEATURES1, FEATURES2, MAPS1, RECORDS1 } from './standards';
-import type { ValidationError } from './types/api';
+import type { Collection, ValidationError } from './types/api';
 import { publicUrl } from './utils/publicUrl';
+import { collectionStandard, type CollectionStandard } from './validation/collectionStandard';
 import { conformanceClassFindings as findingsOfClasses, type CheckedStandard } from './validation/conformanceClasses';
 import { appFault, isProblem } from './validation/severity';
 import { temporalValueForm } from './validation/temporalValues';
@@ -28,6 +29,10 @@ interface SchemaConfig {
   };
   // A rule for some of a collections schema's findings, by where they are, in place of the schema's own
   pathRules?: { path: RegExp; rule: ValidationError['rule'] }[];
+  // The collections its collections schema checks the content of, by the standard each is served under (as
+  // collectionStandard has it): a collection served under another standard isn't held to this one's schema. Every
+  // collection where not given, as for Common Part 2, the base each standard's collection builds on
+  collectionsOf?: readonly CollectionStandard[];
 }
 
 // Where in a collections list a dimension's extent is, other than space and time: /collections/0/extent/elevation/…
@@ -45,6 +50,8 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
       conformance: '/schemas/individual/features-p1-v1.0/confClasses.json'
     },
     rules: { landingPage: FEATURES1.rootSuccessB, collections: FEATURES1.collectionsSuccessB, conformance: FEATURES1.conformanceSuccessB },
+    // A Records catalog is a Features collection, with itemType record
+    collectionsOf: ['features', 'records'],
   },
   {
     type: 'features-p2-v1.0',
@@ -56,6 +63,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     },
     // The schema checks the crs list's entries are URIs
     rules: { collections: FEATURES2.crsUri },
+    collectionsOf: ['features', 'records'],
   },
   {
     type: 'edr-p1-v1.2',
@@ -67,6 +75,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
       conformance: '/schemas/individual/edr-p1-v1.2/confClasses.json'
     },
     rules: { landingPage: EDR12.rootSuccessB, collections: EDR12.collectionsSuccessB, conformance: EDR12.conformanceSuccessB },
+    collectionsOf: ['edr'],
   },
   {
     type: 'edr-p1-v1.1',
@@ -78,6 +87,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
       conformance: '/schemas/individual/edr-p1-v1.1/confClasses.json'
     },
     rules: { landingPage: EDR11.rootSuccessB, collections: EDR11.collectionsSuccessB, conformance: EDR11.conformanceSuccessB },
+    collectionsOf: ['edr'],
   },
   {
     type: 'edr-p1-v1.0',
@@ -91,6 +101,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     },
     // EDR 1.0's text isn't cited: its requirements are cited as 1.1 words them
     rules: { landingPage: EDR11.rootSuccessB, collections: EDR11.collectionsSuccessB, conformance: EDR11.conformanceSuccessB },
+    collectionsOf: ['edr'],
   },
   {
     type: 'common-p1-v1.0',
@@ -128,6 +139,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
       landingPage: [RECORDS1.featuresApi, FEATURES1.rootSuccessB],
       collections: [RECORDS1.catalogsResponseB, RECORDS1.catalogProperties],
     },
+    collectionsOf: ['records'],
   },
   {
     type: 'maps-p1-v1.0',
@@ -143,6 +155,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     // time, which is Maps' own, extent-uad.yaml
     rules: { landingPage: COMMON1.rootSuccessB, conformance: COMMON1.conformanceSuccessB },
     pathRules: [{ path: ADDITIONAL_DIMENSION, rule: MAPS1.additionalDimensions }],
+    collectionsOf: ['maps'],
   }
 ];
 
@@ -204,6 +217,19 @@ function asTheTextSays(error: Found, schemaType: SchemaType): Found {
 const UNDECLARED = ' (not declared: assumed)';
 const asUndeclared = (error: Found): Found => (isProblem(error) ? { ...error, severity: 'warning' } : error);
 
+// Where in a collections list one collection's own content is: /collections/0/…, by its place in the list
+const IN_COLLECTION = /^\/collections\/(\d+)/;
+
+// Whether a schema's finding counts: one in a collection's own content only where the collection is served under the
+// schema's standard (a Maps collection isn't held to EDR's schema, on an API declaring both). The document's own fields
+// and links, and a collection the app can't place under any standard ('other', as a coverage on a Features API), are
+// held to every schema, as before
+function heldTo(path: string, config: SchemaConfig | undefined, standards: readonly (CollectionStandard | null)[]): boolean {
+  const match = IN_COLLECTION.exec(path);
+  const standard = match && standards[Number(match[1])];
+  return !standard || standard === 'other' || !config?.collectionsOf || config.collectionsOf.includes(standard);
+}
+
 // What the app says when it couldn't check at all: its own fault, not counted against the server
 const NOTHING_LOADED = () => ({ valid: true, errors: [appFault('No schemas loaded. Validation skipped.')] });
 
@@ -221,6 +247,8 @@ export class SchemaValidator {
   private schemaLoadError: string | null = null;
   // Whether the schemas loaded are a default, the API declaring none the app has
   private assumed = false;
+  // What the API declares, which the schemas loaded are for
+  private conformsTo: readonly string[] = [];
   private ajv: Ajv;
 
   private constructor() {
@@ -260,6 +288,7 @@ export class SchemaValidator {
    * Clears previously loaded schemas to ensure only matching schemas are used
    */
   public async loadSchemaBasedOnConformance(conformsTo?: string[]): Promise<boolean> {
+    this.conformsTo = conformsTo ?? [];
     if (!conformsTo || conformsTo.length === 0) {
       console.log('🎯 No conformance classes provided, defaulting to EDR Part 1 v1.1 schema');
       // Clear existing schemas before loading default
@@ -422,6 +451,10 @@ export class SchemaValidator {
         collectionIndexMap[index] = col.id;
       }
     });
+    // The standard each collection is served under, by its place in the list, as its checks have it. Where the schemas
+    // are assumed, the API's standards aren't known, and every collection is held to them
+    const standards: (CollectionStandard | null)[] = this.assumed ? [] : collections.map((collection: unknown) =>
+      (collection && typeof collection === 'object' ? collectionStandard(collection as Collection, this.conformsTo) : null));
 
     // Validate against each loaded schema
     this.validators.forEach((validatorSet, schemaType) => {
@@ -449,7 +482,7 @@ export class SchemaValidator {
             data: error.data,
             ...(rule ? { rule } : {}),
           }, schemaType));
-        });
+        }).filter((error: Found) => heldTo(error.path!, config, standards));
         // Valid where nothing found counts against the server: a MAY the schema requires doesn't
         const isValid = !errors.some(isProblem);
 
@@ -459,42 +492,39 @@ export class SchemaValidator {
           isValid: isValid
         });
 
-        if (passed) {
+        if (errors.length === 0) {
           console.log(`   ✅ ${displayName}: Valid`);
         } else {
           console.warn(`   ❌ ${displayName}: Validation FAILED`);
           if (!isValid) overallValid = false;
 
-          // Add schema-specific errors
-          if (errors.length > 0) {
-            // Group errors by collection and tag each error with collectionId
-            errors.forEach((err: any) => {
-              // Parse path to extract collection index: /collections/0/... or /collections/1/...
-              const pathMatch = err.path.match(/^\/collections\/(\d+)/);
-              if (pathMatch) {
-                const collectionIndex = parseInt(pathMatch[1], 10);
-                const collectionId = collectionIndexMap[collectionIndex];
-                if (collectionId) {
-                  err.collectionId = collectionId;
-                  if (!collectionErrors[collectionId]) {
-                    collectionErrors[collectionId] = [];
-                  }
-                  collectionErrors[collectionId].push(err);
+          // Group errors by collection and tag each error with collectionId
+          errors.forEach((err: any) => {
+            // Parse path to extract collection index: /collections/0/... or /collections/1/...
+            const pathMatch = err.path.match(IN_COLLECTION);
+            if (pathMatch) {
+              const collectionIndex = parseInt(pathMatch[1], 10);
+              const collectionId = collectionIndexMap[collectionIndex];
+              if (collectionId) {
+                err.collectionId = collectionId;
+                if (!collectionErrors[collectionId]) {
+                  collectionErrors[collectionId] = [];
                 }
+                collectionErrors[collectionId].push(err);
               }
-            });
-            
-            // Log first few errors for this schema
-            console.warn(`      Errors from ${displayName}:`);
-            errors.slice(0, 3).forEach((err: any) => {
-              console.warn(`        • ${err.message}`);
-            });
-            if (errors.length > 3) {
-              console.warn(`        ... and ${errors.length - 3} more errors`);
             }
-            
-            allErrors.push(...errors);
+          });
+
+          // Log first few errors for this schema
+          console.warn(`      Errors from ${displayName}:`);
+          errors.slice(0, 3).forEach((err: any) => {
+            console.warn(`        • ${err.message}`);
+          });
+          if (errors.length > 3) {
+            console.warn(`        ... and ${errors.length - 3} more errors`);
           }
+
+          allErrors.push(...errors);
         }
       } catch (error) {
         // The app's own fault: the schema wasn't checked, and that says nothing of the server

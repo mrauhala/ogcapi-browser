@@ -5,6 +5,7 @@ import SchemaValidator from './SchemaValidator';
 import { COMMON1, EDR12, FEATURES1, FEATURES2, MAPS1, RECORDS1 } from './standards';
 import { isProblem } from './validation/severity';
 import meteocore from './query/__fixtures__/meteocore-fmi-obs.json';
+import polytope from './validation/__fixtures__/polytope-edr-maps.json';
 
 // The schemas come from the app's public directory, unless a test has nothing for them to come from
 const fromPublic = async (url: string) => new Response(readFileSync(join('public', url), 'utf8'));
@@ -172,6 +173,120 @@ describe('SchemaValidator: the rules Features Part 2’s, Records’ and Maps’
     expect(byPath(/^\/collections\/0$/).every((error: Json) => error.rule === undefined)).toBe(true);
     citing(/^\/collections\/1\/extent\/temporal(?:\/|$)/, undefined);
     citing(/^\/collections\/1\/extent\/temporalResolution/, MAPS1.additionalDimensions);
+  });
+});
+
+describe('SchemaValidator: a collection held to the schemas of the standard it’s served under', () => {
+  const OGC = 'http://www.opengis.net/spec';
+  const EDR = (version: string) => `${OGC}/ogcapi-edr-1/${version}/conf/core`;
+  const FEATURES = `${OGC}/ogcapi-features-1/1.0/conf/core`;
+  const RECORDS = `${OGC}/ogcapi-records-1/1.0/conf/core`;
+  const MAPS = `${OGC}/ogcapi-maps-1/1.0/conf/core`;
+  const ITEMS = { href: 'https://a.example/collections/obs/items', rel: 'items', type: 'application/geo+json' };
+  const MAP_LINK = { href: 'https://a.example/collections/obs/map', rel: 'http://www.opengis.net/def/rel/ogc/1.0/map', type: 'image/png' };
+  // DestinE Polytope's map collection, with a map link and no data_queries, and MeteoCore's EDR collection
+  const mapCollection = (): Json => copy(polytope.collections[0]);
+  const edrCollection = (): Json => copy(meteocore);
+  const SHORT: Record<string, string> = {
+    'OGC API EDR Part 1 v1.0 (1.0.1 corrigendum schemas)': 'EDR 1.0', 'OGC API EDR Part 1 v1.1': 'EDR 1.1', 'OGC API EDR Part 1 v1.2': 'EDR 1.2',
+    'OGC API EDR Part 1 v1.1 (not declared: assumed)': 'EDR 1.1 assumed', 'OGC API Features Part 1 v1.0': 'Features 1',
+    'OGC API Records Part 1: Core (v1.0)': 'Records 1', 'OGC API Maps Part 1: Core (v1.0)': 'Maps 1', 'OGC API Common Part 2: Collections (v1.0)': 'Common 2',
+  };
+  // Which schema found something where: in which collection, or elsewhere in the document
+  const places = (result: { errors: Json[] | null }) =>
+    [...new Set((result.errors ?? []).map(error => `${SHORT[error.schema] ?? error.schema}: ${/^\/collections\/\d+/.exec(error.path)?.[0] ?? error.path}`))].sort();
+  const check = async (conformsTo: string[] | undefined, collections: unknown[], document: Json = { links: [] }) => {
+    await validator.loadSchemaBasedOnConformance(conformsTo);
+    return validator.validateCollections({ ...document, collections });
+  };
+
+  for (const version of ['1.0', '1.1', '1.2']) {
+    it(`doesn’t hold a Maps collection to EDR ${version}’s schema where the API declares Maps, and does where it doesn’t`, async () => {
+      const edrOnly = await check([EDR(version)], [mapCollection()]);
+      expect(places(edrOnly)).toEqual([`EDR ${version}: /collections/0`]);
+      expect(edrOnly.collectionErrors?.operational_map_server?.length).toBeGreaterThan(0);
+      const withMaps = await check([EDR(version), MAPS], [mapCollection()]);
+      expect(places(withMaps)).toEqual([]);
+      expect(withMaps).toMatchObject({ valid: true, errors: null, collectionErrors: undefined });
+    });
+  }
+
+  it('holds Polytope’s map collection to Maps’ and Common Part 2’s schemas, and an EDR collection beside it to EDR’s', async () => {
+    // Polytope's map collection as it is: before, EDR 1.2's schema found four required properties missing from it
+    const asServed = await check(polytope.conformsTo, [mapCollection()]);
+    expect(asServed).toMatchObject({ valid: true, errors: null, collectionErrors: undefined });
+    expect(asServed.schemaResults).toEqual([
+      { schema: 'OGC API EDR Part 1 v1.2', isValid: true },
+      { schema: 'OGC API Common Part 2: Collections (v1.0)', isValid: true },
+      { schema: 'OGC API Maps Part 1: Core (v1.0)', isValid: true },
+    ]);
+    // A title that isn't a string, in both. The EDR collection has a map link too, which doesn't make it Maps', and EDR
+    // 1.2's custom dimensions, an array, where Maps' extent has an object per dimension
+    const map = { ...mapCollection(), title: 5 };
+    const edr = { ...edrCollection(), title: 5, links: [MAP_LINK], extent: { ...meteocore.extent, custom: [] } };
+    const result = await check(polytope.conformsTo, [map, edr]);
+    expect(places(result)).toEqual(['Common 2: /collections/0', 'Common 2: /collections/1', 'EDR 1.2: /collections/1', 'Maps 1: /collections/0']);
+    expect(result.schemaResults).toEqual([
+      { schema: 'OGC API EDR Part 1 v1.2', isValid: false },
+      { schema: 'OGC API Common Part 2: Collections (v1.0)', isValid: false },
+      { schema: 'OGC API Maps Part 1: Core (v1.0)', isValid: false },
+    ]);
+    expect(places({ errors: result.collectionErrors?.operational_map_server ?? null })).toEqual(['Common 2: /collections/0', 'Maps 1: /collections/0']);
+    expect(places({ errors: result.collectionErrors?.[meteocore.id] ?? null })).toEqual(['Common 2: /collections/1', 'EDR 1.2: /collections/1']);
+  });
+
+  it('holds an items-only collection to Features’ schema and not EDR’s, and an EDR one to EDR’s and not Features’, where the API declares both', async () => {
+    const features = { id: 'obs', title: 5, links: [ITEMS], itemType: 'feature' };
+    const edr = { ...edrCollection(), itemType: 5 };
+    const result = await check([EDR('1.0'), FEATURES], [features, edr]);
+    expect(places(result)).toEqual(['Features 1: /collections/0']);
+    expect(result.collectionErrors).toEqual({ obs: [expect.objectContaining({ path: '/collections/0/title' })] });
+  });
+
+  it('holds a Records catalog to Features’ schema too, and a Features collection to Features’ only', async () => {
+    const features = { id: 'obs', title: 5, links: [ITEMS], itemType: 'feature' };
+    const catalog = { id: 'catalog', title: 5, links: [], itemType: 'record' };
+    const result = await check([FEATURES, RECORDS], [features, catalog]);
+    expect(places(result)).toEqual(['Features 1: /collections/0', 'Features 1: /collections/1', 'Records 1: /collections/1']);
+  });
+
+  it('holds the document’s own fields and links to every schema', async () => {
+    const result = await check(polytope.conformsTo, [mapCollection()], { links: 'nope' });
+    expect(places(result)).toEqual(['Common 2: /links', 'EDR 1.2: /links', 'Maps 1: /links']);
+    expect(result.collectionErrors).toBeUndefined();
+  });
+
+  it('holds a collection served under none of the standards the API declares to every schema, as before', async () => {
+    // No items link, no itemType and no map link: on a Features and Maps API, neither's collection
+    const neither = { id: 'coverage', title: 5, links: [] };
+    const result = await check([FEATURES, MAPS], [neither]);
+    expect(places(result)).toEqual(['Features 1: /collections/0', 'Maps 1: /collections/0']);
+    expect(places({ errors: result.collectionErrors?.coverage ?? null })).toEqual(['Features 1: /collections/0', 'Maps 1: /collections/0']);
+  });
+
+  it('holds a collection it can’t place, as one that isn’t an object, to every schema', async () => {
+    const result = await check(polytope.conformsTo, [5, 'nope']);
+    expect(places(result)).toEqual(['Common 2: /collections/0', 'Common 2: /collections/1', 'EDR 1.2: /collections/0', 'EDR 1.2: /collections/1',
+      'Maps 1: /collections/0', 'Maps 1: /collections/1']);
+  });
+
+  it('finds a collection by its place in the list, as one without an id', async () => {
+    const edr = edrCollection();
+    const map = mapCollection();
+    delete edr.id;
+    delete map.id;
+    const result = await check(polytope.conformsTo, [edr, map]);
+    expect(places(result)).toEqual(['Common 2: /collections/0', 'Common 2: /collections/1', 'EDR 1.2: /collections/0', 'Maps 1: /collections/1']);
+    expect(result.collectionErrors).toBeUndefined();
+  });
+
+  // Where the API declares no standard the app has a schema for, EDR 1.1's is assumed, and holds every collection
+  it('holds every collection to the schema assumed, as before', async () => {
+    for (const conformsTo of [undefined, [`${OGC}/ogcapi-tiles-1/1.0/conf/core`]]) {
+      const result = await check(conformsTo, [mapCollection()]);
+      expect(places(result), String(conformsTo)).toEqual(['EDR 1.1 assumed: /collections/0']);
+      expect(result.collectionErrors?.operational_map_server?.length).toBeGreaterThan(0);
+    }
   });
 });
 
