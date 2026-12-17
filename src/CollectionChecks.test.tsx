@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionChecks from './CollectionChecks';
 import type { Collection, ValidationResult } from './types/api';
+import root from './validation/__fixtures__/meteocore-root-collections.json';
+import polytope from './validation/__fixtures__/polytope-edr-maps.json';
 
 // The loaded API's conformance, which says which EDR version is cited
 const api = vi.hoisted(() => ({ conformsTo: null as string[] | null }));
@@ -416,25 +418,185 @@ describe('CollectionChecks', () => {
     });
 
     describe('a Maps collection', () => {
-      const MAPS_AND_FEATURES = [...FEATURES, 'http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/core'];
+      // MeteoCore's root API, as it declares Features 1, Maps 1 and Tiles, not EDR, and three of its collections: a map
+      // with map tilesets, map tilesets alone, and items with a map
+      const MAPS = root.conformsTo;
+      const [chmi, opera, cap] = root.collections;
+      const TILESETS = { href: 'https://a.example/collections/one/map/tiles', rel: 'http://www.opengis.net/def/rel/ogc/1.0/tilesets-map', title: 'Map tilesets' };
+      // A row: its title, rule links and message, up to the next alert
+      const rowOf = (html: string, title: string) => {
+        const at = html.search(new RegExp(`>${title}[ <]`));
+        const next = html.indexOf('MuiAlert-color', at);
+        return at < 0 ? '' : html.slice(at, next < 0 ? undefined : next);
+      };
 
-      it('is checked as before, on any API', () => {
-        api.conformsTo = MAPS_AND_FEATURES;
-        const html = render({ id: 'one', links: [MAP_LINK] });
-        expect(titlesOf(html).filter(title => !title.includes('.'))).toEqual(Object.values(V11));
-        for (const title of [V11.dataQueries, V11.outputFormats, V11.parameterNames]) expect(severityOf(html, title)).toBe('Info');
-        expect(titled(html, V11.dataQueries)).not.toContain('<a ');
-        api.conformsTo = null;
-        expect(render({ id: 'one', links: [MAP_LINK] })).toBe(html);
+      describe('on an API declaring Maps and not EDR', () => {
+        it('is checked against Maps 1 alone, with nothing of EDR’s', () => {
+          api.conformsTo = MAPS;
+          const html = render(chmi);
+          expect(alertsOf(html).map(({ title }) => title)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'MAP', 'MAP TILESETS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+          expect(new Set(Object.values(severities(html)))).toEqual(new Set(['Success']));
+          // No EDR rule, statement, letter, version note or field not applicable
+          expect(html).not.toContain('EDR');
+          expect(html).not.toContain('/req/edr/');
+          expect(html).not.toContain('The API declares');
+          expect(html).not.toContain('Not applicable');
+          for (const title of EDR_ONLY) expect(html).not.toContain(title);
+        });
+
+        it('cites what Maps 1 says of a collection: its map link and crs, and its map tilesets link', () => {
+          api.conformsTo = MAPS;
+          const html = render(chmi);
+          expect(titled(html, 'MAP')).toContain('href="https://docs.ogc.org/is/20-058/20-058.html#_480325b6-1236-7239-a3f4-b116c55b28bd"');
+          expect(titled(html, 'MAP')).toContain('>Maps 1 /req/collection-map/desc-links A</a>');
+          expect(titled(html, 'MAP TILESETS')).toContain('>Maps 1 /req/tilesets/desc-links A</a>');
+          expect(titled(html, 'CRS')).toContain('>Maps 1 /req/collection-map/desc-crs A</a>');
+          // It asks nothing else of a collection, so nothing else is cited
+          for (const title of ['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'EXTENT']) expect(titled(html, title), title).not.toContain('<a ');
+          // Each link under its own row
+          expect(rowOf(html, 'MAP')).toContain('(http://www.opengis.net/def/rel/ogc/1.0/map)');
+          expect(rowOf(html, 'MAP')).not.toContain('(self)');
+          expect(rowOf(html, 'MAP TILESETS')).toContain('(http://www.opengis.net/def/rel/ogc/1.0/tilesets-map)');
+          expect(rowOf(html, 'MAP TILESETS')).not.toContain('(http://www.opengis.net/def/rel/ogc/1.0/map)');
+        });
+
+        it('only notes what Maps 1 doesn’t ask for, and warns of nothing', () => {
+          api.conformsTo = MAPS;
+          const html = render({ links: [MAP_LINK] });
+          expect(severities(html)).toEqual({
+            ID: 'Info', TITLE: 'Info', DESCRIPTION: 'Info', KEYWORDS: 'Info', LINKS: 'Success', MAP: 'Success', 'MAP TILESETS': 'Info', EXTENT: 'Info', CRS: 'Info',
+          });
+          expect(html).toContain('Not given; Maps 1 doesn&#x27;t ask for it.');
+          expect(html).toContain('Not given, so only CRS84 is supported.');
+          for (const title of ['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'MAP TILESETS', 'EXTENT', 'CRS']) expect(titled(html, title), title).not.toContain('<a ');
+          expect(html).not.toContain('EDR');
+        });
+
+        // As opera-precipitation: the map link is for a collection "available as a map"
+        it('doesn’t hold the map link against one offered as map tilesets alone', () => {
+          api.conformsTo = MAPS;
+          const html = render(opera);
+          expect(severities(html)).toMatchObject({ MAP: 'Info', 'MAP TILESETS': 'Success', CRS: 'Success' });
+          expect(titled(html, 'MAP')).not.toContain('<a ');
+          expect(html).not.toContain('MuiAlert-colorError');
+        });
+
+        it('holds a crs that isn’t URIs or safe CURIEs, and a map link with a bare relation, against it', () => {
+          api.conformsTo = MAPS;
+          const html = render({ ...chmi, crs: ['http://www.opengis.net/def/crs/OGC/1.3/CRS84', '[EPSG:3067]', 'CRS84', 3857] });
+          expect(severities(html).CRS).toBe('Error');
+          expect(titled(html, 'CRS')).toContain('>Maps 1 /req/collection-map/desc-crs A</a>');
+          expect(html).toContain('Not a URI or safe CURIE: CRS84, 3857.');
+          expect(severities(render({ ...chmi, crs: 'CRS84' })).CRS).toBe('Error');
+          const bare = render({ ...chmi, links: [{ ...MAP_LINK, rel: 'map' }, TILESETS] });
+          expect(severities(bare).MAP).toBe('Error');
+          expect(titled(bare, 'MAP')).toContain('>Maps 1 /req/collection-map/desc-links A</a>');
+          expect(bare).toContain('Its relation is “map”, where the rule names https://www.opengis.net/def/rel/ogc/1.0/map or [ogc-rel:map].');
+          // The safe CURIE is named as Maps 1 names it
+          expect(severities(render({ ...chmi, links: [{ ...MAP_LINK, rel: '[ogc-rel:map]' }] })).MAP).toBe('Success');
+        });
+
+        it('cites only the classes the API declares', () => {
+          const MAPS_CORE = [...FEATURES, 'http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/core'];
+          api.conformsTo = MAPS_CORE;
+          const html = render({ ...chmi, crs: ['CRS84'], links: [{ ...MAP_LINK, rel: 'map' }, TILESETS] });
+          expect(new Set(Object.values(severities(html)))).toEqual(new Set(['Success']));
+          expect(html).not.toContain('docs.ogc.org');
+          // Collection Map without Map Tilesets, and the other way round
+          api.conformsTo = [...MAPS_CORE, 'https://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/collection-map'];
+          const collectionMap = render(chmi);
+          expect(titled(collectionMap, 'MAP')).toContain('>Maps 1 /req/collection-map/desc-links A</a>');
+          expect(titled(collectionMap, 'CRS')).toContain('>Maps 1 /req/collection-map/desc-crs A</a>');
+          expect(titled(collectionMap, 'MAP TILESETS')).not.toContain('<a ');
+          api.conformsTo = [...MAPS_CORE, 'http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/tilesets'];
+          const tilesets = render(chmi);
+          expect(titled(tilesets, 'MAP TILESETS')).toContain('>Maps 1 /req/tilesets/desc-links A</a>');
+          for (const title of ['MAP', 'CRS']) expect(titled(tilesets, title), title).not.toContain('<a ');
+        });
+
+        it('shows a flat bounding box, with no rule to hold it to', () => {
+          api.conformsTo = MAPS;
+          const html = render({ ...chmi, extent: { spatial: { bbox: [1, 2, 3, 4] } } });
+          expect(html).toContain('[1, 2, 3, 4]');
+          expect(html).not.toContain('Legacy bbox format');
+        });
       });
 
-      // As cap-meteoalarm-wis2 of MeteoCore's root API, which declares Features and not EDR: items and a map
+      describe('on an API declaring EDR and Maps', () => {
+        // DestinE Polytope's operational_map_server: a map link and no data_queries, on an API declaring EDR 1.2 and
+        // Maps core, no class of which speaks of a collection
+        it('is checked against Maps 1, with nothing of EDR’s', () => {
+          api.conformsTo = polytope.conformsTo;
+          const html = render(polytope.collections[0]);
+          expect(alertsOf(html).map(({ title }) => title)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'MAP', 'MAP TILESETS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+          expect(severities(html)).toMatchObject({ MAP: 'Success', 'MAP TILESETS': 'Info', CRS: 'Info' });
+          expect(html).not.toContain('EDR');
+          expect(html).not.toContain('/req/edr/');
+          expect(html).not.toContain('Not applicable');
+          for (const title of EDR_ONLY) expect(html).not.toContain(title);
+          expect(html).not.toContain('docs.ogc.org');
+          // Where the API declares the Collection Map class, its rules are cited
+          api.conformsTo = [...EDR_1_2, ...MAPS];
+          expect(titled(render(chmi), 'MAP')).toContain('>Maps 1 /req/collection-map/desc-links A</a>');
+          expect(render(chmi)).not.toContain('EDR');
+        });
+
+        it('checks one with data_queries as EDR’s, as on an API declaring EDR alone, its missing fields errors', () => {
+          const withMap = { ...full, links: [...full.links, MAP_LINK] };
+          api.conformsTo = EDR_1_2;
+          const edrOnly = render(withMap);
+          expect(titlesOf(edrOnly).filter(title => !title.includes('.'))).toEqual(Object.values(V12));
+          for (const title of Object.values(V12)) expect(severityOf(edrOnly, title), title).toBe('Success');
+          api.conformsTo = [...EDR_1_2, ...MAPS];
+          expect(render(withMap)).toBe(edrOnly);
+          const lacking = render({ ...withMap, output_formats: undefined, parameter_names: undefined });
+          for (const title of [V12.outputFormats, V12.parameterNames]) expect(severityOf(lacking, title), title).toBe('Error');
+          expect(lacking).not.toContain('Not applicable');
+          expect(lacking).not.toContain('Maps 1');
+        });
+      });
+
+      describe('on an API declaring EDR and not Maps', () => {
+        it('is EDR’s, the fields it lacks errors: its map links don’t excuse them', () => {
+          api.conformsTo = EDR_1_2;
+          const html = render({ id: 'one', links: [MAP_LINK] });
+          expect(titlesOf(html).filter(title => !title.includes('.'))).toEqual(Object.values(V12));
+          for (const title of [V12.dataQueries, V12.outputFormats, V12.parameterNames]) expect(severityOf(html, title), title).toBe('Error');
+          expect(titled(html, V12.dataQueries)).toContain('>EDR 1.2 /req/edr/rc-collection-info G, test B.14</a>');
+          expect(html).toContain('Every collection within a collections array SHALL have a data_queries parameter.');
+          expect(html).not.toContain('Not applicable');
+          expect(html).not.toContain('Maps 1');
+        });
+      });
+
+      describe('where the API’s conformance isn’t known', () => {
+        it('is checked as before: as EDR’s, less what Maps isn’t asked for', () => {
+          api.conformsTo = null;
+          const html = render({ id: 'one', links: [MAP_LINK] });
+          expect(titlesOf(html).filter(title => !title.includes('.'))).toEqual(Object.values(V11));
+          for (const title of [V11.dataQueries, V11.outputFormats, V11.parameterNames]) expect(severityOf(html, title), title).toBe('Info');
+          expect(html).toContain('Not applicable');
+          expect(html).not.toContain('Maps 1');
+        });
+      });
+
+      // As cap-meteoalarm-wis2 of MeteoCore's root API: items and a map
       it('with items, on an API declaring Features, is Features’', () => {
-        api.conformsTo = MAPS_AND_FEATURES;
-        const html = render({ ...feature, links: [MAP_LINK, ITEMS] });
+        api.conformsTo = MAPS;
+        const html = render(cap);
         expect(severities(html).ITEMS).toBe('Success');
+        expect(html).not.toContain('>MAP');
+        expect(html).not.toContain('Maps 1');
         expect(html).not.toContain('EDR');
         expect(html).not.toContain('Not applicable');
+      });
+
+      it('on an API declaring no Maps, is none of these', () => {
+        api.conformsTo = [...COMMON, 'http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/core'];
+        const html = render({ ...chmi, links: [TILESETS] });
+        expect(html).toContain('served under none of the standards checked here');
+        expect(html).not.toContain('docs.ogc.org');
+        expect(html).not.toContain('The API declares');
       });
     });
 
