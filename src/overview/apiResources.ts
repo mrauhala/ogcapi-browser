@@ -51,15 +51,22 @@ export function resourcePath(url: string, apiUrl: string): string {
   }
 }
 
-// Which resource a finding is about, by the section it says it's from. Locations are a collection's, not the API's
-function resourceOf({ section }: ValidationError): ApiResourceKey | null {
+// Which document a finding is about, by the section it says it's from, in whatever case it's written: one of the
+// API's resources, or a collection's locations
+export function documentOf(section: string | undefined): ApiResourceKey | 'locations' {
   const name = (section ?? '').toLowerCase();
   if (name.startsWith('landing') || name === 'unknown endpoint') return 'landingPage';
   if (name.startsWith('conformance')) return 'conformance';
   if (name === 'openapi') return 'openApi';
-  if (name === 'locations') return null;
+  if (name === 'locations') return 'locations';
   // Links to the data, and a finding that doesn't say, are about the list of collections
   return 'collections';
+}
+
+// Which of the API's resources a finding is about. Locations are a collection's, not the API's
+function resourceOf({ section }: ValidationError): ApiResourceKey | null {
+  const document = documentOf(section);
+  return document === 'locations' ? null : document;
 }
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
