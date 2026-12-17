@@ -222,11 +222,12 @@ const IN_COLLECTION = /^\/collections\/(\d+)/;
 
 // Whether a schema's finding counts: one in a collection's own content only where the collection is served under the
 // schema's standard (a Maps collection isn't held to EDR's schema, on an API declaring both). The document's own fields
-// and links, and a collection the app can't place, are held to every schema
+// and links, and a collection the app can't place under any standard ('other', as a coverage on a Features API), are
+// held to every schema, as before
 function heldTo(path: string, config: SchemaConfig | undefined, standards: readonly (CollectionStandard | null)[]): boolean {
   const match = IN_COLLECTION.exec(path);
   const standard = match && standards[Number(match[1])];
-  return !standard || !config?.collectionsOf || config.collectionsOf.includes(standard);
+  return !standard || standard === 'other' || !config?.collectionsOf || config.collectionsOf.includes(standard);
 }
 
 // What the app says when it couldn't check at all: its own fault, not counted against the server

@@ -1011,9 +1011,9 @@ When no class matches, the EDR 1.1 schemas are used, and the results say that ED
 A collection in the collections response is checked only with the schemas of the standard it is
 served under, as in its **Show Validation**. On an API that declares EDR and Maps, a Maps collection
 is not checked with the EDR schema, nor an EDR collection with the Maps schema. A Records catalog is
-also checked with the Features schemas, and every collection with Common Part 2's. The rest of the
-response, such as its links, is checked with every schema, and an assumed EDR 1.1 checks every
-collection.
+also checked with the Features schemas, and every collection with Common Part 2's. A collection
+served under none of the standards the API declares is checked with every schema, as before, and so
+is the rest of the response, such as its links. An assumed EDR 1.1 checks every collection.
 A conformance class that the application cannot read, under a standard it checks, is an issue:
 **Unknown Conformance Class**. Examples are a class with a patch version, such as `1.0.1`, or with
 `/req/` in place of `/conf/`. A well-formed class of a version the application does not know yet is

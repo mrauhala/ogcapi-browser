@@ -143,7 +143,7 @@ describe('SchemaValidator: the rules Features Part 2’s, Records’ and Maps’
   // schema catalog-response defines
   it('cites Records for its catalogs, and Features Part 1 through Records for its landing page', async () => {
     await validator.loadSchemaBasedOnConformance(['http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/core']);
-    const catalogs = await validator.validateCollections({ links: [], collections: [{ id: 'one', links: [], itemType: 'record' }] });
+    const catalogs = await validator.validateCollections({ links: [], collections: [{ id: 'one', links: [] }] });
     expect(catalogs.errors?.length).toBeGreaterThan(0);
     expect(rulesOf(catalogs)).toEqual([cited([RECORDS1.catalogsResponseB, RECORDS1.catalogProperties])]);
     const landing = await validator.validateLandingPage({});
@@ -157,13 +157,11 @@ describe('SchemaValidator: the rules Features Part 2’s, Records’ and Maps’
     await validator.loadSchemaBasedOnConformance(['https://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/core']);
     expect(rulesOf(await validator.validateLandingPage({}))).toEqual([cited(COMMON1.rootSuccessB)]);
     expect(rulesOf(await validator.validateConformance({}))).toEqual([cited(COMMON1.conformanceSuccessB)]);
-    // Two Maps collections, each with a map. EDR's custom dimensions, an array, where Maps' extent has an object per
-    // dimension; a box that isn't one; no id. Then, in the second, a time that isn't one, and a dimension whose name only
-    // begins as time's does
-    const map = [{ href: 'https://a.example/collections/one/map', rel: 'http://www.opengis.net/def/rel/ogc/1.0/map' }];
+    // EDR's custom dimensions, an array, where Maps' extent has an object per dimension; a box that isn't one; no id.
+    // Then, in a second collection, a time that isn't one, and a dimension whose name only begins as time's does
     const result = await validator.validateCollections({ links: [], collections: [
-      { links: map, extent: { custom: [], spatial: { bbox: 'nope' } } },
-      { id: 'two', links: map, extent: { temporal: { interval: 'nope' }, temporalResolution: [] } },
+      { links: [], extent: { custom: [], spatial: { bbox: 'nope' } } },
+      { id: 'two', links: [], extent: { temporal: { interval: 'nope' }, temporalResolution: [] } },
     ] });
     const byPath = (pattern: RegExp) => (result.errors ?? []).filter((error: Json) => pattern.test(error.path));
     const citing = (pattern: RegExp, rule: unknown) => {
@@ -256,6 +254,14 @@ describe('SchemaValidator: a collection held to the schemas of the standard it�
     const result = await check(polytope.conformsTo, [mapCollection()], { links: 'nope' });
     expect(places(result)).toEqual(['Common 2: /links', 'EDR 1.2: /links', 'Maps 1: /links']);
     expect(result.collectionErrors).toBeUndefined();
+  });
+
+  it('holds a collection served under none of the standards the API declares to every schema, as before', async () => {
+    // No items link, no itemType and no map link: on a Features and Maps API, neither's collection
+    const neither = { id: 'coverage', title: 5, links: [] };
+    const result = await check([FEATURES, MAPS], [neither]);
+    expect(places(result)).toEqual(['Features 1: /collections/0', 'Maps 1: /collections/0']);
+    expect(places({ errors: result.collectionErrors?.coverage ?? null })).toEqual(['Features 1: /collections/0', 'Maps 1: /collections/0']);
   });
 
   it('holds a collection it can’t place, as one that isn’t an object, to every schema', async () => {
