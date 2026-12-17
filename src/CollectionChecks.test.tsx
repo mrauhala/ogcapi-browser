@@ -332,17 +332,35 @@ describe('CollectionChecks', () => {
       });
     });
 
-    it('holds an EDR API’s collection with neither data_queries nor an items link to EDR, in the version declared', () => {
-      api.conformsTo = EDR_1_2;
-      const html = render({ id: 'one', links: [] });
-      for (const title of [V12.dataQueries, V12.outputFormats, V12.parameterNames, V12.crs, V12.extent]) {
-        expect(severityOf(html, title), title).toBe('Error');
-      }
-      expect(titled(html, V12.dataQueries)).toContain('>EDR 1.2 /req/edr/rc-collection-info G, test B.14</a>');
-      // And one with an items link, as the API doesn't declare Features
-      const items = render({ id: 'one', links: [ITEMS] });
-      expect(severityOf(items, V12.dataQueries)).toBe('Error');
-      expect(items).not.toContain('>ITEMS<');
+    describe('on an API declaring EDR and not Features', () => {
+      // EDR has an items query of its own, as MeteoCore's fmi-obs lists among its data_queries
+      it('checks a collection whose only query is items as EDR’s, with nothing not applicable', () => {
+        api.conformsTo = EDR_1_2;
+        const html = render({ ...full, data_queries: { items: { link: { href: 'https://a.example/collections/one/items', rel: 'data', title: 'Its items query', variables: { query_type: 'items' } } } } });
+        expect(titlesOf(html).filter(title => !title.includes('.'))).toEqual(Object.values(V12));
+        for (const title of Object.values(V12)) expect(severityOf(html, title), title).toBe('Success');
+        expect(html).toContain('Its items query');
+        expect(html).not.toContain('Not applicable');
+        expect(html).not.toContain('Features 1');
+        expect(titled(html, V12.dataQueries)).toContain('>EDR 1.2 /req/edr/rc-collection-info G, test B.14</a>');
+      });
+
+      it('holds a collection with an items link and no data_queries to EDR, its missing fields errors', () => {
+        api.conformsTo = EDR_1_2;
+        const html = render({ ...feature, links: [ITEMS] });
+        for (const title of [V12.dataQueries, V12.outputFormats, V12.parameterNames]) expect(severityOf(html, title), title).toBe('Error');
+        expect(html).not.toContain('>ITEMS<');
+        expect(html).not.toContain('Features 1');
+      });
+
+      it('holds one with neither data_queries nor an items link to EDR, in the version declared', () => {
+        api.conformsTo = EDR_1_2;
+        const html = render({ id: 'one', links: [] });
+        for (const title of [V12.dataQueries, V12.outputFormats, V12.parameterNames, V12.crs, V12.extent]) {
+          expect(severityOf(html, title), title).toBe('Error');
+        }
+        expect(titled(html, V12.dataQueries)).toContain('>EDR 1.2 /req/edr/rc-collection-info G, test B.14</a>');
+      });
     });
 
     describe('a Records catalog', () => {
@@ -410,7 +428,7 @@ describe('CollectionChecks', () => {
         expect(render({ id: 'one', links: [MAP_LINK] })).toBe(html);
       });
 
-      // As MeteoCore's MeteoAlarm Finland, with items and a map
+      // As cap-meteoalarm-wis2 of MeteoCore's root API, which declares Features and not EDR: items and a map
       it('with items, on an API declaring Features, is Features’', () => {
         api.conformsTo = MAPS_AND_FEATURES;
         const html = render({ ...feature, links: [MAP_LINK, ITEMS] });
