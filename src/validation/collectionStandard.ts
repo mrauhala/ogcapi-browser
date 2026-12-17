@@ -12,7 +12,8 @@ const declares = (conformsTo: readonly unknown[], standard: string) =>
 
 // - On an API declaring EDR, every collection is EDR's, but one with no data_queries that is a Features or Records
 //   collection where the API declares those too. EDR has an items query of its own, so items in data_queries are
-//   EDR's, and an EDR collection with neither keeps EDR's errors.
+//   EDR's, and an EDR collection with neither keeps EDR's errors. One with map links is EDR's too, less the fields Maps
+//   doesn't ask for.
 // - A Features or Records collection, on an API declaring Features or Records: one with an items link, or itemType
 //   "feature" or "record", Features 1's way to its data (/req/core/fc-md-items-links) and kind (collection.yaml). A
 //   Records catalog is one with itemType "record" ("only collections where the itemType property … is a string with the
@@ -20,14 +21,16 @@ const declares = (conformsTo: readonly unknown[], standard: string) =>
 //   Records and not Features.
 // - On an API not declaring EDR, a collection with data_queries that isn't a Features or Records collection is still
 //   EDR's, with the note that the API declares no EDR version.
-// - A map or tileset link: Maps, checked as before: as EDR, less what Maps doesn't ask for.
-// - Anything else is none of these, as a coverage of a Features API or a collection of an API declaring only Common.
+// - A map or map tileset link, on an API declaring Maps and not EDR: Maps 1's.
+// - Anything else is none of these, as a coverage of a Features API, a collection of an API declaring only Common, or
+//   one with map links on an API that declares no Maps.
 // Where the API's conformance isn't known, every collection is checked as before, as EDR's.
 export function collectionStandard(collection: Collection, conformsTo: readonly unknown[] | null | undefined): CollectionStandard {
   if (!Array.isArray(conformsTo)) return 'edr';
   const edr = declares(conformsTo, 'ogcapi-edr-1');
   const features = declares(conformsTo, 'ogcapi-features-1');
   const records = declares(conformsTo, 'ogcapi-records-1');
+  const maps = declares(conformsTo, 'ogcapi-maps-1');
   // EDR's own field, with a query in it
   const queries = !!collection.data_queries && typeof collection.data_queries === 'object' && Object.keys(collection.data_queries).length > 0;
   // A Features or Records collection, where the API declares either
@@ -36,5 +39,5 @@ export function collectionStandard(collection: Collection, conformsTo: readonly 
   if (queries && (edr || !featuresLike)) return 'edr';
   if (featuresLike) return records && (collection.itemType === 'record' || !features) ? 'records' : 'features';
   if (edr) return 'edr';
-  return hasMapsSupport(collection) ? 'maps' : 'other';
+  return maps && hasMapsSupport(collection) ? 'maps' : 'other';
 }

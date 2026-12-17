@@ -9,8 +9,10 @@ import RuleLinks, { EdrVersionNote } from './RuleLinks';
 import { hasMapsSupport } from './api/maps';
 import { useApi } from './contexts/ApiContext';
 import { useCitedEdr } from './hooks/useCitedEdr';
-import { collectionInfoLetter, EDR, FEATURES1, RECORDS1 } from './standards';
-import type { Citation } from './types/api';
+import { declaredClasses } from './query/declared';
+import { MAPS_CONF } from './query/mapOffer';
+import { collectionInfoLetter, EDR, FEATURES1, MAPS1, RECORDS1 } from './standards';
+import { OGC_REL, type Citation } from './types/api';
 import TemporalExtent from './TemporalExtent';
 import VerticalExtent from './VerticalExtent';
 import { collectionStandard, type CollectionStandard } from './validation/collectionStandard';
@@ -97,8 +99,10 @@ const RECORDS_EXTENT: ExtentRules = {
   bbox: { rule: RECORDS1.catalogsResponseB, standard: 'the OGC API Records Part 1' },
 };
 const OTHER_EXTENT: ExtentRules = { missing: notAsked('Not given.'), spatialRequired: false, bbox: null };
+// Maps 1 says nothing of a collection's extent, and has no schema of its own for a collection
+const MAPS_EXTENT: ExtentRules = { missing: notAsked("Not given; Maps 1 doesn't ask for it."), spatialRequired: false, bbox: null };
 
-// EDR's. A Maps collection is checked as before, as EDR less the fields Maps doesn't ask for
+// EDR's. A collection with map links, on an API declaring EDR, is EDR's less the fields Maps doesn't ask for
 function edrChecks(collection: Collection): FieldCheck[] {
   const maps = hasMapsSupport(collection);
   return [
@@ -162,6 +166,49 @@ function featuresChecks(collection: Collection, records: boolean): FieldCheck[] 
   ];
 }
 
+// A link a standard asks for by its relation: given where one is named as the standard names it, by a URI (http or
+// https) or a safe CURIE, and wrong where its rule is cited and the link has only the bare name some servers use
+function relationField(name: string, rule: Cited | undefined, links: Collection['links'], rels: readonly string[], named: string): FieldCheck {
+  const found = (Array.isArray(links) ? links : []).filter(link => typeof link?.rel === 'string' && rels.includes(link.rel));
+  if (rule && found.length > 0 && !found.some(link => link.rel?.includes(':'))) {
+    return { name, rule, render: title => <Alert severity="error">{title.cited}Its relation is “{found[0].rel}”, where the rule names {named}.</Alert> };
+  }
+  return field(name, rule, found.length > 0, () => linksOf(found), notAsked('Not given.'));
+}
+
+// A URI, which has a scheme ("http:", "urn:"), or a safe CURIE ("[EPSG:4326]")
+const uriOrSafeCurie = (value: unknown) => typeof value === 'string' && (/^[A-Za-z][A-Za-z0-9+.-]*:\S+$/.test(value) || /^\[\S+\]$/.test(value));
+
+// Maps 1's: what it says of a collection's description, the link to its map and its crs in the Collection Map class
+// and the link to its map tilesets in the Map Tilesets class, each cited where the API declares the class. A collection
+// with map tilesets and no map link isn't held to the map link, which is for a collection "available as a map". Maps 1
+// asks nothing else of a collection, so the rest is shown under plain titles, and nothing of EDR's is asked
+function mapsChecks(collection: Collection, conformsTo: readonly string[] | null): FieldCheck[] {
+  const classes = declaredClasses(conformsTo, MAPS_CONF);
+  const collectionMap = classes.has('collection-map');
+  const notAskedHere = notAsked("Not given; Maps 1 doesn't ask for it.");
+  const crs = collection.crs as unknown;
+  const notUris = typeof crs === 'undefined' ? [] : (Array.isArray(crs) ? crs : [crs]).filter(value => !uriOrSafeCurie(value));
+  return [
+    field('ID', undefined, typeof collection.id != 'undefined', () => collection.id, notAskedHere),
+    field('TITLE', undefined, typeof collection.title != 'undefined', () => collection.title, notAskedHere),
+    field('DESCRIPTION', undefined, typeof collection.description != 'undefined', () => collection.description, notAskedHere),
+    field('KEYWORDS', undefined, typeof collection.keywords != 'undefined', () => listed(collection.keywords), notAskedHere),
+    field('LINKS', undefined, typeof collection.links != 'undefined', () => linksOf(collection.links), notAsked('Not given.')),
+    relationField('MAP', collectionMap ? MAPS1.collectionMapLink : undefined, collection.links, OGC_REL.map,
+      'https://www.opengis.net/def/rel/ogc/1.0/map or [ogc-rel:map]'),
+    relationField('MAP TILESETS', classes.has('tilesets') ? MAPS1.collectionTilesetsLink : undefined, collection.links, OGC_REL.tilesetsMap,
+      'https://www.opengis.net/def/rel/ogc/1.0/tilesets-map'),
+    { name: 'EXTENT', render: (title, number) => extentChecks(collection, title, number, MAPS_EXTENT) },
+    // Where there's no list, "only https://www.opengis.net/def/crs/OGC/1.3/CRS84 SHALL be supported"
+    // (/req/crs/crs-definition B)
+    collectionMap && notUris.length > 0
+      ? { name: 'CRS', rule: MAPS1.collectionCrs, render: title => <Alert severity="error">{title.cited}Not a URI or safe CURIE: {listed(notUris)}.</Alert> }
+      : field('CRS', collectionMap ? MAPS1.collectionCrs : undefined, typeof crs != 'undefined', () => listed(crs),
+        notAsked('Not given, so only CRS84 is supported.')),
+  ];
+}
+
 // A collection of none of the standards checked: what it gives is shown, and what it doesn't noted. Common Part 2, which
 // has a collection's fields, isn't published yet, and checks cite only published standards, so nothing is cited
 function otherChecks(collection: Collection): FieldCheck[] {
@@ -177,9 +224,9 @@ function otherChecks(collection: Collection): FieldCheck[] {
   ];
 }
 
-const CHECKS: Record<CollectionStandard, { checks: (collection: Collection) => FieldCheck[]; extent: ExtentRules }> = {
+const CHECKS: Record<CollectionStandard, { checks: (collection: Collection, conformsTo: readonly string[] | null) => FieldCheck[]; extent: ExtentRules }> = {
   edr: { checks: edrChecks, extent: EDR_EXTENT },
-  maps: { checks: edrChecks, extent: EDR_EXTENT },
+  maps: { checks: mapsChecks, extent: MAPS_EXTENT },
   features: { checks: collection => featuresChecks(collection, false), extent: FEATURES_EXTENT },
   records: { checks: collection => featuresChecks(collection, true), extent: RECORDS_EXTENT },
   other: { checks: otherChecks, extent: OTHER_EXTENT },
@@ -297,7 +344,7 @@ export default function CollectionChecks({ collection, validationResult }: { col
   const { version } = useCitedEdr();
   const standard = collectionStandard(collection, conformsTo);
   const { checks: checksOf, extent } = CHECKS[standard];
-  const checks = checksOf(collection)
+  const checks = checksOf(collection, conformsTo)
     .map(check => ({ check, letter: collectionInfoLetter(check.rule, version) }))
     // By letter, and those without one last, in the order above
     .sort((a, b) => (a.letter === b.letter ? 0 : a.letter === null ? 1 : b.letter === null ? -1 : a.letter < b.letter ? -1 : 1));

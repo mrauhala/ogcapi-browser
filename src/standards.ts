@@ -830,6 +830,20 @@ export const MAPS1 = {
   // C: "If the spatial subsetting requirements class is supported, the bbox-crs and the subset-crs SHALL additionally
   // support the value specified in the crs parameter."
   crsForBbox: maps1('/req/crs/crs-definition C', '_28508c96-8a54-81ae-44ca-e87d092de316'),
+  // ---- What a collection's description is checked against ----
+  // A, in the Collection Map class: "The OGC API collection description SHALL include a link with relation type
+  // https://www.opengis.net/def/rel/ogc/1.0/map (or [ogc-rel:map]) and the href pointing to the map resource for this
+  // collection." The class's map path is for "Every OGC API collection available as a map" (/req/collection-map/map-
+  // operation A)
+  collectionMapLink: maps1('/req/collection-map/desc-links A', '_480325b6-1236-7239-a3f4-b116c55b28bd'),
+  // A, in the Collection Map class: "The crs property in the collection object of a geospatial collection SHALL contain
+  // URI or safe CURIEs for the list of CRSs supported by the server for that collection."
+  collectionCrs: maps1('/req/collection-map/desc-crs A', '_ad42c04d-962b-f504-7999-aeede285928a'),
+  // A, in the Map Tilesets class: "The geospatial data resource (e.g., the collection or landing page description’s
+  // links property) SHALL include a link with the href pointing to a list of tilesets provided from this geospatial data
+  // resource using rel: https://www.opengis.net/def/rel/ogc/1.0/tilesets-map." It's of "the resource that is available
+  // as map tiles"
+  collectionTilesetsLink: maps1('/req/tilesets/desc-links A', '_b944b8cb-7e1d-5117-07a1-3663e3185dee'),
   // ---- What a map request's background, centre, scale and subset CRS are checked against ----
   // A: "The map operation SHALL support an optional parameter transparent specifying whether to use or not a transparent
   // background with the characteristics defined in the OpenAPI Specification 3.0 fragment: name: transparent in: query
