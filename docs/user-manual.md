@@ -429,7 +429,8 @@ The Request pane shows the open collection:
 - **About:** the collection's CRS, time, levels, item type, licence and keywords.
 - The query row and the form.
 - **Show Validation:** the collection's own validation: its schema findings, and each field of the
-  EDR collection description checked against the EDR requirement that lists it.
+  collection description checked against the requirement that lists it, in the standard the
+  collection is served under (EDR, Features, Records or Maps).
 
 ### 6.2 Choosing a query
 
@@ -1006,6 +1007,13 @@ JSON schemas of the standards it declares:
 | `ogcapi-maps-1/1.0/conf/core` | Maps Part 1 |
 
 When no class matches, the EDR 1.1 schemas are used, and the results say that EDR 1.1 was assumed.
+
+A collection in the collections response is checked only with the schemas of the standard it is
+served under, as in its **Show Validation**. On an API that declares EDR and Maps, a Maps collection
+is not checked with the EDR schema, nor an EDR collection with the Maps schema. A Records catalog is
+also checked with the Features schemas, and every collection with Common Part 2's. The rest of the
+response, such as its links, is checked with every schema, and an assumed EDR 1.1 checks every
+collection.
 A conformance class that the application cannot read, under a standard it checks, is an issue:
 **Unknown Conformance Class**. Examples are a class with a patch version, such as `1.0.1`, or with
 `/req/` in place of `/conf/`. A well-formed class of a version the application does not know yet is
