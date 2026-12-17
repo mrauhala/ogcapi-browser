@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { collectionStandard } from './collectionStandard';
 import type { Collection } from '../types/api';
 import root from './__fixtures__/meteocore-root-collections.json';
+import polytope from './__fixtures__/polytope-edr-maps.json';
 
 // What APIs declare, as the servers do: http and https, several standards at once
 const COMMON = ['http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core', 'http://www.opengis.net/spec/ogcapi-common-2/1.0/conf/collections'];
@@ -42,10 +43,30 @@ describe('collectionStandard', () => {
       expect(collectionStandard(of({ links: [MAP] }), EDR)).toBe('edr');
     });
 
-    it('holds a Maps collection to EDR, on an API declaring Maps too', () => {
+    it('holds a collection with map links and no data_queries to EDR, as the API declares no Maps', () => {
       expect(collectionStandard(CHMI as unknown as Collection, EDR)).toBe('edr');
-      expect(collectionStandard(CHMI as unknown as Collection, [...EDR, ...MAPS_AND_FEATURES])).toBe('edr');
-      expect(collectionStandard(OPERA as unknown as Collection, [...EDR, ...MAPS_AND_FEATURES])).toBe('edr');
+      expect(collectionStandard(OPERA as unknown as Collection, EDR)).toBe('edr');
+    });
+  });
+
+  describe('on an API declaring EDR and Maps', () => {
+    it('takes one with a map or map tilesets and no data_queries as Maps’', () => {
+      // DestinE Polytope's: EDR 1.2 and Maps core, and its map collection
+      expect(collectionStandard(polytope.collections[0] as unknown as Collection, polytope.conformsTo)).toBe('maps');
+      expect(collectionStandard(of({ links: [MAP] }), polytope.conformsTo)).toBe('maps');
+      expect(collectionStandard(of({ links: [TILESETS], data_queries: {} }), polytope.conformsTo)).toBe('maps');
+      expect(collectionStandard(CHMI as unknown as Collection, [...EDR, ...MAPS_AND_FEATURES])).toBe('maps');
+      expect(collectionStandard(OPERA as unknown as Collection, [...EDR, ...MAPS_AND_FEATURES])).toBe('maps');
+    });
+
+    it('takes one with data_queries as EDR’s, map links or not', () => {
+      expect(collectionStandard(of({ links: [MAP], data_queries: QUERIES }), polytope.conformsTo)).toBe('edr');
+      expect(collectionStandard(of({ links: [MAP, TILESETS], data_queries: ITEMS_QUERY }), [...EDR, ...MAPS_AND_FEATURES])).toBe('edr');
+      expect(collectionStandard(of({}), polytope.conformsTo)).toBe('edr');
+    });
+
+    it('takes one with items and a map as Features’, where Features is declared too', () => {
+      expect(collectionStandard(CAP as unknown as Collection, [...EDR, ...MAPS_AND_FEATURES])).toBe('features');
     });
   });
 
@@ -78,6 +99,9 @@ describe('collectionStandard', () => {
       expect(collectionStandard(OPERA as unknown as Collection, MAPS_AND_FEATURES)).toBe('maps');
       expect(collectionStandard(CAP as unknown as Collection, MAPS_AND_FEATURES)).toBe('features');
       expect(collectionStandard(of({ data_queries: QUERIES }), FEATURES)).toBe('edr');
+      // Its data_queries are no EDR's where the API doesn't declare EDR, as with Features
+      expect(collectionStandard(of({ links: [MAP], data_queries: QUERIES }), MAPS_AND_FEATURES)).toBe('maps');
+      expect(collectionStandard(of({ links: [MAP], data_queries: QUERIES }), FEATURES)).toBe('edr');
     });
 
     it('takes one with map links as none of these where the API declares no Maps', () => {

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionChecks from './CollectionChecks';
 import type { Collection, ValidationResult } from './types/api';
 import root from './validation/__fixtures__/meteocore-root-collections.json';
+import polytope from './validation/__fixtures__/polytope-edr-maps.json';
 
 // The loaded API's conformance, which says which EDR version is cited
 const api = vi.hoisted(() => ({ conformsTo: null as string[] | null }));
@@ -521,24 +522,59 @@ describe('CollectionChecks', () => {
         });
       });
 
-      describe('on an API declaring EDR', () => {
-        it('is checked as before: as EDR’s, less what Maps isn’t asked for', () => {
+      describe('on an API declaring EDR and Maps', () => {
+        // DestinE Polytope's operational_map_server: a map link and no data_queries, on an API declaring EDR 1.2 and
+        // Maps core, no class of which speaks of a collection
+        it('is checked against Maps 1, with nothing of EDR’s', () => {
+          api.conformsTo = polytope.conformsTo;
+          const html = render(polytope.collections[0]);
+          expect(alertsOf(html).map(({ title }) => title)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'MAP', 'MAP TILESETS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+          expect(severities(html)).toMatchObject({ MAP: 'Success', 'MAP TILESETS': 'Info', CRS: 'Info' });
+          expect(html).not.toContain('EDR');
+          expect(html).not.toContain('/req/edr/');
+          expect(html).not.toContain('Not applicable');
+          for (const title of EDR_ONLY) expect(html).not.toContain(title);
+          expect(html).not.toContain('docs.ogc.org');
+          // Where the API declares the Collection Map class, its rules are cited
+          api.conformsTo = [...EDR_1_2, ...MAPS];
+          expect(titled(render(chmi), 'MAP')).toContain('>Maps 1 /req/collection-map/desc-links A</a>');
+          expect(render(chmi)).not.toContain('EDR');
+        });
+
+        it('checks one with data_queries as EDR’s, as on an API declaring EDR alone, its missing fields errors', () => {
+          const withMap = { ...full, links: [...full.links, MAP_LINK] };
+          api.conformsTo = EDR_1_2;
+          const edrOnly = render(withMap);
+          expect(titlesOf(edrOnly).filter(title => !title.includes('.'))).toEqual(Object.values(V12));
+          for (const title of Object.values(V12)) expect(severityOf(edrOnly, title), title).toBe('Success');
+          api.conformsTo = [...EDR_1_2, ...MAPS];
+          expect(render(withMap)).toBe(edrOnly);
+          const lacking = render({ ...withMap, output_formats: undefined, parameter_names: undefined });
+          for (const title of [V12.outputFormats, V12.parameterNames]) expect(severityOf(lacking, title), title).toBe('Error');
+          expect(lacking).not.toContain('Not applicable');
+          expect(lacking).not.toContain('Maps 1');
+        });
+      });
+
+      describe('on an API declaring EDR and not Maps', () => {
+        it('is EDR’s, the fields it lacks errors: its map links don’t excuse them', () => {
           api.conformsTo = EDR_1_2;
           const html = render({ id: 'one', links: [MAP_LINK] });
           expect(titlesOf(html).filter(title => !title.includes('.'))).toEqual(Object.values(V12));
-          for (const title of [V12.dataQueries, V12.outputFormats, V12.parameterNames]) expect(severityOf(html, title), title).toBe('Info');
-          expect(html).toContain('Not applicable');
-          expect(titled(html, V12.crs)).toContain('>EDR 1.2 /req/edr/rc-collection-info H, test B.14</a>');
+          for (const title of [V12.dataQueries, V12.outputFormats, V12.parameterNames]) expect(severityOf(html, title), title).toBe('Error');
+          expect(titled(html, V12.dataQueries)).toContain('>EDR 1.2 /req/edr/rc-collection-info G, test B.14</a>');
+          expect(html).toContain('Every collection within a collections array SHALL have a data_queries parameter.');
+          expect(html).not.toContain('Not applicable');
           expect(html).not.toContain('Maps 1');
-          // Declaring Maps as well changes nothing
-          api.conformsTo = [...EDR_1_2, ...MAPS];
-          expect(render({ id: 'one', links: [MAP_LINK] })).toBe(html);
         });
+      });
 
-        it('and where the API’s conformance isn’t known', () => {
+      describe('where the API’s conformance isn’t known', () => {
+        it('is checked as before: as EDR’s, less what Maps isn’t asked for', () => {
           api.conformsTo = null;
           const html = render({ id: 'one', links: [MAP_LINK] });
           expect(titlesOf(html).filter(title => !title.includes('.'))).toEqual(Object.values(V11));
+          for (const title of [V11.dataQueries, V11.outputFormats, V11.parameterNames]) expect(severityOf(html, title), title).toBe('Info');
           expect(html).toContain('Not applicable');
           expect(html).not.toContain('Maps 1');
         });

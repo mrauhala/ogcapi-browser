@@ -102,9 +102,11 @@ const OTHER_EXTENT: ExtentRules = { missing: notAsked('Not given.'), spatialRequ
 // Maps 1 says nothing of a collection's extent, and has no schema of its own for a collection
 const MAPS_EXTENT: ExtentRules = { missing: notAsked("Not given; Maps 1 doesn't ask for it."), spatialRequired: false, bbox: null };
 
-// EDR's. A collection with map links, on an API declaring EDR, is EDR's less the fields Maps doesn't ask for
-function edrChecks(collection: Collection): FieldCheck[] {
-  const maps = hasMapsSupport(collection);
+// EDR's. Where the API's conformance isn't known, a collection with map links may be a Maps one, so the fields Maps
+// doesn't ask for are noted, not held against it. Where it's known, the collection is EDR's by what the API declares
+// (collectionStandard), map links or not
+function edrChecks(collection: Collection, conformsTo: readonly string[] | null): FieldCheck[] {
+  const maps = !Array.isArray(conformsTo) && hasMapsSupport(collection);
   return [
     field('ID', EDR.collectionId, typeof collection.id != 'undefined', () => collection.id,
       required('Every Collection within a collections array SHALL have a unique (within the array) id parameter.')),

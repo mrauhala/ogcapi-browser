@@ -10,18 +10,19 @@ export type CollectionStandard = 'edr' | 'features' | 'records' | 'maps' | 'othe
 const declares = (conformsTo: readonly unknown[], standard: string) =>
   conformsTo.some(uri => typeof uri === 'string' && uri.includes(`/spec/${standard}/`));
 
-// - On an API declaring EDR, every collection is EDR's, but one with no data_queries that is a Features or Records
-//   collection where the API declares those too. EDR has an items query of its own, so items in data_queries are
-//   EDR's, and an EDR collection with neither keeps EDR's errors. One with map links is EDR's too, less the fields Maps
-//   doesn't ask for.
+// - On an API declaring EDR, every collection is EDR's, but one with no data_queries that is a Features, Records or
+//   Maps collection where the API declares those too. EDR has an items query of its own, so items in data_queries are
+//   EDR's, and an EDR collection with neither keeps EDR's errors. Map links don't excuse it where the API declares no
+//   Maps.
 // - A Features or Records collection, on an API declaring Features or Records: one with an items link, or itemType
 //   "feature" or "record", Features 1's way to its data (/req/core/fc-md-items-links) and kind (collection.yaml). A
 //   Records catalog is one with itemType "record" ("only collections where the itemType property … is a string with the
 //   value record SHALL be considered to be catalogs", /req/records-api/catalogs-response A), or any on an API declaring
 //   Records and not Features.
-// - On an API not declaring EDR, a collection with data_queries that isn't a Features or Records collection is still
-//   EDR's, with the note that the API declares no EDR version.
-// - A map or map tileset link, on an API declaring Maps and not EDR: Maps 1's.
+// - A Maps collection, on an API declaring Maps: one with a map or map tileset link that isn't a Features or Records
+//   collection.
+// - On an API not declaring EDR, a collection with data_queries that is none of these is still EDR's, with the note that
+//   the API declares no EDR version.
 // - Anything else is none of these, as a coverage of a Features API, a collection of an API declaring only Common, or
 //   one with map links on an API that declares no Maps.
 // Where the API's conformance isn't known, every collection is checked as before, as EDR's.
@@ -36,8 +37,10 @@ export function collectionStandard(collection: Collection, conformsTo: readonly 
   // A Features or Records collection, where the API declares either
   const featuresLike = (features || records) && ((Array.isArray(collection.links) && collection.links.some(link => link?.rel === 'items'))
     || collection.itemType === 'feature' || collection.itemType === 'record');
-  if (queries && (edr || !featuresLike)) return 'edr';
+  // A Maps collection, where the API declares Maps
+  const mapsLike = maps && hasMapsSupport(collection);
+  if (queries && (edr || !(featuresLike || mapsLike))) return 'edr';
   if (featuresLike) return records && (collection.itemType === 'record' || !features) ? 'records' : 'features';
-  if (edr) return 'edr';
-  return maps && hasMapsSupport(collection) ? 'maps' : 'other';
+  if (mapsLike) return 'maps';
+  return edr ? 'edr' : 'other';
 }
