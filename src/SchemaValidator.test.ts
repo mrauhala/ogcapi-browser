@@ -151,7 +151,7 @@ describe('SchemaValidator: the rules Features Part 2’s, Records’ and Maps’
   });
 
   // Maps names no schema of its own but the extent's for a dimension beyond space and time: the landing page and
-  // conformance are Common Part 1's shapes, and the rest of the collections Common Part 2's, a draft, cited nowhere yet
+  // conformance are Common Part 1's shapes, and the rest of the collections Common Part 2's, not yet published, cited nowhere yet
   it('cites Common Part 1 for Maps’ landing page and conformance, and Maps for a dimension’s extent only', async () => {
     await validator.loadSchemaBasedOnConformance(['https://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/core']);
     expect(rulesOf(await validator.validateLandingPage({}))).toEqual([cited(COMMON1.rootSuccessB)]);

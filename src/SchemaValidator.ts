@@ -139,7 +139,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
       conformance: '/schemas/individual/maps-p1-v1.0/confClasses.json'
     },
     // Maps names no schema of its own for these: the landing page and conformance shapes are Common Part 1's. Its
-    // collections shape is Common Part 2's, a draft, uncited here, but for the extent of a dimension beyond space and
+    // collections shape is Common Part 2's, not yet published, uncited here, but for the extent of a dimension beyond space and
     // time, which is Maps' own, extent-uad.yaml
     rules: { landingPage: COMMON1.rootSuccessB, conformance: COMMON1.conformanceSuccessB },
     pathRules: [{ path: ADDITIONAL_DIMENSION, rule: MAPS1.additionalDimensions }],

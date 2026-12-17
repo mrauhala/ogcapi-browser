@@ -88,7 +88,7 @@ describe('the rules cited', () => {
       ['https://docs.ogc.org/is/19-079r2/', 'Features 3 '],
       ['https://docs.ogc.org/is/20-004r1/', 'Records 1 '],
       ['https://docs.ogc.org/is/20-058/', 'Maps 1 '],
-      ['https://docs.ogc.org/DRAFTS/20-024', 'Common 2 (draft) '],
+      ['https://docs.ogc.org/DRAFTS/20-024', 'Common 2 (not yet published) '],
     ];
     for (const [document, name] of NAMES) {
       const rules = everyRule.filter(([, rule]) => rule.url.startsWith(document));

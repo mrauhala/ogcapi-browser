@@ -980,23 +980,23 @@ export const MAPS1 = {
   cors: maps1('/req/cors/cors A', '_91402b86-f309-ced6-6c70-119bcb71060b'),
 };
 
-// ---- OGC API – Common Part 2: Geospatial Data (OGC 20-024), a draft: cited only in notes ----
-const COMMON_2_DRAFT = 'https://docs.ogc.org/DRAFTS/20-024.html';
-const common2Draft = (requirement: string, anchor: string): Rule => ({ label: `Common 2 (draft) ${requirement}`, url: `${COMMON_2_DRAFT}#${anchor}`, ...statementOf(requirement) });
+// ---- OGC API – Common Part 2: Geospatial Data (OGC 20-024), not yet published: cited only in notes ----
+const COMMON_2_UNPUBLISHED = 'https://docs.ogc.org/DRAFTS/20-024.html';
+const common2Unpublished = (requirement: string, anchor: string): Rule => ({ label: `Common 2 (not yet published) ${requirement}`, url: `${COMMON_2_UNPUBLISHED}#${anchor}`, ...statementOf(requirement) });
 
-export const COMMON2_DRAFT = {
+export const COMMON2_UNPUBLISHED = {
   // B: "The content of the response SHALL validate against the JSON schema collections.yaml."
-  collectionsListSuccessB: common2Draft('/req/collections/collections-list-success B', '_3572a54e-a65e-18bf-1aa0-63ce7c1b70f9'),
+  collectionsListSuccessB: common2Unpublished('/req/collections/collections-list-success B', '_3572a54e-a65e-18bf-1aa0-63ce7c1b70f9'),
   // A: "Any additional dimension property added to the extent of a collection description SHALL contain an interval
   // property consisting of an array of one or more interval(s), where the first element describes the overall interval
   // where data is available for the collection, whereas any additional elements describe intervals encompassing
   // clusters of data availability within the overall interval."
-  additionalDimension: common2Draft('/req/uad-collections/extent-uad-definition A', '_dca3f3dc-0479-ea46-ace1-7ea633f6b944'),
+  additionalDimension: common2Unpublished('/req/uad-collections/extent-uad-definition A', '_dca3f3dc-0479-ea46-ace1-7ea633f6b944'),
   // A: "If data is organized as a regular or irregular grid for the temporal and any additional dimension, that
   // dimension SHALL contain a grid object property describing the grid of that dimension." Its Table 10 has a regular
   // grid's firstCoordinate, "First coordinate where a regular grid begins, with subsequent coordinates adding resolution
   // unit at each step", and E an irregular one's coordinates
-  gridDescription: common2Draft('/req/uad-collections/grid-description A', '_bc7cbacc-ad22-4224-d191-1a38937a8e73'),
+  gridDescription: common2Unpublished('/req/uad-collections/grid-description A', '_bc7cbacc-ad22-4224-d191-1a38937a8e73'),
 };
 
 // ---- OpenAPI 3.0.3 and BCP 47 ----

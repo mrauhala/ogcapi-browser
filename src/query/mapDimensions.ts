@@ -1,6 +1,6 @@
 // A map's time, levels, model runs and subset: what the collection's extent lists for each, who declares each axis of
 // subset, the fields the form shows for them, and what's wrong with what a request asks. Quoted from OGC API - Maps -
-// Part 1: Core 1.0 (OGC 20-058, an approved standard published 2024-08-09); Common Part 2 (OGC 20-024) is a draft and
+// Part 1: Core 1.0 (OGC 20-058, an approved standard published 2024-08-09); Common Part 2 (OGC 20-024) is not yet published and
 // is cited only for what the extent's grids and additional dimensions are. The MetOcean Maps profile being drafted has
 // a level as subset=vertical(…) and a model run as subset=reference_time(…): those fields say so, and nothing is checked
 // against it. Pure.
@@ -11,7 +11,7 @@ import { declarersOf, type ApiDocsParam, type Declarer, type Offer } from './dec
 import { intervalEnds } from './dimensionText';
 import { axisBody, axisOfPart, isNumber, parsePart, subsetAxes, subsetParts, subsetValue, unquoted } from './subsetText';
 import { expandTemporalValues, listedTimesForm } from '../utils/extents/temporal';
-import { COMMON2_DRAFT, MAPS1 } from '../standards';
+import { COMMON2_UNPUBLISHED, MAPS1 } from '../standards';
 
 type Json = Record<string, unknown>;
 type Scalar = string | number;
@@ -24,7 +24,7 @@ const MOST = 1000;
 // ---- What the extent lists ----
 
 // A dimension's values and where they're listed: its values, as EDR has them, else its grid's coordinates, else its
-// regular grid from its first coordinate by its resolution (Common Part 2's grid, a draft)
+// regular grid from its first coordinate by its resolution (Common Part 2's grid, not yet published)
 export interface Listed {
   values: Scalar[];
   from: string; // extent.vertical.values, extent.reference_time.grid.coordinates, extent.x.grid; '' for none
@@ -311,7 +311,7 @@ export function mapDimensionSpecs(collection: Collection, offer: Offer, inReques
     const grid = temporal && ['coordinates', 'regular'].includes(listedTimesForm(temporal) ?? '');
     fields.push({
       title: 'Time', name: 'datetime', id: 'datetime', requirement: requirementOf('datetime'),
-      hints: said ? [grid ? { text: said, rule: COMMON2_DRAFT.gridDescription } : said] : ["The collection's extent has no time"],
+      hints: said ? [grid ? { text: said, rule: COMMON2_UNPUBLISHED.gridDescription } : said] : ["The collection's extent has no time"],
       leftOut: 'the server decides which time',
       grammar: DATETIME_GRAMMAR,
       declaredBy: timeBy,
@@ -327,8 +327,8 @@ export function mapDimensionSpecs(collection: Collection, offer: Offer, inReques
         levelsSaid(levels, unit) || "`extent.vertical` lists no levels to pick: type `vertical(…)` in `subset`",
         {
           text: 'As `MetOcean Maps (draft)` has it: `vertical(850)` in `subset`, beside the other axes. `extent.vertical` is an additional '
-            + "dimension in Common Part 2's sense (a draft), and Maps 1.0's General Subsetting takes those as axes",
-          rule: [COMMON2_DRAFT.additionalDimension, MAPS1.generalSubsetAxes],
+            + "dimension in Common Part 2's sense (not yet published), and Maps 1.0's General Subsetting takes those as axes",
+          rule: [COMMON2_UNPUBLISHED.additionalDimension, MAPS1.generalSubsetAxes],
         },
       ],
       leftOut: "the server's default level",
