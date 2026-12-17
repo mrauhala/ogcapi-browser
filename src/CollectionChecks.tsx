@@ -163,7 +163,7 @@ function featuresChecks(collection: Collection, records: boolean): FieldCheck[] 
 }
 
 // A collection of none of the standards checked: what it gives is shown, and what it doesn't noted. Common Part 2, which
-// has a collection's fields, is a draft, which nothing rests on, so nothing is cited
+// has a collection's fields, isn't published yet, and checks cite only published standards, so nothing is cited
 function otherChecks(collection: Collection): FieldCheck[] {
   const missing = notAsked('Not given.');
   return [
