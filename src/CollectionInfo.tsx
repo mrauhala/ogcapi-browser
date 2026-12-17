@@ -23,6 +23,7 @@ import {
   getVerticalUnit,
 } from './DataRetrievalAPI';
 import { findingsSummary } from './validation/severity';
+import { withLinkQueries } from './query/mapQuery';
 
 /** Parsed license info: a human-readable label and a URL. */
 export interface LicenseInfo {
@@ -313,14 +314,8 @@ export default function CollectionInfo({
   }
 
   // ── Data queries ─────────────────────────────────────────────────────────
-  const dataQueries = getSupportedDataQueries(collection);
-  // If no EDR queries are declared but a rel=items link exists, synthesise an ITEMS entry.
-  const hasItemsLink =
-    dataQueries.length === 0 &&
-    collection.links?.some(
-      (l) => l.rel === 'items' || l.rel === 'http://www.opengis.net/def/rel/ogc/1.0/items',
-    );
-  const effectiveQueries = hasItemsLink ? ['items'] : dataQueries;
+  // The queries the Request pane offers: those data_queries names, and the items and map queries the links make
+  const effectiveQueries = getSupportedDataQueries(withLinkQueries(collection));
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
