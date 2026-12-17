@@ -143,8 +143,42 @@ describe('CollectionInfo', () => {
     for (const text of ['What it holds', '>feature<', 'weather', '>POSITION<']) expect(compact).not.toContain(text);
   });
 
-  it('calls a collection with only an items link queryable by items', () => {
-    expect(render({}, { links: [{ href: 'https://a.example/items', rel: 'items' }] })).toContain('>ITEMS<');
+  it('calls a collection with only an items link queryable by items, once', () => {
+    const html = render({}, { links: [
+      { href: 'https://a.example/items?f=json', rel: 'items', type: 'application/geo+json' },
+      { href: 'https://a.example/items?f=html', rel: 'items', type: 'text/html' },
+    ] });
+    expect(html.match(/>ITEMS</g)).toHaveLength(1);
+  });
+
+  // As the Request pane offers them: the queries its links make beside those its data_queries name, in order
+  const queries = (html: string) => [...html.matchAll(/>([A-Z_]+)<\/span>/g)].map(match => match[1]);
+
+  it('shows MAP for a collection with a map link', () => {
+    const html = render({}, { links: [{ href: 'https://a.example/collections/one/map', rel: 'http://www.opengis.net/def/rel/ogc/1.0/map' }] });
+    expect(queries(html)).toEqual(['MAP']);
+  });
+
+  it("shows ITEMS beside an EDR collection's queries where it has an items link", () => {
+    const html = render({}, {
+      links: [{ href: 'https://a.example/collections/one/items', rel: 'items' }],
+      data_queries: {
+        position: { link: { href: 'https://a.example/collections/one/position', rel: 'data' } },
+        area: { link: { href: 'https://a.example/collections/one/area', rel: 'data' } },
+      },
+    });
+    expect(queries(html)).toEqual(['AREA', 'ITEMS', 'POSITION']);
+  });
+
+  it('shows an items query its data_queries name once, beside a map link', () => {
+    const html = render({}, {
+      links: [
+        { href: 'https://a.example/collections/one/items', rel: 'items' },
+        { href: 'https://a.example/collections/one/map', rel: 'map' },
+      ],
+      data_queries: { items: { link: { href: 'https://a.example/collections/one/items', rel: 'data' } } },
+    });
+    expect(queries(html)).toEqual(['ITEMS', 'MAP']);
   });
 
   it("falls back on the API's licence", () => {
