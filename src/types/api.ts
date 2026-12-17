@@ -47,7 +47,7 @@ export interface Spatial {
     crs?: string; // Also optional since some extents might be empty
 }
 
-// A dimension's grid, as Common Part 2 (a draft) and Maps 1.0's additional dimensions describe it: the coordinates of an
+// A dimension's grid, as Common Part 2 (not yet published) and Maps 1.0's additional dimensions describe it: the coordinates of an
 // irregular one, or a regular one's first coordinate, its resolution and how many cells it has. A time's resolution is
 // an ISO 8601 duration (PT5M)
 export interface DimensionGrid {
@@ -84,7 +84,7 @@ export interface Extent {
     temporal?: Temporal; // Made optional to handle missing temporal extent
     vertical?: Vertical; // Made optional to handle missing vertical extent
     custom?: CustomDimension[]; // Custom dimensions array
-    // Any other member is an additional dimension, as Maps 1.0's General Subsetting and Common Part 2 (a draft) have
+    // Any other member is an additional dimension, as Maps 1.0's General Subsetting and Common Part 2 (not yet published) have
     // them, keyed by its name: a map collection's reference_time
     [dimension: string]: unknown;
 }

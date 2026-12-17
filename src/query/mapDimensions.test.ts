@@ -11,7 +11,7 @@ import {
 } from './mapDimensions';
 import { buildQueryModel, type QueryModelInput } from './queryModel';
 import { validateQuery } from './validateQuery';
-import { COMMON2_DRAFT, MAPS1 } from '../standards';
+import { COMMON2_UNPUBLISHED, MAPS1 } from '../standards';
 import dims from './__fixtures__/meteocore-maps-dimensions.json';
 
 const MAPS = 'http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/';
@@ -171,9 +171,9 @@ describe('a map’s fields for time, levels, runs and subset', () => {
   });
 
   it('say where the times come from, citing Common Part 2’s grid', () => {
-    expect(byId(specsOf(ifs()), 'datetime')!.hints).toEqual([{ text: '6 times, every 3 h, Nov 11 18:00 to Nov 12 09:00 UTC, from `extent.temporal.grid.coordinates`', rule: COMMON2_DRAFT.gridDescription }]);
-    expect(byId(specsOf(radar()), 'datetime')!.hints[0]).toEqual({ text: '6 times, every 5 min, Nov 11 08:40 to Nov 11 09:05 UTC, from `extent.temporal.grid.coordinates`', rule: COMMON2_DRAFT.gridDescription });
-    expect(byId(specsOf(aifs()), 'datetime')!.hints[0]).toEqual({ text: '62 times, every 6 h, Nov 11 18:00 to Nov 27 00:00 UTC, from `extent.temporal.grid`', rule: COMMON2_DRAFT.gridDescription });
+    expect(byId(specsOf(ifs()), 'datetime')!.hints).toEqual([{ text: '6 times, every 3 h, Nov 11 18:00 to Nov 12 09:00 UTC, from `extent.temporal.grid.coordinates`', rule: COMMON2_UNPUBLISHED.gridDescription }]);
+    expect(byId(specsOf(radar()), 'datetime')!.hints[0]).toEqual({ text: '6 times, every 5 min, Nov 11 08:40 to Nov 11 09:05 UTC, from `extent.temporal.grid.coordinates`', rule: COMMON2_UNPUBLISHED.gridDescription });
+    expect(byId(specsOf(aifs()), 'datetime')!.hints[0]).toEqual({ text: '62 times, every 6 h, Nov 11 18:00 to Nov 27 00:00 UTC, from `extent.temporal.grid`', rule: COMMON2_UNPUBLISHED.gridDescription });
     const timeless = { ...radar(), extent: { spatial: radar().extent!.spatial } } as Collection;
     expect(byId(specsOf(timeless), 'datetime')!.hints).toEqual(["The collection's extent has no time"]);
   });
@@ -183,7 +183,9 @@ describe('a map’s fields for time, levels, runs and subset', () => {
     expect(level).toMatchObject({ title: 'Level', name: 'subset', axis: 'vertical', figure: 'hPa', choice: 'one' });
     expect(level.options).toEqual(['1000', '925', '850', '700', '600', '500', '400', '300', '250', '200', '150', '100', '50', '10']);
     expect(level.hints[0]).toBe('14 levels in `extent.vertical.values`, 1000 to 10 hPa');
-    expect(level.hints[1]).toMatchObject({ rule: [COMMON2_DRAFT.additionalDimension, MAPS1.generalSubsetAxes] });
+    expect(level.hints[1]).toMatchObject({ rule: [COMMON2_UNPUBLISHED.additionalDimension, MAPS1.generalSubsetAxes] });
+    expect(level.hints[1]).toMatchObject({ text: expect.stringContaining("dimension in Common Part 2's sense (not yet published), and Maps 1.0's") });
+    expect(COMMON2_UNPUBLISHED.additionalDimension.label).toBe('Common 2 (not yet published) /req/uad-collections/extent-uad-definition A');
     expect(elevation).toMatchObject({ title: 'Level', name: 'elevation', figure: 'hPa', options: level.options, grammar: 'A number' });
     expect(elevation.hints[1]).toBe('`MetOcean Maps (draft)` picks a level with `subset=vertical(…)` instead');
     expect(byId(specsOf(radar()), 'elevation')!.hints[0]).toBe("The collection's extent has no levels");

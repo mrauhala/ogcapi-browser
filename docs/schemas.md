@@ -13,7 +13,7 @@ names say both. The validator picks the sets that match the conformance classes 
 | Directory | Standard | Files |
 |---|---|---|
 | `individual/common-p1-v1.0` | OGC API - Common Part 1 v1.0 | landingPage, confClasses |
-| `individual/common-p2-v1.0` | OGC API - Common Part 2 v1.0 (draft, from GitHub) | landingPage, confClasses, collections |
+| `individual/common-p2-v1.0` | OGC API - Common Part 2 v1.0 (not yet published, from GitHub) | landingPage, confClasses, collections |
 | `individual/features-p1-v1.0` | OGC API - Features Part 1 v1.0 | landingPage, collections, confClasses |
 | `individual/features-p2-v1.0` | OGC API - Features Part 2 v1.0 (CRS) | collections |
 | `individual/edr-p1-v1.0` | OGC API - EDR Part 1 v1.0, as the 1.0.1 corrigendum's schemas | landingPage, collections, confClasses |
@@ -43,7 +43,7 @@ Response and document schemas:
 - **EDR 1.2** isn't on schemas.opengis.net yet. Its schemas (`landingPage`, `collections`,
   `confClasses`, `edrFeatureCollectionGeoJSON`) are extracted from `components.schemas` of the
   upstream OpenAPI 3.1 bundle in `opengeospatial/ogcapi-environmental-data-retrieval`.
-- **Common Part 2** comes from the draft in `opengeospatial/ogcapi-common` on GitHub.
+- **Common Part 2** comes from the not yet published version in `opengeospatial/ogcapi-common` on GitHub.
 - **OpenAPI 3.0 and 3.1** come from spec.openapis.org and are used as published (not
   dereferenced: both are recursive), with two small transforms so AJV can run them. The download
   fails if upstream changes what the transforms rely on:

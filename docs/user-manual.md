@@ -1134,7 +1134,7 @@ In search: `↑`, `↓` to move, `Enter` to choose, `Tab` to change tabs, `Esc` 
 | Standard | Document | Versions | Used for |
 |---|---|---|---|
 | OGC API – Common Part 1: Core | 19-072 | 1.0 | Schemas, citations |
-| OGC API – Common Part 2: Geospatial Data | 20-024 (draft) | 1.0 | Schemas; cited in notes only |
+| OGC API – Common Part 2: Geospatial Data | 20-024 (not yet published) | 1.0 | Schemas; cited in notes only |
 | OGC API – Features Part 1: Core | 17-069r4 | 1.0 | Schemas, items, citations |
 | OGC API – Features Part 2: CRS by reference | 18-058r1 | 1.0 | Schemas, citations |
 | OGC API – Features Part 3: Filtering | 19-079r2 | 1.0 | Queryables, citations |
