@@ -21,6 +21,7 @@ import type { ValidationError } from './DataRetrievalAPI';
 import { isAppFault, isProblem, problemCount } from './validation/severity';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
 import PointerText from './validation/PointerText';
+import { documentOf } from './overview/apiResources';
 
 // Rendering tens of thousands of errors froze the popover (a 10 MB locations response)
 const MAX_ITEMS_PER_GROUP = 100;
@@ -79,26 +80,13 @@ export function FindingChip({ error }: { error: ValidationError }) {
   return <Chip label={label} color={color} {...chip} />;
 }
 
+// A finding opens the document it is about, found by its section as for the API's resources
 function getUrlForSection(section: string | undefined, urls: EndpointUrls): string | undefined {
-  switch (section) {
-    case 'Landing Page': return urls.landingPage;
-    case 'Conformance': return urls.conformance;
-    case 'Collections': return urls.collections;
-    case 'Locations': return urls.locations;
-    case 'OpenAPI': return urls.openApi;
-    default: return urls.collections;
-  }
+  return urls[documentOf(section)];
 }
 
 function getResponseForSection(section: string | undefined, responses: RawResponses): unknown | undefined {
-  switch (section) {
-    case 'Landing Page': return responses.landingPage;
-    case 'Conformance': return responses.conformance;
-    case 'Collections': return responses.collections;
-    case 'Locations': return responses.locations;
-    case 'OpenAPI': return responses.openApi;
-    default: return responses.collections;
-  }
+  return responses[documentOf(section)];
 }
 
 const ValidationPopover: React.FC = () => {
@@ -146,10 +134,9 @@ const ValidationPopover: React.FC = () => {
     const responseData = getResponseForSection(error.section, rawResponses);
     if (!url || !responseData) return;
 
-    // Gather all errors for the same section so they can all be highlighted
-    const sectionErrors = validationResult.errors?.filter(
-      e => (e.section || 'Collections') === (error.section || 'Collections')
-    ) ?? [];
+    // Gather all findings on the same document so they can all be highlighted
+    const about = documentOf(error.section);
+    const sectionErrors = validationResult.errors?.filter(e => documentOf(e.section) === about) ?? [];
 
     document.dispatchEvent(new CustomEvent('open-validation-response', {
       detail: {

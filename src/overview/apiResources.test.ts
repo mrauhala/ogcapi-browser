@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CapturedResponse } from '../api/capture';
 import type { ApiResourceInputs } from './apiResources';
-import { apiResources, resourcePath } from './apiResources';
+import { apiResources, documentOf, resourcePath } from './apiResources';
 import { formatBytes, formatDuration } from '../utils/formatResponse';
 import { problemCount } from '../validation/severity';
 
@@ -62,6 +62,23 @@ describe('resourcePath', () => {
 
   it('passes on what it cannot read', () => {
     expect(resourcePath('not a url', API)).toBe('not a url');
+  });
+});
+
+describe('documentOf', () => {
+  it('finds the document a section names, in whatever case it is written', () => {
+    for (const section of ['Landing Page', 'landing page', 'LANDING PAGE', 'unknown endpoint']) expect(documentOf(section)).toBe('landingPage');
+    for (const section of ['Conformance', 'conformance']) expect(documentOf(section)).toBe('conformance');
+    for (const section of ['Collections', 'collections']) expect(documentOf(section)).toBe('collections');
+    for (const section of ['OpenAPI', 'openapi']) expect(documentOf(section)).toBe('openApi');
+    for (const section of ['Locations', 'locations']) expect(documentOf(section)).toBe('locations');
+  });
+
+  it('takes links to the data, and a finding that does not say, as about the list of collections', () => {
+    expect(documentOf('data link')).toBe('collections');
+    expect(documentOf('collections endpoint')).toBe('collections');
+    expect(documentOf(undefined)).toBe('collections');
+    expect(documentOf('')).toBe('collections');
   });
 });
 
