@@ -7,7 +7,7 @@ import { capturedOfFailure, loadServiceDescription, unavailable, type ServiceDes
 import { buildOperationIndex, type OperationIndex } from '../validation/openapi/operationIndex';
 import { uncheckedDefinition, validateOpenApiStructure } from '../validation/openapi/validateStructure';
 import { lintOpenApiForEdr } from '../validation/openapi/lintEdr';
-import { allSectionsValid, isProblem } from '../validation/severity';
+import { isProblem, serviceValid } from '../validation/severity';
 import type { ValidationResult } from '../types/api';
 
 // The service's API definition (service-desc): loaded and indexed for checking requests, then
@@ -32,7 +32,7 @@ function mergeSection(setValidationResult: (update: SetStateAction<ValidationRes
   setValidationResult(prev => {
     const errors = [...(prev.errors ?? []).filter(error => error.section !== 'OpenAPI'), ...(section.errors ?? [])];
     const next = { ...prev, openApiValidation: section, errors: errors.length > 0 ? errors : null };
-    return { ...next, isValid: allSectionsValid(next) };
+    return { ...next, isValid: serviceValid(next) };
   });
 }
 

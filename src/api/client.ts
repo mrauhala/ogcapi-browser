@@ -9,7 +9,7 @@ import { makeRoomForWireTiming } from './responseSizes';
 import { pickOpenApiLink } from '../validation/openapi/loadServiceDescription';
 import { classifyDataLinks, dataLinkUrls, hasCollectionsList } from './landingPageLinks';
 import { COMMON1, EDR, FEATURES1, MAPS1 } from '../standards';
-import { isProblem } from '../validation/severity';
+import { isProblem, serviceValid } from '../validation/severity';
 
 // The landing page's URL: at {root}/, as OGC API Common has it, or at the root as given; with f=json unless f is set
 export function landingUrlOf(apiUrl: string, atRoot: boolean): string {
@@ -444,9 +444,9 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       };
     }
 
-    // Combine all validation results
+    // Combine all validation results, with the verdict below
     const combinedValidation: ValidationResult = {
-      isValid: landingPageValidation.valid && collectionsValidation.valid && conformanceValidation.valid,
+      isValid: false,
       errors: [
         ...(landingPageValidation.errors || []),
         ...(collectionsValidation.errors || []),
@@ -474,6 +474,10 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
         schemaResults: conformanceValidation.schemaResults
       }
     };
+
+    // Valid as every section is, and as the links are: a link the load worked around is in no section, and counts
+    // against the service where it's a problem, as it does in the badge's count
+    combinedValidation.isValid = serviceValid(combinedValidation);
 
     // If no errors, set errors to null
     if (combinedValidation.errors && combinedValidation.errors.length === 0) {

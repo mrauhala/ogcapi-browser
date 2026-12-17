@@ -79,19 +79,53 @@ describe('ApiResourceStrip', () => {
 
   it('says how the list stands even with no issues, and the others only with some', () => {
     expect(render().match(/0 issues/g)).toHaveLength(1);
-    state.validation = { isValid: false, errors: [{ message: 'x', section: 'Landing Page' }, { message: 'y', section: 'Conformance' }, { message: 'z', section: 'Conformance' }] };
+    state.validation = { isValid: false, errors: [{ message: 'x', section: 'Landing Page', severity: 'warning' }, { message: 'y', section: 'Conformance', severity: 'warning' }, { message: 'z', section: 'Conformance', severity: 'warning' }] };
     const html = render();
     expect(html).toContain('1 issue<');
     expect(html).toContain('2 issues<');
     expect(html).toContain('0 issues<');
   });
 
-  it('says nothing of issues where no response came, not even for the list', () => {
+  // The colour of the count, by its class's rule
+  const colourOf = (html: string, text: string) => {
+    const name = html.match(new RegExp(`class="MuiBox-root (css-[a-z0-9]+)">${text}<`))?.[1];
+    return name ? html.match(new RegExp(`\\.${name}\\{(?:[^}]*;)?color:(#[0-9a-f]+)`))?.[1] ?? null : null;
+  };
+
+  it('counts in the badge’s words and colours: red where one is an error, orange for issues alone', () => {
+    state.validation = { isValid: false, errors: [
+      { message: 'x', section: 'Landing Page' },
+      { message: 'y', section: 'Conformance', severity: 'warning' },
+      { message: 'z', section: 'Collections' },
+      { message: 'w', section: 'Collections', severity: 'warning' },
+    ] };
+    const html = render();
+    expect(colourOf(html, '1 error')).toBe('#d32f2f');
+    expect(colourOf(html, '1 issue')).toBe('#ed6c02');
+    expect(colourOf(html, '2 errors and issues')).toBe('#d32f2f');
+    // Whole, as the figures before it are, when the line wraps
+    const name = html.match(/class="MuiBox-root (css-[a-z0-9]+)">2 errors and issues</)![1];
+    expect(html).toMatch(new RegExp(`\\.${name}\\{[^}]*white-space:nowrap`));
+  });
+
+  it('says nothing of issues where no response came and nothing was found, not even for the list', () => {
     const none = (path: string) => ({ url: `${API}${path}`, response: null, text: null, failure: 'Network error.' });
     state.captured = { landingPage: answer(''), collections: none('/collections') };
     const html = render();
     expect(html).toContain('no response');
     expect(html).not.toContain('issue');
+  });
+
+  it('counts what went wrong where no response came, or nothing was asked for, as the badge counts it', () => {
+    const none = (path: string) => ({ url: `${API}${path}`, response: null, text: null, failure: 'Network error.' });
+    state.captured = { landingPage: answer(''), collections: none('/collections') };
+    state.validation = { isValid: false, errors: [
+      { message: 'unreachable', section: 'collections endpoint', type: 'network', severity: 'warning' },
+      { message: 'Conformance link missing', section: 'conformance' },
+    ] };
+    const flat = [...render().matchAll(/>([^<>]+)</g)].map(match => match[1]).filter(text => !text.includes('{')).join('');
+    expect(flat).toContain('Conformance1 error · not requested');
+    expect(flat).toContain('Collections/collections1 issue · no response');
   });
 
   it('has nothing to press while loading', () => {

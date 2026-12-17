@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CapturedResponse } from '../api/capture';
 import type { ApiResourceInputs } from './apiResources';
-import { apiResources, documentOf, resourcePath } from './apiResources';
+import { apiResources, documentOf, findingsAbout, resourcePath } from './apiResources';
 import { formatBytes, formatDuration } from '../utils/formatResponse';
-import { problemCount } from '../validation/severity';
+import { tally } from '../validation/severity';
 
 const API = 'https://a.example/edr';
 
@@ -80,6 +80,14 @@ describe('documentOf', () => {
     expect(documentOf(undefined)).toBe('collections');
     expect(documentOf('')).toBe('collections');
   });
+
+  it('gives the findings about one document, by the same grouping, locations apart', () => {
+    const findings = [{ message: 'a', section: 'Landing Page' }, { message: 'b', section: 'landing page' }, { message: 'c', section: 'data link' }, { message: 'd', section: 'Locations' }];
+    expect(findingsAbout(findings, 'landingPage').map(finding => finding.message)).toEqual(['a', 'b']);
+    expect(findingsAbout(findings, 'collections').map(finding => finding.message)).toEqual(['c']);
+    expect(findingsAbout(findings, 'locations').map(finding => finding.message)).toEqual(['d']);
+    expect(findingsAbout(null, 'openApi')).toEqual([]);
+  });
 });
 
 describe('apiResources', () => {
@@ -136,7 +144,7 @@ describe('apiResources', () => {
     it('ends when it has reported', () => {
       const done = pick({ openApi: readyOpenApi(), validation: { isValid: true, errors: null, openApiValidation: { isValid: true, errors: null } } }, 'openApi');
       expect(done.note).toBeNull();
-      expect(done.issues).toBe(0);
+      expect(done.issues).toEqual({ problems: 0, errors: 0 });
     });
 
     it('ends with no collections, for which the check never comes', () => {
@@ -158,7 +166,7 @@ describe('apiResources', () => {
 
     it('says what was not asked for, with nothing to open', () => {
       const resource = pick({ captured: { landingPage: answer('', 404) } }, 'collections');
-      expect(resource).toMatchObject({ note: 'not requested', captured: null, path: null, issues: null });
+      expect(resource).toMatchObject({ note: 'not requested', captured: null, path: null, issues: { problems: 0, errors: 0 } });
     });
 
     it('says an API links no OpenAPI document', () => {
@@ -211,15 +219,29 @@ describe('apiResources', () => {
       expect(of('openApi')).toEqual(['i']);
     });
 
-    it('count problems and not notes', () => {
-      expect(pick({ validation, openApi: readyOpenApi() }, 'landingPage').issues).toBe(3);
-      expect(pick({ validation, openApi: readyOpenApi() }, 'conformance').issues).toBe(2);
+    it('count problems and not notes, and which of them are errors', () => {
+      expect(pick({ validation, openApi: readyOpenApi() }, 'landingPage').issues).toEqual({ problems: 3, errors: 3 });
+      expect(pick({ validation, openApi: readyOpenApi() }, 'conformance').issues).toEqual({ problems: 2, errors: 1 });
     });
 
     it('add up to what the validation badge says, apart from a collection locations', () => {
       const resources = apiResources(inputs({ validation, openApi: readyOpenApi() }));
-      const total = resources.reduce((sum, resource) => sum + (resource.issues ?? 0), 0);
-      expect(total).toBe(problemCount(validation) - 1);
+      const total = resources.reduce((sum, resource) => sum + (resource.issues?.problems ?? 0), 0);
+      expect(total).toBe(tally(validation.errors).problems - 1);
+    });
+
+    // A failed request or a missing link is a finding about a resource that has no response, or none at all
+    it('count also where no response came or nothing was asked for, as the badge does', () => {
+      const failed = { isValid: false, errors: [
+        { message: 'conformance blocked by CORS', section: 'conformance', type: 'cors' as const, severity: 'warning' as const },
+        { message: 'collections unreachable', section: 'collections endpoint', type: 'network' as const, severity: 'warning' as const },
+      ] };
+      const captured = { landingPage: answer(''), conformance: noAnswer('/conformance'), collections: noAnswer('/collections') };
+      expect(pick({ validation: failed, captured }, 'conformance')).toMatchObject({ note: 'no response', issues: { problems: 1, errors: 0 } });
+      expect(pick({ validation: failed, captured }, 'collections')).toMatchObject({ note: 'no response', issues: { problems: 1, errors: 0 } });
+      const missing = { isValid: false, errors: [{ message: 'Conformance link missing', section: 'conformance' }] };
+      expect(pick({ validation: missing, captured: { landingPage: answer(''), collections: answer('/collections') } }, 'conformance'))
+        .toMatchObject({ note: 'not requested', captured: null, issues: { problems: 1, errors: 1 } });
     });
 
     it('come with the schema that found them', () => {

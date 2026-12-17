@@ -21,7 +21,10 @@ import ValidationResults from './ValidationResult';
 import KeywordChips from './KeywordChips';
 import { useApi } from './contexts/ApiContext';
 import { useValidation } from './contexts/ValidationContext';
-import { problemCount } from './validation/severity';
+import { tally, tallyText, toneOf, type Tone } from './validation/severity';
+
+// Each colour's tint, as the panel's other headings have theirs
+const TINTS: Record<Tone, string> = { error: '211, 47, 47', warning: '237, 108, 2', success: '46, 125, 50' };
 
 const ServiceInfoPanel = () => {
   const { title: landingPageTitle, description: landingPageDescription, keywords: landingPageKeywords, conformsTo, links: landingPageLinks } = useApi();
@@ -191,40 +194,35 @@ const ServiceInfoPanel = () => {
         <Box sx={{ mb: 2 }}>
           {(() => {
             const schemasSkipped = !validationResult.schemaCount;
-            const bgColor = schemasSkipped
-              ? 'rgba(237, 108, 2, 0.08)'
-              : !validationResult.isValid
-                ? 'rgba(237, 108, 2, 0.08)'
-                : 'rgba(46, 125, 50, 0.08)';
-            const hoverColor = schemasSkipped
-              ? 'rgba(237, 108, 2, 0.15)'
-              : !validationResult.isValid
-                ? 'rgba(237, 108, 2, 0.15)'
-                : 'rgba(46, 125, 50, 0.15)';
+            // The same count and colour as the validation badge: errors and issues, not notes, red where one is an error
+            const counts = tally(validationResult.errors);
+            // A count where there's one, also with the schemas skipped: a request that failed is counted all the same
+            const tone: Tone = counts.problems > 0 ? toneOf(counts)
+              : schemasSkipped || !validationResult.isValid ? 'warning' : 'success';
 
             return (
               <ListItemButton
                 onClick={() => setShowValidation(!showValidation)}
                 sx={{
                   p: 1.5,
-                  backgroundColor: bgColor,
+                  backgroundColor: `rgba(${TINTS[tone]}, 0.08)`,
                   borderRadius: 1,
-                  '&:hover': { backgroundColor: hoverColor },
+                  '&:hover': { backgroundColor: `rgba(${TINTS[tone]}, 0.15)` },
                 }}
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1 }}>
-                  {schemasSkipped ? (
+                  {schemasSkipped && counts.problems === 0 ? (
                     <InfoIcon sx={{ fontSize: 20, color: 'warning.main' }} />
-                  ) : !validationResult.isValid ? (
-                    <ErrorIcon sx={{ fontSize: 20, color: 'warning.main' }} />
-                  ) : (
+                  ) : tone === 'success' ? (
                     <CheckCircleIcon sx={{ fontSize: 20, color: 'success.main' }} />
+                  ) : (
+                    <ErrorIcon sx={{ fontSize: 20, color: `${tone}.main` }} />
                   )}
                   <ListItemText
                     primary={
                       <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                         Schema Validation Status
-                        {schemasSkipped ? (
+                        {schemasSkipped && (
                           <Chip
                             label="Skipped"
                             size="small"
@@ -232,18 +230,15 @@ const ServiceInfoPanel = () => {
                             variant="outlined"
                             sx={{ ml: 1, height: 20 }}
                           />
-                        ) : (() => {
-                          // The same count as the validation badge: errors and warnings, not notes
-                          const count = problemCount(validationResult);
-                          return count > 0 ? (
-                            <Chip
-                              label={`${count} issue${count > 1 ? 's' : ''}`}
-                              size="small"
-                              color="warning"
-                              sx={{ ml: 1, height: 20 }}
-                            />
-                          ) : null;
-                        })()}
+                        )}
+                        {counts.problems > 0 && (
+                          <Chip
+                            label={tallyText(counts)}
+                            size="small"
+                            color={toneOf(counts)}
+                            sx={{ ml: 1, height: 20 }}
+                          />
+                        )}
                       </Typography>
                     }
                   />
