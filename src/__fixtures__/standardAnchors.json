@@ -38,6 +38,8 @@
     "req_core_api-definition-op",
     "req_core_conformance-success",
     "req_core_fc-bbox-response",
+    "req_core_fc-md-extent",
+    "req_core_fc-md-items-links",
     "req_core_fc-md-success",
     "req_core_fc-time-definition",
     "req_core_root-op",
@@ -221,9 +223,13 @@
     "_fdf8ce8b-2e96-d412-325e-360181ae5a2b"
   ],
   "https://docs.ogc.org/is/20-004r1/20-004r1.html": [
+    "_27080a3f-13a3-d053-e87e-940a6c25b171",
+    "_420816aa-5dc5-0bd8-fb77-33a19b0654e9",
     "_44df133b-a83d-5dff-4cff-97f094da86ad",
     "_533a148f-c263-499d-840a-1917d0bacbac",
     "_6b8fcab1-1090-e860-2ade-4cd7856bcfd4",
+    "_81d7a27b-c6ba-aad7-ba62-b614cbae75a4",
+    "_a84e1ea0-42e2-e910-4abb-066d1667fc94",
     "_dddadcd4-b61a-caab-cd17-98de02ea8e03"
   ],
   "https://docs.ogc.org/is/20-058/20-058.html": [

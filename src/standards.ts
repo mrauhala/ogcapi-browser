@@ -519,8 +519,19 @@ export const FEATURES1 = {
   conformanceSuccessB: features1('/req/core/conformance-success B', 'req_core_conformance-success'),
   // A: "A successful execution of the operation SHALL be reported as a response with a HTTP status code 200."
   conformanceSuccessA: features1('/req/core/conformance-success A', 'req_core_conformance-success'),
-  // B: "The content of that response SHALL be based upon the OpenAPI 3.0 schema collections.yaml."
+  // B: "The content of that response SHALL be based upon the OpenAPI 3.0 schema collections.yaml." Its collections are
+  // each collection.yaml, 7.13.2's "Schema for a feature collection": "type: object required: - id - links", with an
+  // extent whose spatial bbox is "type: array minItems: 1 items: … type: array oneOf: - minItems: 4 maxItems: 4 -
+  // minItems: 6 maxItems: 6"
   collectionsSuccessB: features1('/req/core/fc-md-success B', 'req_core_fc-md-success'),
+  // A: "For each feature collection included in the response, the links property of the collection SHALL include an
+  // item for each supported encoding with a link to the features resource (relation: items)."
+  collectionItemsLinks: features1('/req/core/fc-md-items-links A', 'req_core_fc-md-items-links'),
+  // A: "For each feature collection, the extent property, if provided, SHALL provide bounding boxes that include all
+  // spatial geometries and time intervals that include all temporal geometries in this collection." And after it: "The
+  // member spatial only needs to be provided in the extent object, if features in the feature collection have spatial
+  // properties."
+  collectionExtent: features1('/req/core/fc-md-extent A', 'req_core_fc-md-extent'),
   // A: "A successful execution of the operation SHALL be reported as a response with a HTTP status code 200."
   collectionsSuccessA: features1('/req/core/fc-md-success A', 'req_core_fc-md-success'),
   // A: "If the server is intended to be accessed from the browser, cross-origin requests SHOULD be supported. Note that
@@ -576,8 +587,19 @@ export const RECORDS1 = {
   // A: "A catalog SHALL include all the mandatory properties listed in Table 11.": id, type ("Fixed value of
   // “Collection”") and links
   catalogProperties: records1('/req/record-collection/mandatory-properties-collection A', '_533a148f-c263-499d-840a-1917d0bacbac'),
+  // A: "A catalog SHOULD include the title property."
+  catalogTitle: records1('/rec/record-core/catalog-title A', '_a84e1ea0-42e2-e910-4abb-066d1667fc94'),
+  // A: "A catalog SHOULD include the description property."
+  catalogDescription: records1('/rec/record-core/catalog-description A', '_27080a3f-13a3-d053-e87e-940a6c25b171'),
+  // A: "Implementations SHOULD use the keywords property to provide free-form terms or tags associated with this
+  // catalog."
+  catalogKeywords: records1('/rec/record-collection/keywords-themes A', '_81d7a27b-c6ba-aad7-ba62-b614cbae75a4'),
+  // A: "A link (relation: items) SHALL be included in the links section of the catalog pointing to an endpoint for
+  // accessing the records of this catalog via an API."
+  catalogItemsLink: records1('/req/record-collection/links-records A', '_420816aa-5dc5-0bd8-fb77-33a19b0654e9'),
   // B: "The schema of each catalog in the response SHALL be based upon the schema defined in the
-  // /req/records-api/catalog-response requirement."
+  // /req/records-api/catalog-response requirement." That schema "extends the collection.yaml schema defined in the OGC
+  // API — Features — Part 1: Core standard", whose extent has a bbox of boxes
   catalogsResponseB: records1('/req/records-api/catalogs-response B', '_44df133b-a83d-5dff-4cff-97f094da86ad'),
   // A: "A searchable endpoint SHALL support a Temporal Searching (datetime) parameter as defined in the OGC API — Features
   // — Part 1: Core Standard." B: "All references to the term "features" in the OGC API — Features — Part 1: Core Standard
