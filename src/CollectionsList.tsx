@@ -125,7 +125,7 @@ const CollectionsList = () => {
             // An empty list breaks no rule: a note
             <Alert severity="info">No collections found from this endpoint.</Alert>
           ) : (
-            <Alert severity="success">Found {collections.length} collections</Alert>
+            <Alert severity="success">Found {collections.length} {collections.length === 1 ? 'collection' : 'collections'}</Alert>
           )}
         </>
       )}

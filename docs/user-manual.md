@@ -361,7 +361,7 @@ Click a button to open the resource's response in the Response pane, with its fi
 
 - **Landing page information:** the landing page's title, description and keywords.
 - **Conformance Classes (N):** the declared OGC API conformance classes, with readable names. Hover a
-  class for its URI. Click a class, then **Open in New Tab**, to read its page in the standard.
+  class for its URI. Click a class to read its page in the standard, in a new tab.
 - **Service Links (N):** the landing page's links, with their relation, media type and URL.
 - **Schema Validation Status:** the result of the schema validation of the landing page, conformance
   and collections. The header shows **N issues**, or **Skipped** when no schema could be loaded.

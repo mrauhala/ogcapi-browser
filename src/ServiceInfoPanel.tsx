@@ -14,9 +14,8 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
-import Tooltip from '@mui/material/Tooltip';
 import { formatConformanceClass, normalizeHref } from './DataRetrievalAPI';
-import ConformanceViewer from './ConformanceViewer';
+import ConformanceClassChip from './ConformanceClassChip';
 import ValidationResults from './ValidationResult';
 import KeywordChips from './KeywordChips';
 import { useApi } from './contexts/ApiContext';
@@ -29,7 +28,6 @@ const TINTS: Record<Tone, string> = { error: '211, 47, 47', warning: '237, 108, 
 const ServiceInfoPanel = () => {
   const { title: landingPageTitle, description: landingPageDescription, keywords: landingPageKeywords, conformsTo, links: landingPageLinks } = useApi();
   const { validationResult } = useValidation();
-  const [selectedConformanceUrl, setSelectedConformanceUrl] = useState<string | null>(null);
   const [showConformanceClasses, setShowConformanceClasses] = useState(false);
   const [showServiceLinks, setShowServiceLinks] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
@@ -96,24 +94,7 @@ const ServiceInfoPanel = () => {
                 <Collapse in={showConformanceClasses} timeout="auto" unmountOnExit>
                   <Box sx={{ p: 2, display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                     {uniqueConformance.map((item, index) => (
-                      <Tooltip key={index} title={item.url} arrow>
-                        <Chip
-                          label={item.formatted}
-                          size="small"
-                          color="success"
-                          variant="outlined"
-                          onClick={() => setSelectedConformanceUrl(item.url)}
-                          clickable
-                          sx={{
-                            fontSize: '0.7rem',
-                            height: '22px',
-                            cursor: 'pointer',
-                            '&:hover': {
-                              backgroundColor: 'rgba(76, 175, 80, 0.2)',
-                            }
-                          }}
-                        />
-                      </Tooltip>
+                      <ConformanceClassChip key={index} url={item.url} label={item.formatted ?? item.url} />
                     ))}
                   </Box>
                 </Collapse>
@@ -268,10 +249,6 @@ const ServiceInfoPanel = () => {
           </Collapse>
         </Box>
       </CardContent>
-      <ConformanceViewer
-        conformanceUrl={selectedConformanceUrl}
-        onClose={() => setSelectedConformanceUrl(null)}
-      />
     </Card>
   );
 };
