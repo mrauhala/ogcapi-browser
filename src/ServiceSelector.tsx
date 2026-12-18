@@ -121,17 +121,6 @@ const ServiceSelector = () => {
     setSelectedService(allServiceUrls.has(apiUrl) ? apiUrl : '');
   }, [apiUrl, allServiceUrls]);
 
-  // Debounce effect for text input
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (inputUrl !== apiUrl) {
-        loadApi(inputUrl);
-      }
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  }, [inputUrl, apiUrl, loadApi]);
-
   function handleApiUrlChange(event: React.ChangeEvent<HTMLInputElement>) {
     const newUrl = event.target.value;
     setInputUrl(newUrl);
@@ -151,9 +140,17 @@ const ServiceSelector = () => {
     }
   };
 
-  const handleValidateClick = () => {
-    if (inputUrl === apiUrl) reloadApi();
-    else loadApi(inputUrl);
+  // What the field holds, loaded again if it's the API loaded, but not while it's loading
+  const loadInputUrl = () => {
+    const url = inputUrl.trim();
+    if (!url) return;
+    if (url !== apiUrl) loadApi(url);
+    else if (!isLoading) reloadApi();
+  };
+
+  // Typing loads nothing: a URL half typed would clear the collection, the query and the map
+  const handleApiUrlKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter') loadInputUrl();
   };
 
   function renderServiceChip(type: ServiceType) {
@@ -294,13 +291,14 @@ const ServiceSelector = () => {
         value={inputUrl}
         variant="outlined"
         onChange={handleApiUrlChange}
-        helperText="Validation will trigger 1 second after you stop typing"
+        onKeyDown={handleApiUrlKeyDown}
+        helperText="Press Enter to load"
       />
       <Button
         variant="contained"
         sx={{ mt: 1, mr: 1 }}
         disabled={isLoading}
-        onClick={handleValidateClick}
+        onClick={loadInputUrl}
       >
         {isLoading ? 'Loading...' : 'Validate'}
       </Button>

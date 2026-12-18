@@ -212,8 +212,8 @@ it.
 
 ### 4.2 Any URL
 
-To load any other API, type its landing page URL in **API URL**. The application loads it one second
-after you stop typing. **Validate** loads the URL at once, or loads the current API again.
+To load any other API, type its landing page URL in **API URL** and press `Enter`. Typing alone loads
+nothing. `Enter` and **Validate** load the URL, or load the current API again.
 
 The URL can also be any request URL: paste it in the request bar and press **Send**. The application
 loads the request's API and collection first. See [6.9](#69-the-request-url-and-the-form).
