@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import SchemaValidator from '../SchemaValidator';
 import { COMMON1, EDR11, EDR12 } from '../standards';
 import { apiDocumentOf, validateApiDocument } from './apiDocument';
-import { isProblem } from './severity';
+import { appFault, isProblem } from './severity';
 // Vedur's (IMO's) EDR 1.1 API, https://api.vedur.is/weather/rodeo, fetched 2026-12-18 with a generic User-Agent:
 // /collections/10min, its parameter_names cut to two and its custom extents' values to three
 import vedur from './__fixtures__/vedur-collection-10min.json';
@@ -89,6 +89,16 @@ describe('validateApiDocument', () => {
     const conformance = await validateApiDocument({ kind: 'conformance' }, JSON.stringify({ conformsTo: 'not a list' }));
     expect(conformance).toMatchObject({ matched: true, valid: false });
     expect(conformance.errors!.length).toBeGreaterThan(0);
+  });
+
+  it('passes on the app’s notice where it couldn’t check the document against any schema', async () => {
+    const notice = appFault('OGC API EDR Part 1 v1.1 could not be checked: unknown error', { schema: 'OGC API EDR Part 1 v1.1' });
+    const check = vi.spyOn(validator, 'validateCollection').mockResolvedValueOnce({ valid: true, errors: [notice] });
+    try {
+      expect(await validateApiDocument({ kind: 'collection', id: '10min' }, JSON.stringify(vedur))).toEqual({ matched: true, valid: true, errors: [notice] });
+    } finally {
+      check.mockRestore();
+    }
   });
 
   it('has nothing to check in a body that isn’t JSON', async () => {

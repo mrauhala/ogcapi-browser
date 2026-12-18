@@ -54,6 +54,19 @@ describe('agreementFindings', () => {
     expect(said(findings.filter(finding => finding.severity === 'pass'))[0]).toEqual(['pass', 'id, description: the same as in the list.']);
   });
 
+  it('makes an error of what EDR asks to be the same where only this gives it, however deep within', () => {
+    const listed = entry();
+    delete listed.description;
+    const here = copy(document) as Json;
+    here.description = 'Ten-minute observations';
+    here.extent.vertical = { interval: [['0', '10']], vrs: 'height' };
+    const errors = agreementFindings(here, listed, CONTEXT).filter(finding => finding.severity === 'error');
+    expect(errors.map(error => [error.path, error.message])).toEqual([
+      ['/extent/vertical', 'extent at /vertical: the list has nothing, this has {"interval":[["0","10"]],"vrs":"height"}. If the data changed after the API was loaded, reload it and send this again.'],
+      ['/description', 'description: the list has nothing, this has "Ten-minute observations".'],
+    ]);
+  });
+
   it('notes anything else that differs, under Common Part 2, as EDR doesn’t ask it', () => {
     const here = copy(document) as Json;
     here.output_formats = ['CoverageJSON', 'GeoJSON'];

@@ -740,6 +740,23 @@ describe('ResponsePane: a collection’s own document of the loaded API', () => 
     withApi(listing('not json'), () => expect(sent({ ...vedur, keywords: ['weather'] })).not.toMatch(/>\d+ (issue|note|error)s?</));
   });
 
+  it('rates a difference from its entry by the standard the collection is served under', () => {
+    const FEATURES_API = 'https://features.example';
+    const listed = { id: 'obs', title: 'Obs', itemType: 'feature', links: [{ href: `${FEATURES_API}/collections/obs/items`, rel: 'items' }] };
+    api.loaded = {
+      apiUrl: FEATURES_API,
+      conformsTo: ['http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core'],
+      captured: { collections: { url: `${FEATURES_API}/collections`, response: JSON_OK, text: JSON.stringify({ collections: [listed] }), failure: null } },
+    };
+    try {
+      // Features 1 asks the two to agree on itemType, which EDR doesn't: an error
+      const { itemType: _itemType, ...withoutItemType } = listed;
+      expect(sent(withoutItemType, `${FEATURES_API}/collections/obs`)).toContain('>1 error<');
+    } finally {
+      api.loaded = null;
+    }
+  });
+
   it('checks nothing of the kind for another document, another API’s, or a failure', () => {
     withApi(listing(JSON.stringify(vedurListing)), () => {
       expect(sent(vedur, `${DOCUMENT}/items`)).not.toMatch(/>\d+ (issue|note|error)s?</);

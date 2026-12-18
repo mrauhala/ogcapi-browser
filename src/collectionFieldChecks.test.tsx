@@ -36,6 +36,7 @@ describe('collectionFieldFindings', () => {
     ['Vedur’s EDR 1.1 collection, without keywords', vedur, EDR_1_1],
     ['it under EDR 1.2', vedur, EDR_1_2],
     ['an EDR collection with a flat bbox and no temporal extent', { ...vedur, extent: { spatial: { bbox: [1, 2, 3, 4], crs: 'CRS84' } } }, EDR_1_1],
+    ['an EDR collection with a bbox and no CRS', { ...vedur, extent: { ...vedur.extent, spatial: { bbox: vedur.extent.spatial.bbox } } }, EDR_1_1],
     ['an EDR collection with nothing but its id', { id: 'x' }, EDR_1_2],
     ['an EDR collection with an empty temporal extent and a vertical one it can’t read', { ...vedur, extent: { ...vedur.extent, temporal: { interval: [] }, vertical: { interval: 'nope' } } }, EDR_1_2],
     ['Polytope’s map collection', polytope.collections[0], polytope.conformsTo],
@@ -71,6 +72,13 @@ describe('collectionFieldFindings', () => {
     const found = findings({ ...vedur, extent: { spatial: vedur.extent.spatial } }, EDR_1_1);
     expect(found.find(finding => /No temporal extent/.test(finding.message))).toMatchObject({ severity: 'info' });
     expect(found.find(finding => /No temporal extent/.test(finding.message))).not.toHaveProperty('rule');
+  });
+
+  it('cites nothing for a link a declared class asks for where it isn’t given, and places it at the links', () => {
+    const maps = ['core', 'collection-map', 'tilesets'].map(name => `${OGC}/ogcapi-maps-1/1.0/conf/${name}`);
+    const found = findings(polytope.collections[0], maps);
+    expect(found.find(finding => finding.message.startsWith('MAP TILESETS'))).toEqual({ message: 'MAP TILESETS: Not given.', severity: 'info', source: 'fields', path: '/links' });
+    expect(found.find(finding => finding.message.startsWith('MAP:'))).toMatchObject({ severity: 'pass', path: '/links' });
   });
 
   it('says it doesn’t check the fields of a collection served under none of the standards it checks', () => {

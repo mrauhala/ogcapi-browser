@@ -400,6 +400,8 @@ describe('SchemaValidator: a collection’s own document, against what its entry
     const records = entrySchemaOf(read('records-p1-v1.0/catalogs.json'));
     expect((records?.allOf as unknown[] | undefined)?.length).toBeGreaterThan(0);
     expect(entrySchemaOf(read('features-p2-v1.0/collections.json'))).toBeNull();
+    // Nor from an allOf with no part for one, which would hold a collection to nothing
+    expect(entrySchemaOf({ allOf: [{ properties: { crs: { type: 'array' } } }] })).toBeNull();
     expect(entrySchemaOf(undefined)).toBeNull();
   });
 
@@ -452,6 +454,12 @@ describe('SchemaValidator: a collection’s own document, against what its entry
     expect(result.schemaResults).toEqual([{ schema: 'OGC API EDR Part 1 v1.1 (not declared: assumed)', isValid: false }]);
     expect(result.errors!.length).toBeGreaterThan(0);
     expect(result.errors!.every(error => error.severity === 'warning')).toBe(true);
+  });
+
+  it('holds any collection to the assumed schema, as the list’s, though the classes it can’t place would make it a Features one', async () => {
+    await validator.loadSchemaBasedOnConformance([`${OGC}/ogcapi-features-1/1.0/conf/geojson`]);
+    const result = await validator.validateCollection({ id: 'x', links: [{ href: 'https://a.example/collections/x/items', rel: 'items' }] });
+    expect(result.schemaResults).toEqual([{ schema: 'OGC API EDR Part 1 v1.1 (not declared: assumed)', isValid: false }]);
   });
 
   it('checks nothing against a schema with no part for a collection', async () => {
