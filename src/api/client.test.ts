@@ -49,6 +49,25 @@ describe('getCollections', () => {
     expect(result.validation.conformanceValidation?.isValid).toBe(true);
   });
 
+  it('counts a link the load worked around toward the service’s verdict where it’s a problem, and a note not', async () => {
+    serve(atRoot(meteogate as Responses, MG));
+    const { validation } = await getCollections(MG);
+    // Every section passes, and the landing page links its conformance as data, an error in no section
+    const sections = [validation.landingPageValidation, validation.collectionsValidation, validation.conformanceValidation];
+    expect(sections.map(section => section?.isValid)).toEqual([true, true, true]);
+    expect(validation.errors?.filter(error => error.severity !== 'info').map(error => `${error.section}: ${error.title}`)).toEqual(['conformance: Conformance Linked as Data']);
+    expect(validation.isValid).toBe(false);
+
+    // The list linked twice as data, with a conformance link: a note of what the app did, which leaves it valid
+    const landing = { links: [{ rel: 'data', href: `${MG}/collections` }, { rel: 'data', href: `${MG}/collections/` }, { rel: 'conformance', href: `${MG}/conformance` }] };
+    serve({ ...(meteogate as Responses), [`${MG}/?f=json`]: landing });
+    const noted = await getCollections(MG);
+    expect(noted.validation.errors?.find(error => error.title === 'Multiple Data Links')?.severity).toBe('info');
+    const all = [noted.validation.landingPageValidation, noted.validation.collectionsValidation, noted.validation.conformanceValidation];
+    expect(all.map(section => section?.isValid)).toEqual([true, true, true]);
+    expect(noted.validation.isValid).toBe(true);
+  });
+
   it('cites the rule a finding rests on: Meteogate’s conformance linked as data', async () => {
     serve(meteogate as Responses);
     const { validation } = await getCollections(MG);

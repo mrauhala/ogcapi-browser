@@ -148,7 +148,7 @@ function OpenCollection({ collection }: { collection: Collection }) {
     <Box sx={{ isolation: 'isolate' }}>
       <Box sx={{ px: 2, pb: 2 }}>
         {validationResult.collectionErrors && (
-          <Box sx={{ fontSize: '0.7rem', fontWeight: 500, mb: 0.5, color: checks.ok ? 'success.main' : 'warning.main' }}>
+          <Box sx={{ fontSize: '0.7rem', fontWeight: 500, mb: 0.5, color: `${checks.tone}.main` }}>
             {checks.text}
           </Box>
         )}

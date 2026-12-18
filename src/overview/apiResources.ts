@@ -2,9 +2,11 @@ import type { CapturedLoad, CapturedResponse } from '../api/capture';
 import type { OpenApiState } from '../contexts/OpenApiContext';
 import type { ValidationError, ValidationResult } from '../types/api';
 import { formatBytes, formatDuration } from '../utils/formatResponse';
-import { isProblem } from '../validation/severity';
+import { tally, type Tally } from '../validation/severity';
 
 export type ApiResourceKey = 'landingPage' | 'conformance' | 'openApi' | 'collections';
+// A document a finding can be about: one of the API's resources, or a collection's locations
+export type FindingDocument = ApiResourceKey | 'locations';
 
 // One of the things an API is loaded from, and what came back for it
 export interface ApiResource {
@@ -16,8 +18,8 @@ export interface ApiResource {
   status: number | null;
   // Time, size and what it holds, as far as they're known
   facts: string[];
-  // Findings that count against it. Null until it's been checked
-  issues: number | null;
+  // The findings that count against it. Null until it's been checked
+  issues: Tally | null;
   // What's going on instead of, or as well as, the above
   note: string | null;
   // What's opened from it. Null if there's nothing to show yet
@@ -53,7 +55,7 @@ export function resourcePath(url: string, apiUrl: string): string {
 
 // Which document a finding is about, by the section it says it's from, in whatever case it's written: one of the
 // API's resources, or a collection's locations
-export function documentOf(section: string | undefined): ApiResourceKey | 'locations' {
+export function documentOf(section: string | undefined): FindingDocument {
   const name = (section ?? '').toLowerCase();
   if (name.startsWith('landing') || name === 'unknown endpoint') return 'landingPage';
   if (name.startsWith('conformance')) return 'conformance';
@@ -63,11 +65,9 @@ export function documentOf(section: string | undefined): ApiResourceKey | 'locat
   return 'collections';
 }
 
-// Which of the API's resources a finding is about. Locations are a collection's, not the API's
-function resourceOf({ section }: ValidationError): ApiResourceKey | null {
-  const document = documentOf(section);
-  return document === 'locations' ? null : document;
-}
+// The findings about one document, as each place that counts them by document groups them
+export const findingsAbout = (findings: readonly ValidationError[] | null | undefined, document: FindingDocument): ValidationError[] =>
+  (findings ?? []).filter(finding => documentOf(finding.section) === document);
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -89,8 +89,11 @@ const noteOf = (capture: CapturedResponse | null | undefined, inputs: ApiResourc
 
 export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
   const { apiUrl, captured, conformsTo, collectionCount, openApi, validation } = inputs;
-  const findingsOf = (key: ApiResourceKey) => (validation.errors ?? []).filter(finding => resourceOf(finding) === key);
-  const issuesOf = (key: ApiResourceKey, capture: CapturedResponse | null | undefined) => (capture ? findingsOf(key).filter(isProblem).length : null);
+  // Locations are a collection's, not the API's, so they're on none of these
+  const findingsOf = (key: ApiResourceKey) => findingsAbout(validation.errors, key);
+  // Also where no response came or nothing was asked for: a request that failed, or a link the landing page lacks, is
+  // a problem like any other, which the badge counts
+  const issuesOf = (key: ApiResourceKey) => (inputs.loading ? null : tally(findingsOf(key)));
   const pathOf = (capture: CapturedResponse | null | undefined) => (capture ? resourcePath(capture.url, apiUrl) : null);
 
   const landing = captured.landingPage;
@@ -117,7 +120,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
       path: pathOf(landing),
       status: landing?.response?.status ?? null,
       facts: answerFacts(landing, true),
-      issues: issuesOf('landingPage', landing),
+      issues: issuesOf('landingPage'),
       note: noteOf(landing, inputs),
       captured: landing ?? null,
       findings: findingsOf('landingPage'),
@@ -129,7 +132,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
       path: pathOf(conformance),
       status: conformance?.response?.status ?? null,
       facts: [...answerFacts(conformance, false), ...(answered(conformance) && conformsTo ? [plural(conformsTo.length, 'class', 'classes')] : [])],
-      issues: issuesOf('conformance', conformance),
+      issues: issuesOf('conformance'),
       note: noteOf(conformance, inputs),
       captured: conformance ?? null,
       findings: findingsOf('conformance'),
@@ -141,7 +144,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
       path: openApi.url ? resourcePath(openApi.url, apiUrl) : null,
       status: openApiCapture?.response?.status ?? null,
       facts: [...answerFacts(openApiCapture, true), ...(openApi.status === 'ready' ? [plural(pathCount, 'path')] : [])],
-      issues: checking || inputs.loading || openApi.status === 'loading' ? null : issuesOf('openApi', openApiCapture),
+      issues: checking || openApi.status === 'loading' ? null : issuesOf('openApi'),
       note: openApiNote,
       captured: openApiCapture,
       findings: findingsOf('openApi'),
@@ -153,7 +156,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
       path: pathOf(collections),
       status: collections?.response?.status ?? null,
       facts: [...answerFacts(collections, false), ...(answered(collections) ? [String(collectionCount)] : [])],
-      issues: issuesOf('collections', collections),
+      issues: issuesOf('collections'),
       note: noteOf(collections, inputs),
       captured: collections ?? null,
       findings: findingsOf('collections'),

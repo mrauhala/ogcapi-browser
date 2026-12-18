@@ -18,21 +18,24 @@ import { useValidation } from './contexts/ValidationContext';
 import { useOpenApi } from './contexts/OpenApiContext';
 import type { EndpointUrls, RawResponses } from './contexts/ValidationContext';
 import type { ValidationError } from './DataRetrievalAPI';
-import { isAppFault, isProblem, problemCount } from './validation/severity';
+import { isAppFault, tally, tallyText, toneOf } from './validation/severity';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
 import PointerText from './validation/PointerText';
-import { documentOf } from './overview/apiResources';
+import { documentOf, findingsAbout, type FindingDocument } from './overview/apiResources';
 
 // Rendering tens of thousands of errors froze the popover (a 10 MB locations response)
 const MAX_ITEMS_PER_GROUP = 100;
 
-export function SectionStatus({ label, validation, loading, countSectionErrors }: {
+export function SectionStatus({ label, validation, loading, findings }: {
   label: string;
   validation?: { isValid: boolean; errors: ValidationError[] | null; schemaResults?: Array<{ schema: string; isValid: boolean }> };
   loading?: boolean;
-  countSectionErrors?: boolean; // count this section's own (section-tagged) problems
+  // Every finding about the section's document, its links' too, as the strip counts them
+  findings: readonly ValidationError[];
 }) {
-  if (!validation || loading) {
+  // The app's own faults aren't the server's, so they aren't counted
+  const counts = tally(findings);
+  if (loading || (!validation && counts.problems === 0)) {
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <RemoveCircleOutlineIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
@@ -42,27 +45,23 @@ export function SectionStatus({ label, validation, loading, countSectionErrors }
     );
   }
 
-  // The app's own faults aren't the server's, so they aren't counted. With nothing else wrong, one means the section
-  // wasn't checked, such as a schema that didn't load
-  const errorCount = validation.errors?.filter(e => !isAppFault(e) && e.type !== 'cors' && e.type !== 'network'
-    && (countSectionErrors ? isProblem(e) : !e.section)).length ?? 0;
-  const unchecked = validation.isValid && (validation.errors?.some(isAppFault) ?? false);
+  // With nothing else wrong, one of the app's own faults means the section wasn't checked, such as a schema that didn't load
+  const unchecked = counts.problems === 0 && !!validation?.isValid && (validation.errors?.some(isAppFault) ?? false);
+  const valid = counts.problems === 0 && (validation?.isValid ?? true);
 
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       {unchecked ? (
         <RemoveCircleOutlineIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
-      ) : validation.isValid ? (
+      ) : valid ? (
         <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />
       ) : (
-        <ErrorIcon sx={{ fontSize: 18, color: 'warning.main' }} />
+        <ErrorIcon sx={{ fontSize: 18, color: `${counts.problems > 0 ? toneOf(counts) : 'warning'}.main` }} />
       )}
       <Typography variant="body2" sx={{ flex: 1 }}>{label}</Typography>
       {unchecked && <Typography variant="caption" sx={{ color: 'text.secondary' }}>not checked</Typography>}
-      {errorCount > 0 && (
-        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-          {errorCount} {countSectionErrors ? 'issue' : 'error'}{errorCount === 1 ? '' : 's'}
-        </Typography>
+      {counts.problems > 0 && (
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{tallyText(counts)}</Typography>
       )}
     </Box>
   );
@@ -112,9 +111,11 @@ const ValidationPopover: React.FC = () => {
   const open = Boolean(anchorEl);
   const hasService = validationResult.schemaCount !== undefined || validationResult.errors !== null;
   // Notes (info) are listed but not counted
-  const errorCount = problemCount(validationResult);
+  const counts = tally(validationResult.errors);
+  const errorCount = counts.problems;
   const noteCount = (validationResult.errors?.length ?? 0) - errorCount;
   const isValid = validationResult.isValid && errorCount === 0;
+  const about = (document: FindingDocument) => findingsAbout(validationResult.errors, document);
 
   const errorsBySchema = useMemo(() => {
     const errors = validationResult.errors;
@@ -172,9 +173,11 @@ const ValidationPopover: React.FC = () => {
             setAnchorEl(button);
           }}
         >
+          {/* The whole count, as the popover and the panel say it */}
           <Badge
             badgeContent={errorCount}
-            color="error"
+            max={999}
+            color={toneOf(counts)}
             invisible={errorCount === 0}
           >
             {isValid ? <VerifiedUserIcon /> : <GppBadIcon />}
@@ -196,24 +199,24 @@ const ValidationPopover: React.FC = () => {
         {/* Header */}
         <Box sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}>
           <Typography variant="subtitle2">
-            Validation Results {errorCount > 0 && `(${errorCount} ${errorCount === 1 ? 'issue' : 'issues'})`}
+            Validation Results {errorCount > 0 && `(${tallyText(counts)})`}
           </Typography>
         </Box>
 
         {/* Traffic light summary */}
         <Box sx={{ px: 2, py: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75, borderBottom: 1, borderColor: 'divider' }}>
-          <SectionStatus label="Landing Page" validation={validationResult.landingPageValidation} />
-          <SectionStatus label="Collections" validation={validationResult.collectionsValidation} />
-          <SectionStatus label="Conformance" validation={validationResult.conformanceValidation} />
+          <SectionStatus label="Landing Page" validation={validationResult.landingPageValidation} findings={about('landingPage')} />
+          <SectionStatus label="Collections" validation={validationResult.collectionsValidation} findings={about('collections')} />
+          <SectionStatus label="Conformance" validation={validationResult.conformanceValidation} findings={about('conformance')} />
           {validationResult.locationsValidation && (
-            <SectionStatus label="Locations" validation={validationResult.locationsValidation} />
+            <SectionStatus label="Locations" validation={validationResult.locationsValidation} findings={about('locations')} />
           )}
           {(validationResult.openApiValidation || openApi.status === 'loading' || openApi.status === 'ready') && (
             <SectionStatus
               label="API definition (OpenAPI)"
               validation={validationResult.openApiValidation}
               loading={!validationResult.openApiValidation}
-              countSectionErrors
+              findings={about('openApi')}
             />
           )}
         </Box>

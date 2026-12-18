@@ -15,7 +15,7 @@ import { useCollection } from './contexts/CollectionContext';
 import { useOpenCollection } from './contexts/OpenCollectionContext';
 import { usePanes } from './contexts/PanesContext';
 import { useValidation } from './contexts/ValidationContext';
-import { alertSeverity, isProblem } from './validation/severity';
+import { alertSeverity, tally, toneOf } from './validation/severity';
 import RuleLinks from './RuleLinks';
 
 interface CollectionListItemHeaderProps {
@@ -23,7 +23,6 @@ interface CollectionListItemHeaderProps {
   isOpen: boolean;
   onOpen: (collection: Collection) => void;
   validationErrors?: import('./DataRetrievalAPI').ValidationError[];
-  hasErrors: boolean;
   fallbackLicense: LicenseInfo | null;
 }
 
@@ -32,7 +31,6 @@ const CollectionListItemHeader = memo(function CollectionListItemHeader({
   isOpen,
   onOpen,
   validationErrors,
-  hasErrors,
   fallbackLicense,
 }: CollectionListItemHeaderProps) {
   return (
@@ -41,11 +39,8 @@ const CollectionListItemHeader = memo(function CollectionListItemHeader({
       onClick={() => onOpen(collection)}
       sx={{
         borderLeft: '3px solid',
-        borderColor: validationErrors === undefined
-          ? 'transparent'
-          : hasErrors
-            ? 'warning.main'
-            : 'success.main',
+        // As its status line has it: notes aren't issues, and red is for an error
+        borderColor: validationErrors === undefined ? 'transparent' : `${toneOf(tally(validationErrors))}.main`,
         pl: '10px',
         py: 0.5,
       }}
@@ -175,8 +170,6 @@ const CollectionsList = () => {
                 ? (validationResult.collectionErrors[collection.id] ?? [])
                 : undefined
             }
-            // Notes aren't issues
-            hasErrors={(validationResult.collectionErrors?.[collection.id] ?? []).some(isProblem)}
             fallbackLicense={license}
           />
           {/* Below the row's button rather than in it, since a button can't hold a button, and clear of a long title */}

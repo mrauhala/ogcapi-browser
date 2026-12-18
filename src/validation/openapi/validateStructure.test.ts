@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
-import { uncheckedDefinition, validateOpenApiStructure, type OasVersion } from './validateStructure';
+import { uncheckedDefinition, validateOpenApiStructure, withOpenApiValidation, type OasVersion } from './validateStructure';
+import type { ValidationError } from '../../types/api';
 import { COMMON1, EDR, FEATURES1 } from '../../standards';
 import { parseServiceDescription } from './loadServiceDescription';
 import { fixtureText, SERVERS, type ServerName } from './__fixtures__/servers';
@@ -97,5 +98,27 @@ describe('validateOpenApiStructure', () => {
     const thirtyOne = await validateOpenApiStructure({ openapi: '3.1.0', info: { title: 'x' }, paths: {} }, loadSchema);
     expect(thirtyOne.errors.length).toBeGreaterThan(0);
     expect(thirtyOne.errors.every(error => error.rule === EDR.oas31Definition)).toBe(true);
+  });
+});
+
+describe('withOpenApiValidation', () => {
+  const valid = { isValid: true, errors: null };
+  const sections = { landingPageValidation: valid, collectionsValidation: valid, conformanceValidation: valid };
+  const link: ValidationError = { message: 'not at {root}/', section: 'landing page', severity: 'error' };
+  const old: ValidationError = { message: 'bbox optional', section: 'OpenAPI', severity: 'warning' };
+
+  it('puts the check in place of the one before, the other findings kept', () => {
+    const merged = withOpenApiValidation({ ...sections, isValid: false, errors: [link, old] }, { isValid: true, errors: null });
+    expect(merged.openApiValidation).toEqual({ isValid: true, errors: null });
+    expect(merged.errors).toEqual([link]);
+    expect(withOpenApiValidation({ ...sections, isValid: false, errors: [old] }, { isValid: true, errors: null }).errors).toBeNull();
+  });
+
+  it('leaves the service invalid for a problem found elsewhere, which is in no section, and valid for a note', () => {
+    expect(withOpenApiValidation({ ...sections, isValid: false, errors: [link] }, { isValid: true, errors: null }).isValid).toBe(false);
+    expect(withOpenApiValidation({ ...sections, isValid: false, errors: [old] }, { isValid: true, errors: null }).isValid).toBe(true);
+    const unchecked = uncheckedDefinition(new Error('x'));
+    expect(withOpenApiValidation({ ...sections, isValid: true, errors: null }, { isValid: true, errors: [unchecked] })).toMatchObject({ isValid: true, errors: [unchecked] });
+    expect(withOpenApiValidation({ ...sections, isValid: true, errors: null }, { isValid: false, errors: [old] }).isValid).toBe(false);
   });
 });

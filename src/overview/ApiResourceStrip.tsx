@@ -5,6 +5,7 @@ import { useApi } from '../contexts/ApiContext';
 import { useCollection } from '../contexts/CollectionContext';
 import { useOpenApi } from '../contexts/OpenApiContext';
 import { useValidation } from '../contexts/ValidationContext';
+import { tallyText, toneOf } from '../validation/severity';
 import { apiResources, type ApiResource } from './apiResources';
 
 const MONOSPACE = { fontFamily: 'monospace', fontSize: '0.75rem' };
@@ -19,8 +20,10 @@ function openResource({ captured, findings, schemaName }: ApiResource) {
 
 function Resource({ resource }: { resource: ApiResource }) {
   const { name, path, status, facts, issues, note, captured } = resource;
-  // The list always says how it stands, and the others only if something's wrong
-  const showIssues = issues !== null && (issues > 0 || resource.key === 'collections') && !!captured?.response;
+  // The list always says how it stands once it has answered, and the others only if something's wrong, also where no
+  // response came, so that the strip counts what the badge counts
+  const showIssues = issues !== null && (issues.problems > 0 || (resource.key === 'collections' && !!captured?.response));
+  const before = status !== null || facts.length > 0;
   return (
     <ButtonBase
       disabled={!captured}
@@ -52,13 +55,13 @@ function Resource({ resource }: { resource: ApiResource }) {
         {facts.map(fact => <span key={fact}>{status !== null || fact !== facts[0] ? ' · ' : ''}<Box component="span" sx={{ whiteSpace: 'nowrap' }}>{fact}</Box></span>)}
         {showIssues && (
           <>
-            {' · '}
-            <Box component="span" sx={issues > 0 ? { color: 'warning.main', fontWeight: 500 } : undefined}>
-              {issues} {issues === 1 ? 'issue' : 'issues'}
+            {before ? ' · ' : ''}
+            <Box component="span" sx={{ whiteSpace: 'nowrap', ...(issues.problems > 0 && { color: `${toneOf(issues)}.main`, fontWeight: 500 }) }}>
+              {tallyText(issues)}
             </Box>
           </>
         )}
-        {note && <span>{status !== null || facts.length > 0 ? ' · ' : ''}{note}</span>}
+        {note && <span>{before || showIssues ? ' · ' : ''}{note}</span>}
       </Box>
     </ButtonBase>
   );
