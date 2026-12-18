@@ -21,7 +21,14 @@ describe('ConformanceClassChip', () => {
     expect(html).toContain('title="http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core"');
   });
 
-  it.each(['urn:ogc:def:conf:core', 'javascript:alert(1)', 'ftp://example.com/x'])('leaves %s as plain text', (url) => {
+  it('links a class whose URI is written in capitals or with spaces around it, trimmed', () => {
+    expect(render('HTTPS://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core')).toContain('<a ');
+    const html = render('  http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core ');
+    expect(html).toContain('<a ');
+    expect(html).toContain('href="http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core"');
+  });
+
+  it.each(['urn:ogc:def:conf:core', 'javascript:alert(1)', 'ftp://example.com/x', 'javascript:fetch("http://example.com")'])('leaves %s as plain text', (url) => {
     const html = render(url);
     expect(html).not.toContain('<a ');
     expect(html).not.toContain('href');
