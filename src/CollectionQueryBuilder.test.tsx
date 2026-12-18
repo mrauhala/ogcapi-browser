@@ -24,10 +24,12 @@ const issues = vi.hoisted(() => ({ list: [] as QueryIssue[], apiOperation: null 
 const around = vi.hoisted(() => ({
   requestUrl: 'https://a.example/edr/collections/ifs/position', collectionUrl: null as string | null, radius: null as number | null, radiusUnits: '', mobile: false,
   conformsTo: undefined as string[] | undefined, viewExtent: null as number[] | null, viewSize: null as number[] | null, docsIndex: null as unknown,
+  // The open collection's locations, and how their list stands
+  locationFeatures: [] as unknown[] | null, locations: { status: 'ready', error: null } as { status: string; error: string | null },
 }));
-vi.mock('./contexts/CollectionContext', () => ({ useCollection: () => ({ selectedFeature: null, collectionUrl: around.collectionUrl ?? around.requestUrl, locationFeatures: [] }) }));
+vi.mock('./contexts/CollectionContext', () => ({ useCollection: () => ({ selectedFeature: null, collectionUrl: around.collectionUrl ?? around.requestUrl, locationFeatures: around.locationFeatures }) }));
 vi.mock('./contexts/PanesContext', () => ({ usePanes: () => ({ showMap: () => {}, isMobile: around.mobile }) }));
-vi.mock('./contexts/OpenCollectionContext', () => ({ useOpenCollection: () => ({ leaveQuery: () => {} }) }));
+vi.mock('./contexts/OpenCollectionContext', () => ({ useOpenCollection: () => ({ leaveQuery: () => {}, locations: around.locations }) }));
 vi.mock('./contexts/RequestUrlContext', () => ({ useRequestUrl: () => ({ requestUrl: around.requestUrl, editUrl: () => {} }) }));
 vi.mock('./contexts/OpenRequestContext', () => ({ useOpenRequest: () => ({ openRequest: () => {} }) }));
 vi.mock('./contexts/ApiContext', () => ({ useApi: () => ({ apiUrl: 'https://a.example/edr/', conformsTo: around.conformsTo }) }));
@@ -54,6 +56,8 @@ beforeEach(() => {
   around.viewExtent = null;
   around.viewSize = null;
   around.docsIndex = null;
+  around.locationFeatures = [];
+  around.locations = { status: 'ready', error: null };
 });
 
 const LEVELS = ['1000', '925', '850', '700', '500'];
@@ -417,6 +421,36 @@ describe('the form’s blocks', () => {
     expect(blockIds(html)).toEqual(['query', 'location', 'datetime', 'more']);
     expect(shown(field(html, 'location'))).toContain('Location location (path) 0 listed · optional');
     expect(html).toContain('placeholder="None: list them all, or type to search"');
+  });
+
+  // Not "0 listed" while they load, nor once they couldn't be: that's an empty list
+  it('says the locations are loading, how many are listed, or why they couldn’t be loaded', () => {
+    around.requestUrl = 'https://opendata.fmi.fi/edr/collections/ecmwf/locations';
+    const location = () => shown(field(form(FMI, 'locations'), 'location'));
+    // A line under the field in red, as an error is: its text, not the input's outline
+    const red = () => /[;{]color:#d32f2f/.test(field(form(FMI, 'locations'), 'location'));
+
+    around.locationFeatures = null;
+    around.locations = { status: 'loading', error: null };
+    expect(location()).toContain('Location location (path) Loading locations… · optional');
+    expect(location()).toContain('Left out: the request lists all the locations');
+    expect(location()).not.toContain('listed');
+    expect(red()).toBe(false);
+
+    around.locations = { status: 'error', error: '500 Internal Server Error' };
+    expect(red()).toBe(true);
+    expect(location()).toContain('Location location (path) optional');
+    expect(location()).toContain('Left out: the request lists all the locations');
+    expect(location()).toContain("Couldn't load the locations: 500 Internal Server Error");
+    expect(location()).not.toContain('Loading');
+    around.locations = { status: 'error', error: 'no response' };
+    expect(location()).toContain("Couldn't load the locations: no response");
+
+    around.locationFeatures = [{ id: 'a' }, { id: 'b' }];
+    around.locations = { status: 'ready', error: null };
+    expect(location()).toContain('Location location (path) 2 listed · optional');
+    expect(location()).toContain('Left out: the request lists all 2 locations');
+    expect(location()).not.toContain("Couldn't");
   });
 });
 

@@ -63,40 +63,45 @@ export function getLocationQueryUrl(collection: Collection): string | null {
   }
 }
 
-// Function to execute a location query
-export async function executeLocationQuery(queryUrl: string, auth?: AuthCredentials): Promise<LocationQueryResult | null> {
-  try {
-    console.log('Executing location query:', sanitizeUrl(queryUrl));
+// A status as the response's status line has it, with its reason where one came (HTTP/2 has none)
+const statusLine = ({ status, statusText }: { status: number; statusText?: string }) => (statusText ? `${status} ${statusText}` : String(status));
 
-    // Add f=json format parameter if not already present
-    const url = new URL(queryUrl);
-    if (!url.searchParams.has('f')) {
-      url.searchParams.set('f', 'json');
-    }
+// A collection's locations list, as GeoJSON. Rejects where none came, the server answered with an error or the answer
+// isn't GeoJSON, for locationsFailure to say why
+export async function executeLocationQuery(queryUrl: string, auth?: AuthCredentials): Promise<LocationQueryResult> {
+  console.log('Executing location query:', sanitizeUrl(queryUrl));
 
-    // Add API key if provided
-    const finalUrl = addApiKeyToUrl(url.toString(), auth);
-
-    const response = await axios.get(finalUrl, getAxiosConfig(auth));
-    const data = response.data;
-
-    // Validate that we got GeoJSON
-    if (data && typeof data === 'object' && data.type === 'FeatureCollection' && Array.isArray(data.features)) {
-      console.log(`Location query returned ${data.features.length} features`);
-      return data;
-    } else if (data && typeof data === 'object' && data.type === 'Feature') {
-      // Single feature response
-      console.log('Location query returned a single feature');
-      return {
-        type: 'FeatureCollection',
-        features: [data]
-      };
-    } else {
-      console.warn('Location query did not return valid GeoJSON:', data);
-      return null;
-    }
-  } catch (error) {
-    console.error('Error executing location query:', error);
-    return null;
+  // Add f=json format parameter if not already present
+  const url = new URL(queryUrl);
+  if (!url.searchParams.has('f')) {
+    url.searchParams.set('f', 'json');
   }
+
+  // Add API key if provided
+  const finalUrl = addApiKeyToUrl(url.toString(), auth);
+
+  const response = await axios.get(finalUrl, getAxiosConfig(auth));
+  const data = response.data;
+
+  // Validate that we got GeoJSON
+  if (data && typeof data === 'object' && data.type === 'FeatureCollection' && Array.isArray(data.features)) {
+    console.log(`Location query returned ${data.features.length} features`);
+    return data;
+  }
+  if (data && typeof data === 'object' && data.type === 'Feature') {
+    // Single feature response
+    console.log('Location query returned a single feature');
+    return {
+      type: 'FeatureCollection',
+      features: [data]
+    };
+  }
+  console.warn('Location query did not return valid GeoJSON:', data);
+  throw new Error(`${statusLine(response)}, but not GeoJSON`);
+}
+
+// Why a locations list didn't load: the status the server answered with, or that no response came
+export function locationsFailure(error: unknown): string {
+  if (axios.isAxiosError(error)) return error.response ? statusLine(error.response) : 'no response';
+  return error instanceof Error ? error.message : 'unknown error';
 }

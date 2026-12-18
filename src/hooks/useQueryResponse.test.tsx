@@ -216,6 +216,17 @@ describe('useQueryResponse: a request on its way, and Cancel', () => {
   });
 });
 
+describe('useQueryResponse: a check that throws', () => {
+  it('says the response couldn’t be checked, as the app’s own fault, not that nothing applied', async () => {
+    around.validate = () => Promise.reject(new Error("can't compile schema"));
+    around.respond = () => json(FEATURES);
+    await render().fetchQuery(POSITION);
+    const { pane } = render();
+    expect(pane.validationErrors).toEqual([{ message: "The response couldn't be checked: can't compile schema", severity: 'info', source: 'app' }]);
+    expect(pane).toMatchObject({ validationSchemaName: null, error: null, data: FEATURES });
+  });
+});
+
 describe('useQueryResponse: a stored response opened from a check', () => {
   const STORED = 'https://example.test/collections/c';
   const open = (detail: object) => document.dispatchEvent(new CustomEvent('open-validation-response', { detail }));

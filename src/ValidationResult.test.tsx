@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ValidationResults from './ValidationResult';
 import type { ValidationError, ValidationResult } from './types/api';
 import { words } from './coverage/cellsTestData';
+import { notChecked } from './validation/severity';
 
 const count = (text: string, part: string) => text.split(part).length - 1;
 
@@ -23,6 +24,13 @@ describe('ValidationResults', () => {
     expect(words(html)).toContain('R80 is a repeating interval');
     expect(count(html, 'MuiAlert-colorWarning')).toBe(1);
     expect(words(html)).toContain('CORS blocked');
+  });
+
+  it('says why a section whose check threw wasn’t checked, without calling it valid', () => {
+    const crashed = notChecked('The list of collections', new Error('schema blew up'), { section: 'collections', type: 'unknown' });
+    const html = render({ errors: [crashed], collectionsValidation: { isValid: true, errors: [crashed] } });
+    expect(words(html)).toContain("Collections The list of collections couldn't be checked: schema blew up");
+    expect(words(html)).not.toMatch(/Collections\s*Valid/);
   });
 
   it('marks the notes among the differences listed, and counts what isn’t shown as more, not as errors', () => {

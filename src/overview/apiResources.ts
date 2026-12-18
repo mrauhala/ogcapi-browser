@@ -2,7 +2,7 @@ import type { CapturedLoad, CapturedResponse } from '../api/capture';
 import type { OpenApiState } from '../contexts/OpenApiContext';
 import type { ValidationError, ValidationResult } from '../types/api';
 import { formatBytes, formatDuration } from '../utils/formatResponse';
-import { tally, type Tally } from '../validation/severity';
+import { isAppFault, tally, type Tally } from '../validation/severity';
 
 export type ApiResourceKey = 'landingPage' | 'conformance' | 'openApi' | 'collections';
 // A document a finding can be about: one of the API's resources, or a collection's locations
@@ -93,7 +93,12 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
   const findingsOf = (key: ApiResourceKey) => findingsAbout(validation.errors, key);
   // Also where no response came or nothing was asked for: a request that failed, or a link the landing page lacks, is
   // a problem like any other, which the badge counts
-  const issuesOf = (key: ApiResourceKey) => (inputs.loading ? null : tally(findingsOf(key)));
+  const counted = (key: ApiResourceKey) => (inputs.loading ? null : tally(findingsOf(key)));
+  // A check that couldn't run, the app's own fault, with nothing found against the server: not checked, as the popover
+  // says, rather than "0 issues"
+  const unchecked = (key: ApiResourceKey) => tally(findingsOf(key)).problems === 0 && findingsOf(key).some(isAppFault);
+  const issuesOf = (key: ApiResourceKey) => (unchecked(key) ? null : counted(key));
+  const notedOf = (key: ApiResourceKey, note: string | null) => note ?? (unchecked(key) ? 'not checked' : null);
   const pathOf = (capture: CapturedResponse | null | undefined) => (capture ? resourcePath(capture.url, apiUrl) : null);
 
   const landing = captured.landingPage;
@@ -121,7 +126,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
       status: landing?.response?.status ?? null,
       facts: answerFacts(landing, true),
       issues: issuesOf('landingPage'),
-      note: noteOf(landing, inputs),
+      note: notedOf('landingPage', noteOf(landing, inputs)),
       captured: landing ?? null,
       findings: findingsOf('landingPage'),
       schemaName: schemaNames(validation.landingPageValidation?.schemaResults),
@@ -133,7 +138,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
       status: conformance?.response?.status ?? null,
       facts: [...answerFacts(conformance, false), ...(answered(conformance) && conformsTo ? [plural(conformsTo.length, 'class', 'classes')] : [])],
       issues: issuesOf('conformance'),
-      note: noteOf(conformance, inputs),
+      note: notedOf('conformance', noteOf(conformance, inputs)),
       captured: conformance ?? null,
       findings: findingsOf('conformance'),
       schemaName: schemaNames(validation.conformanceValidation?.schemaResults),
@@ -145,7 +150,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
       status: openApiCapture?.response?.status ?? null,
       facts: [...answerFacts(openApiCapture, true), ...(openApi.status === 'ready' ? [plural(pathCount, 'path')] : [])],
       issues: checking || openApi.status === 'loading' ? null : issuesOf('openApi'),
-      note: openApiNote,
+      note: notedOf('openApi', openApiNote),
       captured: openApiCapture,
       findings: findingsOf('openApi'),
       schemaName: schemaNames(validation.openApiValidation?.schemaResults),
@@ -157,7 +162,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
       status: collections?.response?.status ?? null,
       facts: [...answerFacts(collections, false), ...(answered(collections) ? [String(collectionCount)] : [])],
       issues: issuesOf('collections'),
-      note: noteOf(collections, inputs),
+      note: notedOf('collections', noteOf(collections, inputs)),
       captured: collections ?? null,
       findings: findingsOf('collections'),
       schemaName: schemaNames(validation.collectionsValidation?.schemaResults),

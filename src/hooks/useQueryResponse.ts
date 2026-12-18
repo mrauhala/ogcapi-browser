@@ -12,6 +12,7 @@ import { notAnImage, readImageBytes, type ImageBytes } from '../query/mapRespons
 import type { QueryResultValidation } from '../QueryResultValidator';
 import type { ValidationError } from '../types/api';
 import { apiDocumentOf, validateApiDocument } from '../validation/apiDocument';
+import { notChecked } from '../validation/severity';
 
 // The latest request and what came back for it, shown in the response pane, which each one opens.
 // Closing the pane only hides it: this stays until the next request
@@ -150,6 +151,8 @@ export function useQueryResponse(showResponse: () => void) {
           : await validateQueryResponse(responseData, responseType, requestUrl, locationsSchemaOf(requestUrl, apiUrl, conformsTo));
       } catch (e) {
         console.error('Query result validation failed:', e);
+        // The app's own fault, which leaves the response unchecked rather than with nothing to check it against
+        validation = { matched: true, errors: [notChecked('The response', e)] };
       }
       // Cancelled, or replaced by another request, while it was checked
       if (controller.signal.aborted) return;

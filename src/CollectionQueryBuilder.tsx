@@ -386,13 +386,21 @@ function ParameterSelect({ collection, chosen, onChange, error }: { collection: 
   return <ParameterPicker parameters={parametersOf(collection)} chosen={chosen} onChange={onChange} error={error} />;
 }
 
-// location, a part of the path for a locations query: one of the collection's, from the menu or the map. None lists them
+// location, a part of the path for a locations query: one of the collection's, from the menu or the map. None lists them.
+// How many there are is said once they're in, and why not if they couldn't be loaded
 function LocationField() {
   const { locationFeatures, selectedFeature, setSelectedFeature } = useCollection();
+  const { locations } = useOpenCollection();
   const features = locationFeatures ?? [];
+  const listed = locations.status === 'ready';
+  const figure = listed ? `${features.length} listed` : locations.status === 'loading' ? 'Loading locations…' : undefined;
+  const failed = locations.status === 'error'
+    ? [{ id: 'locations:error', severity: 'error' as const, source: 'edr' as const, field: 'location', message: `Couldn't load the locations: ${locations.error}` }]
+    : [];
   return (
-    <ParamField id="location" title="Location" name="location" path="path" figure={`${features.length} listed`} requirement="optional"
-      hints={['From `/locations`, or pick one on the map']} leftOut={`the request lists all ${features.length} locations`} empty={!selectedFeature}>
+    <ParamField id="location" title="Location" name="location" path="path" figure={figure} requirement="optional"
+      hints={['From `/locations`, or pick one on the map']} leftOut={listed ? `the request lists all ${features.length} locations` : 'the request lists all the locations'}
+      empty={!selectedFeature} issues={failed}>
       <LocationPicker features={features} selected={selectedFeature} onChange={setSelectedFeature} />
     </ParamField>
   );

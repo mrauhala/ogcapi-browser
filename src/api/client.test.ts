@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import axios from 'axios';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getCollections, landingUrlOf } from './client';
+import SchemaValidator from '../SchemaValidator';
 import type { AuthCredentials } from '../types/api';
+import { tally } from '../validation/severity';
+import { findingsAbout } from '../overview/apiResources';
 import { COMMON1, EDR, EDR11, EDR12, FEATURES1, MAPS1 } from '../standards';
 import meteogate from './__fixtures__/meteogate-climate.json';
 
@@ -217,6 +220,39 @@ describe('getCollections', () => {
     const get = serve({});
     await getCollections(`${MG}/`);
     expect(get.mock.calls.map(([url]) => url)).toEqual([`${MG}/?f=json`]);
+  });
+});
+
+// A check that throws is the app's own fault: the section wasn't checked, which says nothing of the server either way
+describe('getCollections when a check throws', () => {
+  const API = 'https://edr14.example/edr';
+  const responses = {
+    [`${API}/?f=json`]: { links: [{ rel: 'data', href: `${API}/collections` }, { rel: 'conformance', href: `${API}/conformance` }] },
+    [`${API}/conformance?f=json`]: { conformsTo: ['http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core'] },
+    [`${API}/collections?f=json`]: { links: [], collections: [] },
+  };
+
+  it.each([
+    ['validateLandingPage', 'landingPageValidation', 'landingPage', 'landing page', "The landing page couldn't be checked: schema blew up"],
+    ['validateCollections', 'collectionsValidation', 'collections', 'collections', "The list of collections couldn't be checked: schema blew up"],
+    ['validateConformance', 'conformanceValidation', 'conformance', 'conformance', "The conformance declaration couldn't be checked: schema blew up"],
+  ] as const)('%s: says so, as the app’s own fault, counted for nothing', async (method, key, document, section, message) => {
+    serve(responses);
+    const clean = (await getCollections(API)).validation;
+    expect(clean[key]?.errors ?? []).toEqual([]);
+
+    serve(responses);
+    vi.spyOn(SchemaValidator.prototype, method).mockRejectedValue(new Error('schema blew up'));
+    const { validation } = await getCollections(API);
+    expect(validation[key]?.errors).toEqual([{ message, section, type: 'unknown', severity: 'info', source: 'app' }]);
+    // Among the findings about its document, where the popover, the strip and the panel find it, as no problem
+    expect(findingsAbout(validation.errors, document).map(finding => finding.message)).toEqual([message]);
+    expect(tally(validation.errors)).toEqual({ problems: 0, errors: 0 });
+    // The service's verdict and every other section are as they were
+    expect(validation.isValid).toBe(clean.isValid);
+    for (const other of ['landingPageValidation', 'collectionsValidation', 'conformanceValidation'] as const) {
+      if (other !== key) expect(validation[other]).toEqual(clean[other]);
+    }
   });
 });
 

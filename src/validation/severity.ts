@@ -8,6 +8,11 @@ export const isAppFault = (error: Pick<ValidationError, 'source'>) => error.sour
 // counts it for nothing
 export const appFault = (message: string, extra: Partial<ValidationError> = {}): ValidationError => ({ ...extra, message, severity: 'info', source: 'app' });
 
+// A check that threw: the app's own notice that what it was to check wasn't checked, and why. Not a pass, and nothing
+// against the server
+export const notChecked = (what: string, error: unknown, extra: Partial<ValidationError> = {}): ValidationError =>
+  appFault(`${what} couldn't be checked: ${error instanceof Error ? error.message : 'unknown error'}`, extra);
+
 // Errors and warnings are problems; notes (info), passes and the app's own faults are listed but don't count against
 // the service
 export const isProblem = (error: ValidationError) => !isAppFault(error) && ((error.severity ?? 'error') === 'error' || error.severity === 'warning');

@@ -6,7 +6,7 @@ import { findingMessage, findingPath } from './findingText';
 import type { Collection, ValidationError } from './types/api';
 import { COMMON2_UNPUBLISHED, COVJSON, EDR, EDR12, MAPS1 } from './standards';
 import type { MapFindings } from './query/mapFindings';
-import { appFault } from './validation/severity';
+import { appFault, notChecked } from './validation/severity';
 import { words } from './coverage/cellsTestData';
 import { askedFormatFindings } from './requestFit/formatFit';
 import { askedParameterFindings } from './requestFit/parameterFit';
@@ -447,6 +447,17 @@ describe('ResponseChecks: a fault in the app itself', () => {
     expect(html.split('aria-label="Error"').length - 1).toBe(1);
     expect(renderToStaticMarkup(<ChecksTabLabel findings={[LOAD]} />)).toBe('<span>Checks</span>');
     expect(renderToStaticMarkup(<ChecksTabLabel findings={[LOAD, FINDING]} />)).toContain('>1 error<');
+  });
+
+  // A validator that threw: not the same as no schema applying
+  it('says a check that couldn’t run couldn’t check the response, counting it for nothing', () => {
+    const crashed = notChecked('The response', new Error("can't resolve reference #/definitions/x"));
+    const html = render({ findings: [crashed] });
+    expect(words(html)).toContain("The format The response couldn't be checked: can't resolve reference #/definitions/x A fault in the app, not in the response: not counted against the server");
+    expect(html).not.toContain('No schema applies');
+    expect(html).toContain('aria-label="The app’s own notice"');
+    for (const label of ['Passed', 'Error', 'Issue', 'Note']) expect(html, label).not.toContain(`aria-label="${label}"`);
+    expect(renderToStaticMarkup(<ChecksTabLabel findings={[crashed]} />)).toBe('<span>Checks</span>');
   });
 });
 

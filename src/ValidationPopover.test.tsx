@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ValidationPopover, { FindingChip, SectionStatus } from './ValidationPopover';
 import { words } from './coverage/cellsTestData';
 import type { ValidationError } from './types/api';
-import { appFault } from './validation/severity';
+import { appFault, notChecked } from './validation/severity';
 
 const state = vi.hoisted(() => ({
   validation: {} as Record<string, unknown>,
@@ -42,6 +42,13 @@ describe('SectionStatus', () => {
     expect(html).not.toContain('CheckCircle');
     // One with no section of its own, as "No schemas loaded" is
     expect(words(status([appFault('No schemas loaded. Validation skipped.')]))).toBe('Locations not checked');
+  });
+
+  it('says a section whose check threw wasn’t checked, as a load reports it', () => {
+    const crashed = notChecked('The landing page', new Error('schema blew up'), { section: 'landing page', type: 'unknown' });
+    const html = renderToStaticMarkup(<SectionStatus label="Landing Page" validation={{ isValid: true, errors: [crashed] }} findings={[crashed]} />);
+    expect(words(html)).toBe('Landing Page not checked');
+    expect(html).not.toContain('CheckCircle');
   });
 
   it('counts only the server’s problems beside one', () => {
