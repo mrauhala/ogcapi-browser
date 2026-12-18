@@ -9,6 +9,7 @@ import { useService } from '../contexts/ServiceContext';
 import { locationsSchemaOf, validateQueryResponse } from '../locations/locationsList';
 import { imageUrlOf, releaseImageUrl } from '../query/imageUrl';
 import { notAnImage, readImageBytes, type ImageBytes } from '../query/mapResponse';
+import type { QueryResultValidation } from '../QueryResultValidator';
 import type { ValidationError } from '../types/api';
 import { apiDocumentOf, validateApiDocument } from '../validation/apiDocument';
 
@@ -21,7 +22,7 @@ export function useQueryResponse(showResponse: () => void) {
   // A location picked in the last response's list is that response's
   const { showResponseLocation } = useMapInteraction();
 
-  // Abort controller for in-flight data fetches
+  // Abort controller of the request on its way, if one is
   const fetchControllerRef = useRef<AbortController | null>(null);
 
   const [data, setData] = useState<string | null>(null);
@@ -32,7 +33,10 @@ export function useQueryResponse(showResponse: () => void) {
   const [contentType, setContentType] = useState<string | null>(null);
   // Status, time, size and headers of what was fetched; null for a stored copy, which has none of them
   const [response, setResponse] = useState<ResponseDetails | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  // When the request waiting for its answer was sent; null while none is
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  // How long the last request had waited when it was cancelled; null unless it was
+  const [cancelledAfterMs, setCancelledAfterMs] = useState<number | null>(null);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [url, setUrl] = useState('');
   // The Accept the last request was sent with, for Try again
@@ -64,7 +68,8 @@ export function useQueryResponse(showResponse: () => void) {
       releaseImage();
       showResponseLocation(null);
       showResponse();
-      setIsLoading(false);
+      setSentAt(null);
+      setCancelledAfterMs(null);
       // A response of the API's own load comes with its details and is shown like one just sent. If none came, it may next time
       setError(failure ? { message: failure, retryable: true } : details ? httpFailure(details.status, storedData) : null);
       setData(storedData ?? null);
@@ -95,7 +100,8 @@ export function useQueryResponse(showResponse: () => void) {
     setValidationSchemaName(null);
     setValidationSchemaRule(null);
     setScrollToPath(undefined);
-    setIsLoading(true);
+    setSentAt(Date.now());
+    setCancelledAfterMs(null);
     setError(null);
     setData(null);
     setContentType(null);
@@ -105,6 +111,8 @@ export function useQueryResponse(showResponse: () => void) {
 
     try {
       const { body, ...details } = await sendRequest(requestUrl, getAuthCredentials(requestUrl), controller.signal, accept);
+      // Cancelled, or replaced by another request, as its answer came
+      if (controller.signal.aborted) return;
       const { status, contentType: responseType } = details;
       setResponse(details);
       setContentType(responseType);
@@ -134,20 +142,21 @@ export function useQueryResponse(showResponse: () => void) {
 
       // Validate query result against registered schemas (e.g. CoverageJSON), a locations list against what its API
       // declares, and one of the API's own documents as its load checks it
+      let validation: QueryResultValidation | null = null;
       try {
         const document = apiDocumentOf(requestUrl, apiUrl);
-        const validation = document
+        validation = document
           ? await validateApiDocument(document, responseData)
           : await validateQueryResponse(responseData, responseType, requestUrl, locationsSchemaOf(requestUrl, apiUrl, conformsTo));
-        // Another request may have started meanwhile
-        if (controller.signal.aborted) return;
-        if (validation.matched) {
-          setValidationSchemaName(validation.schemaName || null);
-          setValidationSchemaRule(validation.schemaRule ?? null);
-          setValidationErrors(validation.errors || []);
-        }
       } catch (e) {
         console.error('Query result validation failed:', e);
+      }
+      // Cancelled, or replaced by another request, while it was checked
+      if (controller.signal.aborted) return;
+      if (validation?.matched) {
+        setValidationSchemaName(validation.schemaName || null);
+        setValidationSchemaRule(validation.schemaRule ?? null);
+        setValidationErrors(validation.errors || []);
       }
 
       // GeoJSON becomes a map layer, whatever the request's f: a server may serve it as plain
@@ -186,7 +195,7 @@ export function useQueryResponse(showResponse: () => void) {
         }
       }
     } catch (error: any) {
-      // Ignore aborted requests (user started a new fetch or opened a stored response)
+      // Ignore aborted requests (cancelled, replaced by a new one or by a stored response)
       if (controller.signal.aborted) return;
 
       console.error('Error fetching data:', error);
@@ -195,15 +204,32 @@ export function useQueryResponse(showResponse: () => void) {
       // the same request may well work next time
       setError({ message: networkFailureMessage(error), retryable: true });
     } finally {
-      // Not when a newer request took over: its spinner stays until it's done
-      if (fetchControllerRef.current === controller) setIsLoading(false);
+      // Not when a newer request took over, or this one was cancelled: that one's state stays
+      if (fetchControllerRef.current === controller) {
+        fetchControllerRef.current = null;
+        setSentAt(null);
+      }
     }
   }, [getAuthCredentials, setGeoJsonLayers, showResponse, releaseImage, showResponseLocation, apiUrl, conformsTo]);
 
-  // The pane's Try again: the request that failed, even if the query builder has moved on
+  // The pane's Try again: the request that failed or was cancelled, even if the query builder has moved on
   const retry = useCallback(() => {
     if (url) fetchQuery(url, acceptRef.current);
   }, [url, fetchQuery]);
+
+  // Cancel: stops the request on its way. Nothing of it is shown, not even an answer that came while it was checked
+  const cancel = useCallback(() => {
+    const controller = fetchControllerRef.current;
+    if (!controller || sentAt === null) return;
+    controller.abort();
+    fetchControllerRef.current = null;
+    setSentAt(null);
+    setCancelledAfterMs(Date.now() - sentAt);
+    // An answer being checked has its body and details set already
+    setData(null);
+    setContentType(null);
+    setResponse(null);
+  }, [sentAt]);
 
   return {
     fetchQuery,
@@ -214,9 +240,12 @@ export function useQueryResponse(showResponse: () => void) {
       image,
       contentType,
       response,
-      isLoading,
+      isLoading: sentAt !== null,
+      sentAt,
+      onCancel: cancel,
+      cancelledAfterMs,
       error: error?.message ?? null,
-      onRetry: error?.retryable ? retry : undefined,
+      onRetry: error?.retryable || cancelledAfterMs !== null ? retry : undefined,
       validationErrors,
       validationSchemaName,
       validationSchemaRule,
