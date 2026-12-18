@@ -44,8 +44,13 @@ describe('CollectionsList', () => {
   it('counts the collections and lists them', () => {
     state.collections = [collection];
     const html = render();
-    expect(html).toContain('Found 1 collections');
+    expect(html).toContain('Found 1 collection<');
     expect(html).toContain('First collection');
+  });
+
+  it('says collections for more than one', () => {
+    state.collections = [collection, { ...collection, id: 'two', title: 'Second collection' }];
+    expect(render()).toContain('Found 2 collections<');
   });
 
   it('counts a collection’s errors and issues on its row, and its notes as no issue', () => {

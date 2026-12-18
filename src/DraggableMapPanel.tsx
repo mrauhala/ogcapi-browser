@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import Box from '@mui/material/Box';
+import Tooltip from '@mui/material/Tooltip';
 import IconButton from '@mui/material/IconButton';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import ExpandLess from '@mui/icons-material/ExpandLess';
@@ -75,6 +76,8 @@ export default function DraggableMapPanel({ collection, fallbackLicense }: Dragg
     setDragging(false);
   }, []);
 
+  const label = collapsed ? 'Expand the panel' : 'Collapse the panel';
+
   return (
     <Box
       ref={panelRef}
@@ -120,19 +123,22 @@ export default function DraggableMapPanel({ collection, fallbackLicense }: Dragg
       {/* Content + expand button */}
       <Box sx={{ position: 'relative', px: '16px', pb: '12px' }}>
         {/* Expand/collapse button — top-right of content area */}
-        <IconButton
-          size="small"
-          onClick={() => setCollapsed((c) => !c)}
-          sx={{
-            position: 'absolute',
-            top: 0,
-            right: 8,
-            color: 'rgba(255,255,255,0.5)',
-            '&:hover': { color: 'rgba(255,255,255,0.8)' },
-          }}
-        >
-          {collapsed ? <ExpandMore sx={{ fontSize: 18 }} /> : <ExpandLess sx={{ fontSize: 18 }} />}
-        </IconButton>
+        <Tooltip title={label}>
+          <IconButton
+            size="small"
+            aria-label={label}
+            onClick={() => setCollapsed((c) => !c)}
+            sx={{
+              position: 'absolute',
+              top: 0,
+              right: 8,
+              color: 'rgba(255,255,255,0.5)',
+              '&:hover': { color: 'rgba(255,255,255,0.8)' },
+            }}
+          >
+            {collapsed ? <ExpandMore sx={{ fontSize: 18 }} /> : <ExpandLess sx={{ fontSize: 18 }} />}
+          </IconButton>
+        </Tooltip>
 
         {collapsed ? (
           <CollectionInfo collection={collection} dark compact fallbackLicense={fallbackLicense} validationErrors={validationErrors} />

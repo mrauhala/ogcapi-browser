@@ -4,6 +4,7 @@ import type { ListImperativeAPI } from 'react-window';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import TextField from '@mui/material/TextField';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
@@ -669,24 +670,34 @@ export function SearchContent({
       {/* Items pagination controls */}
       {activeTab === 'items' && !itemsLoading && !itemsError && itemsPageCount > 0 && (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, px: 1.5, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
-          <IconButton
-            size="small"
-            onClick={onItemsPrevPage}
-            disabled={itemsOffset === 0}
-          >
-            <NavigateBeforeIcon fontSize="small" />
-          </IconButton>
+          <Tooltip title="Previous page">
+            <span>
+              <IconButton
+                size="small"
+                aria-label="Previous page"
+                onClick={onItemsPrevPage}
+                disabled={itemsOffset === 0}
+              >
+                <NavigateBeforeIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
           <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
             {itemsOffset + 1}–{itemsOffset + itemsPageCount}
             {itemsTotal != null && ` of ${itemsTotal}`}
           </Typography>
-          <IconButton
-            size="small"
-            onClick={onItemsNextPage}
-            disabled={itemsPageCount < itemsPageSize || (itemsTotal != null && itemsOffset + itemsPageCount >= itemsTotal)}
-          >
-            <NavigateNextIcon fontSize="small" />
-          </IconButton>
+          <Tooltip title="Next page">
+            <span>
+              <IconButton
+                size="small"
+                aria-label="Next page"
+                onClick={onItemsNextPage}
+                disabled={itemsPageCount < itemsPageSize || (itemsTotal != null && itemsOffset + itemsPageCount >= itemsTotal)}
+              >
+                <NavigateNextIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
         </Box>
       )}
 

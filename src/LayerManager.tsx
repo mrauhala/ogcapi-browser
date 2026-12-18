@@ -67,7 +67,7 @@ interface SortableLayerItemProps {
   isFirst: boolean;
 }
 
-const SortableLayerItem: React.FC<SortableLayerItemProps> = ({
+export const SortableLayerItem: React.FC<SortableLayerItemProps> = ({
   id,
   layer,
   index,
@@ -168,6 +168,7 @@ const SortableLayerItem: React.FC<SortableLayerItemProps> = ({
           </Typography>
           <Slider
             size="small"
+            aria-label={`Opacity of ${layer.title}`}
             value={opacity}
             min={0}
             max={1}

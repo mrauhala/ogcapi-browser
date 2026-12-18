@@ -6,7 +6,7 @@ import type { Collection } from '../types/api';
 export const pathSegment = (id: string) => encodeURIComponent(id).replace(/%3A/gi, ':').replace(/%40/gi, '@');
 
 // Validate that a URL uses a safe protocol (http/https or relative)
-function isSafeUrl(url: string): boolean {
+export function isSafeUrl(url: string): boolean {
   const trimmed = url.trim();
   // Relative URLs are safe
   if (trimmed.startsWith('/') || trimmed.startsWith('.') || !trimmed.includes(':')) {

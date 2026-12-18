@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ConformanceClassChip from './ConformanceClassChip';
+
+const render = (url: string) => renderToStaticMarkup(<ConformanceClassChip url={url} label="EDR Core" />);
+
+describe('ConformanceClassChip', () => {
+  it('links an http(s) class to its page, in a new tab', () => {
+    const html = render('http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core');
+    expect(html).toContain('<a ');
+    expect(html).toContain('href="http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain('OpenInNew');
+    expect(html).toContain('EDR Core');
+  });
+
+  it.each(['urn:ogc:def:conf:core', 'javascript:alert(1)', 'ftp://example.com/x'])('leaves %s as plain text', (url) => {
+    const html = render(url);
+    expect(html).not.toContain('<a ');
+    expect(html).not.toContain('href');
+    expect(html).not.toContain('OpenInNew');
+    expect(html).toContain('EDR Core');
+  });
+});
