@@ -40,9 +40,9 @@ describe('the search items pager', () => {
     };
     const html = renderToStaticMarkup(<SearchContent {...(props as unknown as Parameters<typeof SearchContent>[0])} />);
     // The button itself is named, and its wrapper carries the tooltip: a disabled button can't
-    const markup = html.replace(/<style[^>]*>.*?<\/style>/g, '');
+    // (the button's emotion styles may come between them)
     for (const name of ['Previous page', 'Next page']) {
-      expect(markup).toMatch(new RegExp(`<span[^>]*aria-label="${name}"[^>]*><button[^>]*aria-label="${name}"`));
+      expect(html).toMatch(new RegExp(`<span[^>]*aria-label="${name}"[^>]*>(<style[^>]*>[^<]*</style>)*<button[^>]*aria-label="${name}"`));
     }
   });
 });
