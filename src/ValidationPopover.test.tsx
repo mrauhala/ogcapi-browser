@@ -58,10 +58,17 @@ describe('SectionStatus', () => {
     expect(issues).toContain(ORANGE);
     expect(issues).not.toContain(RED);
     const errors = status([error, issue], false);
-    expect(words(errors)).toBe('Locations 2 errors and issues');
+    expect(words(errors)).toBe('Locations 1 error · 1 issue');
     expect(errors).toContain(RED);
     expect(errors).not.toContain(ORANGE);
     expect(words(status([error], false))).toBe('Locations 1 error');
+  });
+
+  it('says a count, not "not checked", where the app couldn’t check the schema but a problem was found', () => {
+    const error: ValidationError = { message: 'e', section: 'Locations' };
+    const html = status([LOAD], true, [LOAD, error]);
+    expect(words(html)).toBe('Locations 1 error');
+    expect(html).toContain(RED);
   });
 
   it('counts every finding about its document, its links’ too, so no ✓ stands beside a count', () => {
@@ -185,17 +192,23 @@ describe('ValidationPopover', () => {
     });
 
     it('says the same count at its head, in the same words', () => {
-      expect(words(render(fmi))).toContain('Validation Results (506 errors and issues)');
+      expect(words(render(fmi))).toContain('Validation Results (175 errors · 331 issues)');
       expect(words(render(fmi.filter(finding => finding.severity !== 'error')))).toContain('Validation Results (331 issues)');
     });
 
     it('gives every row its count, as the API definition’s has it, which add up to the head’s', () => {
       const text = words(render(fmi));
-      expect(text).toContain('Landing Page Collections 504 errors and issues Conformance API definition (OpenAPI) 2 issues');
+      expect(text).toContain('Landing Page Collections 175 errors · 329 issues Conformance API definition (OpenAPI) 2 issues');
       // A link's finding counts on the row of the document it's about
       const linked = words(render([...fmi, { message: 'not at {root}/', section: 'landing page', severity: 'error' }, { message: 'linked as data', section: 'conformance', severity: 'warning' }]));
-      expect(linked).toContain('Validation Results (508 errors and issues)');
-      expect(linked).toContain('Landing Page 1 error Collections 504 errors and issues Conformance 1 issue API definition (OpenAPI) 2 issues');
+      expect(linked).toContain('Validation Results (176 errors · 332 issues)');
+      expect(linked).toContain('Landing Page 1 error Collections 175 errors · 329 issues Conformance 1 issue API definition (OpenAPI) 2 issues');
+    });
+
+    it('counts a request that failed on the row of the document it was for, as the strip does', () => {
+      const blocked = words(render([{ message: 'conformance blocked by CORS', section: 'conformance', type: 'cors', severity: 'warning' }], { conformanceValidation: undefined }));
+      expect(blocked).toContain('Validation Results (1 issue)');
+      expect(blocked).toContain('Conformance 1 issue');
     });
   });
 

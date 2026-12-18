@@ -1,8 +1,8 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import addFormats from 'ajv-formats';
-import type { ValidationError } from '../../types/api';
+import type { ValidationError, ValidationResult } from '../../types/api';
 import { ajvErrorToValidationError, condenseAjvErrors } from '../ajvErrors';
-import { appFault } from '../severity';
+import { appFault, serviceValid } from '../severity';
 import { publicUrl } from '../../utils/publicUrl';
 import { resolvePointer, unescapePointerSegment } from './refs';
 import { COMMON1, EDR, FEATURES1 } from '../../standards';
@@ -85,6 +85,14 @@ function summarizeRepeated(errors: ErrorObject[], doc: unknown, schemaName: stri
 // notice, which says nothing of the server
 export function uncheckedDefinition(error: unknown): ValidationError {
   return appFault(`The API definition could not be checked (${error instanceof Error ? error.message : 'unknown error'})`, { section: 'OpenAPI', schema: 'OpenAPI', type: 'unknown' });
+}
+
+// A result with this check of the API definition in place of the one before, and the service's verdict as it then
+// stands: a problem found elsewhere, such as a link the load worked around, still counts
+export function withOpenApiValidation(result: ValidationResult, section: NonNullable<ValidationResult['openApiValidation']>): ValidationResult {
+  const errors = [...(result.errors ?? []).filter(error => error.section !== 'OpenAPI'), ...(section.errors ?? [])];
+  const next = { ...result, openApiValidation: section, errors: errors.length > 0 ? errors : null };
+  return { ...next, isValid: serviceValid(next) };
 }
 
 // Validate an API definition against the official OpenAPI schema of its version

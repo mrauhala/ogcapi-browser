@@ -96,7 +96,12 @@ describe('tallyText', () => {
     expect(tallyText({ problems: 2, errors: 0 })).toBe('2 issues');
     expect(tallyText({ problems: 1, errors: 1 })).toBe('1 error');
     expect(tallyText({ problems: 20, errors: 20 })).toBe('20 errors');
-    expect(tallyText({ problems: 506, errors: 175 })).toBe('506 errors and issues');
+  });
+  it('names each number where there are both, errors first, each word as its number has it', () => {
+    expect(tallyText({ problems: 506, errors: 175 })).toBe('175 errors · 331 issues');
+    expect(tallyText({ problems: 3, errors: 1 })).toBe('1 error · 2 issues');
+    expect(tallyText({ problems: 3, errors: 2 })).toBe('2 errors · 1 issue');
+    expect(tallyText({ problems: 2, errors: 1 })).toBe('1 error · 1 issue');
   });
 });
 
@@ -120,7 +125,7 @@ describe('findingsSummary', () => {
   });
   it('is red where one is an error, and says so', () => {
     expect(findingsSummary([{ message: 'e' }, note])).toEqual({ text: '⚠ 1 error', tone: 'error' });
-    expect(findingsSummary([{ message: 'e', severity: 'error' }, { message: 'w', severity: 'warning' }])).toEqual({ text: '⚠ 2 errors and issues', tone: 'error' });
+    expect(findingsSummary([{ message: 'e', severity: 'error' }, { message: 'w', severity: 'warning' }])).toEqual({ text: '⚠ 1 error · 1 issue', tone: 'error' });
   });
   it('counts neither passes nor, as issues, the app’s own notices', () => {
     expect(findingsSummary([{ message: 'p', severity: 'pass' }])).toEqual({ text: '✓ Valid', tone: 'success' });

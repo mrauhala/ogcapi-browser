@@ -69,7 +69,7 @@ describe('ServiceInfoPanel', () => {
 
     it('is red where one is an error, and says so', () => {
       const html = status([{ message: 'a' }, { message: 'b', severity: 'warning' }], { isValid: false });
-      expect(head(html)).toBe('2 errors and issues');
+      expect(head(html)).toBe('1 error · 1 issue');
       expect(html).toContain('MuiChip-colorError');
       expect(html).toContain(RED);
       expect(html).not.toContain(ORANGE);
@@ -85,7 +85,13 @@ describe('ServiceInfoPanel', () => {
     it('counts what went wrong also where the schemas were skipped', () => {
       const html = status([{ message: 'conformance blocked', section: 'conformance', type: 'cors', severity: 'warning' }], { isValid: false, schemaCount: 0 });
       expect(head(html)).toBe('Skipped 1 issue');
-      expect(head(status(null, { schemaCount: 0 }))).toBe('Skipped');
+      // The count's mark, not the skipped one's
+      expect(html).toContain('data-testid="ErrorIcon"');
+      expect(html).not.toContain('data-testid="InfoIcon"');
+      const skipped = status(null, { schemaCount: 0 });
+      expect(head(skipped)).toBe('Skipped');
+      expect(skipped).toContain('data-testid="InfoIcon"');
+      expect(skipped).toContain(ORANGE);
     });
   });
 });

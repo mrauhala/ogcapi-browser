@@ -5,9 +5,9 @@ import { useCollection } from './CollectionContext';
 import { useValidation } from './ValidationContext';
 import { capturedOfFailure, loadServiceDescription, unavailable, type ServiceDescription } from '../validation/openapi/loadServiceDescription';
 import { buildOperationIndex, type OperationIndex } from '../validation/openapi/operationIndex';
-import { uncheckedDefinition, validateOpenApiStructure } from '../validation/openapi/validateStructure';
+import { uncheckedDefinition, validateOpenApiStructure, withOpenApiValidation } from '../validation/openapi/validateStructure';
 import { lintOpenApiForEdr } from '../validation/openapi/lintEdr';
-import { isProblem, serviceValid } from '../validation/severity';
+import { isProblem } from '../validation/severity';
 import type { ValidationResult } from '../types/api';
 
 // The service's API definition (service-desc): loaded and indexed for checking requests, then
@@ -29,11 +29,7 @@ const OpenApiContext = createContext<OpenApiState>(NONE);
 type OpenApiSection = NonNullable<ValidationResult['openApiValidation']>;
 
 function mergeSection(setValidationResult: (update: SetStateAction<ValidationResult>) => void, section: OpenApiSection) {
-  setValidationResult(prev => {
-    const errors = [...(prev.errors ?? []).filter(error => error.section !== 'OpenAPI'), ...(section.errors ?? [])];
-    const next = { ...prev, openApiValidation: section, errors: errors.length > 0 ? errors : null };
-    return { ...next, isValid: serviceValid(next) };
-  });
+  setValidationResult(prev => withOpenApiValidation(prev, section));
 }
 
 const whenIdle = (callback: () => void): (() => void) => {

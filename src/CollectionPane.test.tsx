@@ -222,7 +222,7 @@ describe('CollectionPane', () => {
     const one = { isValid: false, errors: null, collectionErrors: { one: [{ message: 'x', severity: 'warning' as const }] } };
     expect(render(edr, one)).toContain('⚠ 1 issue<');
     expect(render(edr, { ...one, collectionErrors: { one: [{ message: 'x', severity: 'warning' }, { message: 'y', severity: 'warning' }] } })).toContain('⚠ 2 issues');
-    expect(render(edr, { ...one, collectionErrors: { one: [{ message: 'x' }, { message: 'y', severity: 'warning' }] } })).toContain('⚠ 2 errors and issues<');
+    expect(render(edr, { ...one, collectionErrors: { one: [{ message: 'x' }, { message: 'y', severity: 'warning' }] } })).toContain('⚠ 1 error · 1 issue<');
   });
 
   it('sums up what About holds, closed at first', () => {

@@ -102,9 +102,9 @@ describe('ApiResourceStrip', () => {
     const html = render();
     expect(colourOf(html, '1 error')).toBe('#d32f2f');
     expect(colourOf(html, '1 issue')).toBe('#ed6c02');
-    expect(colourOf(html, '2 errors and issues')).toBe('#d32f2f');
+    expect(colourOf(html, '1 error · 1 issue')).toBe('#d32f2f');
     // Whole, as the figures before it are, when the line wraps
-    const name = html.match(/class="MuiBox-root (css-[a-z0-9]+)">2 errors and issues</)![1];
+    const name = html.match(/class="MuiBox-root (css-[a-z0-9]+)">1 error · 1 issue</)![1];
     expect(html).toMatch(new RegExp(`\\.${name}\\{[^}]*white-space:nowrap`));
   });
 

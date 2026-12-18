@@ -47,11 +47,11 @@ export const toneOf = ({ problems, errors }: Tally): Tone => (errors > 0 ? 'erro
 
 const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-// A count in words, which follow its colour: errors where there are, issues where there are only issues, and both
-// where there are both
+// A count in words, which follow its colour: errors where there are, issues where there are only issues, and each
+// number where there are both, errors first
 export function tallyText({ problems, errors }: Tally): string {
   if (errors === 0) return counted(problems, 'issue');
-  return errors === problems ? counted(problems, 'error') : `${problems} errors and issues`;
+  return errors === problems ? counted(errors, 'error') : `${counted(errors, 'error')} · ${counted(problems - errors, 'issue')}`;
 }
 
 // A collection's findings as its line sums them up: the problems if there are any, else valid, with any notes. A note
