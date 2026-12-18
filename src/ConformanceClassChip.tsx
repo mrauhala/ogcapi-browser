@@ -1,14 +1,13 @@
 import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { isSafeUrl } from './utils/href';
 
 const SX = { fontSize: '0.7rem', height: '22px' };
 
 // A conformance class: a link to its page, in a new tab, when its URI is http(s); plain text when it is not
 // (a urn, say), as there is no page to open
 const ConformanceClassChip = ({ url, label }: { url: string; label: string }) => {
-  const isLink = /^https?:\/\//i.test(url.trim()) && isSafeUrl(url);
+  const isLink = /^https?:\/\//i.test(url.trim());
   return (
     <Tooltip title={url} arrow>
       {isLink ? (
