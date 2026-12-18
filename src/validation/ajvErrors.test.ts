@@ -72,9 +72,21 @@ describe('ajvErrorToValidationError', () => {
       message: ": must have required property 'links'",
       path: '',
       keyword: 'required',
+      check: 'schema.required',
+      member: 'links',
       params: { missingProperty: 'links' },
       type: 'schema',
       section: 'collections',
     });
+  });
+
+  it('names the JSON type a type error found: from a verbose validator’s error, or the value given where it has none', () => {
+    const verbose = new Ajv({ allErrors: true, verbose: true });
+    const check = verbose.compile({ type: 'object', properties: { values: { type: 'string' } } });
+    check({ values: 180 });
+    expect(ajvErrorToValidationError(check.errors![0])).toMatchObject({ check: 'schema.type', member: 'number' });
+    const [quiet] = errorsOf({ type: 'object', properties: { values: { type: 'string' } } }, { values: 180 });
+    expect(ajvErrorToValidationError(quiet)).not.toHaveProperty('member');
+    expect(ajvErrorToValidationError(quiet, {}, [180])).toMatchObject({ check: 'schema.type', member: 'array' });
   });
 });

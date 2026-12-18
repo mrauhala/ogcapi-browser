@@ -100,7 +100,7 @@ describe('QueryResultValidator: a schema the app couldn’t load', () => {
       expect(await fresh.QueryResultValidator.getInstance().validate(POLYTOPE, 'application/json')).toEqual({
         matched: true,
         schemaName: 'CoverageJSON 1.0',
-        errors: [{ message: 'Failed to load schema: CoverageJSON 1.0', type: 'schema', severity: 'info', source: 'app' }],
+        errors: [{ check: 'app.fault', message: 'Failed to load schema: CoverageJSON 1.0', type: 'schema', severity: 'info', source: 'app' }],
       });
     } finally {
       vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(join('public', url), 'utf8')));

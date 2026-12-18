@@ -173,7 +173,7 @@ describe('validateLocationsResponse: a schema the app couldn’t load', () => {
       const fresh = await import('./locationsValidator');
       expect(await fresh.validateLocationsResponse({ type: 'FeatureCollection', features: [] }, GEOJSON)).toEqual({
         isValid: true,
-        errors: [{ message: `Failed to load schema: ${GEOJSON.name}`, type: 'schema', section: 'Locations', severity: 'info', source: 'app' }],
+        errors: [{ check: 'app.no-schema', message: `Failed to load schema: ${GEOJSON.name}`, type: 'schema', section: 'Locations', severity: 'info', source: 'app' }],
       });
     } finally {
       vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(join('public', url), 'utf8')));

@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { capturedGet, type CapturedResponse } from '../../api/capture';
 import { EDR, FEATURES1 } from '../../standards';
-import type { AuthCredentials, Link, ValidationError } from '../../types/api';
+import type { AuthCredentials, CheckedFinding, Link } from '../../types/api';
 
 // The server's API definition (service-desc), parsed
 export interface ServiceDescription {
@@ -49,8 +49,8 @@ export class NotADocumentError extends Error {}
 // YAML, is the server's to fix, but no SHALL says so: EDR leaves the API definition's language to the server
 // ("Other API definition languages may be used along with, or instead of OpenAPI"), so its B, "The content of that
 // response SHALL be an API Definition document", isn't shown broken. Anything else, a network error or a 401, may not
-// be the server's at all
-export function unavailable(error: unknown): ValidationError {
+// be the server's at all. What was checked is a request's, as for the landing page, but for a document that isn't one
+export function unavailable(error: unknown): CheckedFinding {
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;
   const notADocument = error instanceof WebPageError || error instanceof NotADocumentError;
   return {
@@ -60,6 +60,7 @@ export function unavailable(error: unknown): ValidationError {
     section: 'OpenAPI',
     schema: 'OpenAPI',
     keyword: 'unavailable',
+    check: status === 404 ? 'reach.not-found' : notADocument ? 'openapi.document' : status === 401 || status === 403 ? 'reach.auth' : status ? 'reach.failed' : 'reach.unreachable',
     severity: status === 404 ? 'error' : notADocument ? 'warning' : 'info',
     type: status || notADocument ? 'unknown' : 'network',
     ...(status === 404 ? { rule: [EDR.apiDefinitionSuccessA, FEATURES1.apiDefinitionOp] } : notADocument ? { rule: EDR.apiDefinitionSuccessB } : {}),

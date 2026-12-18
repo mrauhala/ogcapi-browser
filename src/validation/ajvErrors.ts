@@ -1,5 +1,6 @@
 import type { ErrorObject } from 'ajv';
-import type { ValidationError } from '../types/api';
+import type { CheckedFinding, ValidationError } from '../types/api';
+import { schemaCheck } from './checks';
 
 // Keywords that only say "a sub-schema failed"; the useful errors are the ones under them
 const UMBRELLA_KEYWORDS = new Set(['oneOf', 'anyOf', 'if', 'then', 'else']);
@@ -78,11 +79,14 @@ export function groupArrayItemErrors(errors: ErrorObject[]): ArrayItemErrors[] {
   return [...groups.values()];
 }
 
-export function ajvErrorToValidationError(error: ErrorObject, extra: Partial<ValidationError> = {}): ValidationError {
+// With what was checked, by its keyword, and the member at fault: data is the value at its place, which only a verbose
+// validator gives with the error
+export function ajvErrorToValidationError(error: ErrorObject, extra: Partial<ValidationError> = {}, data: unknown = error.data): CheckedFinding {
   return {
     message: `${error.instancePath}: ${error.message}`,
     path: error.instancePath,
     keyword: error.keyword,
+    ...schemaCheck(error.keyword, error.params, data),
     params: error.params,
     type: 'schema',
     ...extra,

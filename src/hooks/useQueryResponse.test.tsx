@@ -222,7 +222,7 @@ describe('useQueryResponse: a check that throws', () => {
     around.respond = () => json(FEATURES);
     await render().fetchQuery(POSITION);
     const { pane } = render();
-    expect(pane.validationErrors).toEqual([{ message: "The response couldn't be checked: can't compile schema", severity: 'info', source: 'app' }]);
+    expect(pane.validationErrors).toEqual([{ check: 'app.not-checked', message: "The response couldn't be checked: can't compile schema", severity: 'info', source: 'app' }]);
     expect(pane).toMatchObject({ validationSchemaName: null, error: null, data: FEATURES });
   });
 });

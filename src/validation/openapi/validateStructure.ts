@@ -1,6 +1,6 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import addFormats from 'ajv-formats';
-import type { ValidationError, ValidationResult } from '../../types/api';
+import type { CheckedFinding, ValidationError, ValidationResult } from '../../types/api';
 import { ajvErrorToValidationError, condenseAjvErrors } from '../ajvErrors';
 import { appFault, serviceValid } from '../severity';
 import { publicUrl } from '../../utils/publicUrl';
@@ -57,7 +57,7 @@ const MAX_NAMES = 6;
 // The same problem in many places is reported once: Meteogate's climate observations have 153
 // parameters without a schema. Says how many and which (by name when they have one), and keeps the
 // first one's path to navigate to.
-function summarizeRepeated(errors: ErrorObject[], doc: unknown, schemaName: string, rule: ValidationError['rule']): ValidationError[] {
+function summarizeRepeated(errors: ErrorObject[], doc: unknown, schemaName: string, rule: ValidationError['rule']): CheckedFinding[] {
   const groups = new Map<string, { kind: string; errors: ErrorObject[] }>();
   for (const error of errors) {
     // What the error is about: 'parameters' for /paths/~1a/get/parameters/0
@@ -69,13 +69,15 @@ function summarizeRepeated(errors: ErrorObject[], doc: unknown, schemaName: stri
   return [...groups.values()].map(({ kind, errors: group }) => {
     const [first] = group;
     const extra = { section: 'OpenAPI', schema: schemaName, severity: 'error' as const, rule };
-    if (group.length === 1) return ajvErrorToValidationError(first, extra);
+    // The value at its place, for the JSON type a type finding found: the validator isn't verbose
+    const data = resolvePointer(doc, first.instancePath);
+    if (group.length === 1) return ajvErrorToValidationError(first, extra, data);
     const names = [...new Set(group
       .map(error => (resolvePointer(doc, error.instancePath) as { name?: unknown } | undefined)?.name)
       .filter((name): name is string => typeof name === 'string'))];
     const which = names.length > 0 ? ` (${names.slice(0, MAX_NAMES).join(', ')}${names.length > MAX_NAMES ? ', …' : ''})` : '';
     return {
-      ...ajvErrorToValidationError(first, extra),
+      ...ajvErrorToValidationError(first, extra, data),
       message: `${group.length} ${kind}${which}: ${first.message}`,
     };
   });
@@ -83,8 +85,8 @@ function summarizeRepeated(errors: ErrorObject[], doc: unknown, schemaName: stri
 
 // What's said when the check of an API definition couldn't run, such as a schema the app couldn't load: the app's own
 // notice, which says nothing of the server
-export function uncheckedDefinition(error: unknown): ValidationError {
-  return appFault(`The API definition could not be checked (${error instanceof Error ? error.message : 'unknown error'})`, { section: 'OpenAPI', schema: 'OpenAPI', type: 'unknown' });
+export function uncheckedDefinition(error: unknown): CheckedFinding {
+  return appFault(`The API definition could not be checked (${error instanceof Error ? error.message : 'unknown error'})`, { section: 'OpenAPI', schema: 'OpenAPI', type: 'unknown', check: 'app.not-checked' });
 }
 
 // A result with this check of the API definition in place of the one before, and the service's verdict as it then
@@ -99,7 +101,7 @@ export function withOpenApiValidation(result: ValidationResult, section: NonNull
 export async function validateOpenApiStructure(
   doc: Record<string, unknown>,
   loadSchema: OasSchemaLoader = fetchSchema,
-): Promise<{ schemaName: string; errors: ValidationError[] }> {
+): Promise<{ schemaName: string; errors: CheckedFinding[] }> {
   const version = oasVersionOf(doc);
   if (!version) {
     const declared = doc.openapi ?? doc.swagger ?? 'unknown';
@@ -107,7 +109,7 @@ export async function validateOpenApiStructure(
       schemaName: 'OpenAPI',
       errors: [{
         message: `Only OpenAPI 3.0 and 3.1 can be validated; this document declares version ${declared}`,
-        section: 'OpenAPI', schema: 'OpenAPI', keyword: 'version', severity: 'info', type: 'schema',
+        section: 'OpenAPI', schema: 'OpenAPI', keyword: 'version', check: 'openapi.version', severity: 'info', type: 'schema',
       }],
     };
   }
@@ -126,7 +128,7 @@ export async function validateOpenApiStructure(
     schemaName,
     errors: [
       ...summarized.slice(0, MAX_ERRORS),
-      appFault(`+${summarized.length - MAX_ERRORS} more errors not shown`, { section: 'OpenAPI', schema: schemaName, keyword: 'truncated', type: 'schema' }),
+      appFault(`+${summarized.length - MAX_ERRORS} more errors not shown`, { section: 'OpenAPI', schema: schemaName, keyword: 'truncated', type: 'schema', check: 'app.truncated' }),
     ],
   };
 }

@@ -1,17 +1,17 @@
-import type { ValidationError, ValidationResult } from '../types/api';
+import type { CheckedFinding, ValidationError, ValidationResult } from '../types/api';
 
 // A fault in the app itself, such as a schema it couldn't load or a list it cut short: the app's own notice, which
 // says nothing of the server
 export const isAppFault = (error: Pick<ValidationError, 'source'>) => error.source === 'app';
 
 // A notice of the app's own, as each validator gives one. A note, so that anything that doesn't know the source still
-// counts it for nothing
-export const appFault = (message: string, extra: Partial<ValidationError> = {}): ValidationError => ({ ...extra, message, severity: 'info', source: 'app' });
+// counts it for nothing. What was checked is app.fault unless the notice says
+export const appFault = (message: string, extra: Partial<ValidationError> = {}): CheckedFinding => ({ check: 'app.fault', ...extra, message, severity: 'info', source: 'app' });
 
 // A check that threw: the app's own notice that what it was to check wasn't checked, and why. Not a pass, and nothing
 // against the server
-export const notChecked = (what: string, error: unknown, extra: Partial<ValidationError> = {}): ValidationError =>
-  appFault(`${what} couldn't be checked: ${error instanceof Error ? error.message : 'unknown error'}`, extra);
+export const notChecked = (what: string, error: unknown, extra: Partial<ValidationError> = {}): CheckedFinding =>
+  appFault(`${what} couldn't be checked: ${error instanceof Error ? error.message : 'unknown error'}`, { check: 'app.not-checked', ...extra });
 
 // Errors and warnings are problems; notes (info), passes and the app's own faults are listed but don't count against
 // the service

@@ -33,6 +33,7 @@ describe('conformanceClassFindings', () => {
     const uri = `${OGC}/ogcapi-common-1/1.0.conf/core`;
     expect(conformanceClassFindings([uri, `${OGC}/ogcapi-edr-1/1.0/conf/core`], [EDR(), COMMON1('none')])).toEqual([{
       title: 'Unknown Conformance Class',
+      check: 'conformance.class-uri',
       message: `"${uri}" isn't a conformance class: OGC API Common Part 1's are …/ogcapi-common-1/{version}/conf/{class}. So no OGC API Common Part 1 schema checked this API.`,
       type: 'unknown',
       section: 'conformance',

@@ -28,7 +28,7 @@ describe('SchemaValidator: faults in the app itself', () => {
     vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
     await validator.loadSchemaBasedOnConformance(EDR_1_2);
     for (const result of [await validator.validateCollections({}), await validator.validateLandingPage({}), await validator.validateConformance({})]) {
-      expect(result).toEqual({ valid: true, errors: [{ message: 'No schemas loaded. Validation skipped.', severity: 'info', source: 'app' }] });
+      expect(result).toEqual({ valid: true, errors: [{ check: 'app.no-schema', message: 'No schemas loaded. Validation skipped.', severity: 'info', source: 'app' }] });
       expect(result.errors!.filter(isProblem)).toEqual([]);
     }
   });

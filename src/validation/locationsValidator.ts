@@ -1,8 +1,9 @@
 import Ajv, { ValidateFunction } from 'ajv';
 import addFormats from 'ajv-formats';
 import { EDR, EDR11, EDR12, type DeclaredEdr } from '../standards';
-import type { Citation, ValidationError } from '../types/api';
+import type { CheckedFinding, Citation } from '../types/api';
 import { condenseAjvErrors, groupArrayItemErrors } from './ajvErrors';
+import { schemaCheck } from './checks';
 import { appFault } from './severity';
 import { publicUrl } from '../utils/publicUrl';
 
@@ -89,7 +90,7 @@ async function getValidator(schema: LocationsSchema): Promise<ValidateFunction |
 export async function validateLocationsResponse(
   data: unknown,
   schema: LocationsSchema,
-): Promise<{ isValid: boolean; errors: ValidationError[] }> {
+): Promise<{ isValid: boolean; errors: CheckedFinding[] }> {
   const displayName = schema.name;
   const rule = ruleOf(schema);
 
@@ -98,7 +99,7 @@ export async function validateLocationsResponse(
   if (!validator) {
     return {
       isValid: true,
-      errors: [appFault(`Failed to load schema: ${displayName}`, { type: 'schema', section: 'Locations' })],
+      errors: [appFault(`Failed to load schema: ${displayName}`, { type: 'schema', section: 'Locations', check: 'app.no-schema' })],
     };
   }
 
@@ -113,12 +114,13 @@ export async function validateLocationsResponse(
   const features = (data as { features?: unknown } | null)?.features;
   const featureCount = Array.isArray(features) ? features.length : undefined;
   const groups = groupArrayItemErrors(condenseAjvErrors(validator.errors || [], Infinity));
-  const errors: ValidationError[] = groups.map(({ error, genericPath, array, count }) => ({
+  const errors: CheckedFinding[] = groups.map(({ error, genericPath, array, count }) => ({
     message: count > 1
       ? `${genericPath}: ${error.message} (${count.toLocaleString('en')}${array === 'features' && featureCount ? ` of ${featureCount.toLocaleString('en')}` : ''} ${array})`
       : `${error.instancePath || ''}: ${error.message}`,
     path: error.instancePath || 'root',
     keyword: error.keyword,
+    ...schemaCheck(error.keyword, error.params, error.data),
     schema: displayName,
     section: 'Locations',
     type: 'schema' as const,

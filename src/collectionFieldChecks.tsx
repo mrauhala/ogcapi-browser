@@ -8,11 +8,12 @@ import { hasMapsSupport } from './api/maps';
 import { declaredClasses } from './query/declared';
 import { MAPS_CONF } from './query/mapOffer';
 import { collectionInfoLetter, EDR, FEATURES1, MAPS1, RECORDS1, type CitedEdr } from './standards';
-import { OGC_REL, type Citation, type ValidationError } from './types/api';
+import { OGC_REL, type CheckedFinding, type Citation } from './types/api';
 import TemporalExtent from './TemporalExtent';
 import VerticalExtent from './VerticalExtent';
 import { readTemporalExtent, type ExtentFault } from './utils/extents/temporal';
 import { readVerticalExtent } from './utils/extents/vertical';
+import { FIELD_CHECKS, type CheckId, type FieldName } from './validation/checks';
 import { collectionStandard, type CollectionStandard } from './validation/collectionStandard';
 import { Collection, normalizeHref } from './DataRetrievalAPI';
 
@@ -34,17 +35,18 @@ export interface Titles {
 }
 
 // What a check found, as Checks lists it: the field given, or what its standard says of it missing or wrong. A part of
-// the field (its extent's spatial part) is named by its number under the field's letter. Its rule is the check's
-// (undefined), another's, or none (null), as a note under a plain title cites nothing
+// the field (its extent's spatial part) is named by its number under the field's letter, and checked as its own (check).
+// Its rule is the check's (undefined), another's, or none (null), as a note under a plain title cites nothing
 interface Found {
   severity: 'pass' | 'info' | 'warning' | 'error';
   says: string;
   part?: { number?: number; name: string };
+  check?: CheckId;
   rule?: Cited | null;
 }
 
 export interface FieldCheck {
-  name: string;
+  name: FieldName;
   // What it's checked against; nothing where no standard of the collection's asks for it
   rule?: Cited;
   // The member of the collection it's about, where it isn't the name's: links, for a link the standard asks for
@@ -67,7 +69,7 @@ const notAsked = (says: string): Missing => ({ severity: 'info', says });
 const missingFound = ({ severity, says }: Missing): Found => ({ severity, says, ...(severity === 'info' ? { rule: null } : {}) });
 
 // A field: what it holds where it's given, and what its standard says where it isn't
-function field(name: string, rule: Cited | undefined, given: boolean, shown: () => ReactNode, missing: Missing, member?: string): FieldCheck {
+function field(name: FieldName, rule: Cited | undefined, given: boolean, shown: () => ReactNode, missing: Missing, member?: string): FieldCheck {
   return {
     name,
     rule,
@@ -185,7 +187,7 @@ function featuresChecks(collection: Collection, records: boolean): FieldCheck[] 
 
 // A link a standard asks for by its relation: given where one is named as the standard names it, by a URI (http or
 // https) or a safe CURIE, and wrong where its rule is cited and the link has only the bare name some servers use
-function relationField(name: string, rule: Cited | undefined, links: Collection['links'], rels: readonly string[], named: string): FieldCheck {
+function relationField(name: FieldName, rule: Cited | undefined, links: Collection['links'], rels: readonly string[], named: string): FieldCheck {
   const found = (Array.isArray(links) ? links : []).filter(link => typeof link?.rel === 'string' && rels.includes(link.rel));
   if (rule && found.length > 0 && !found.some(link => link.rel?.includes(':'))) {
     const says = `Its relation is “${found[0].rel}”, where the rule names ${named}.`;
@@ -290,7 +292,7 @@ const LEGACY_BBOX = 'Legacy bbox format';
 const spatialName = (rules: ExtentRules) => (rules.spatialRequired ? 'Spatial Extent (Mandatory)' : 'Spatial Extent (Optional)');
 
 // A part of the extent shown under a plain title: given, or what's wrong with it
-const partFound = (fault: ExtentFault | null, part: Found['part']): Found => ({ severity: fault?.severity ?? 'pass', says: fault?.says ?? GIVEN, part, rule: null });
+const partFound = (fault: ExtentFault | null, part: Found['part'], check: CheckId): Found => ({ severity: fault?.severity ?? 'pass', says: fault?.says ?? GIVEN, part, check, rule: null });
 
 // The extent, and its spatial, temporal and vertical parts numbered under its letter: what's found of each, and how
 // they're shown
@@ -306,13 +308,13 @@ function extentField(collection: Collection, rule: Cited | undefined, rules: Ext
   const vertical = extent.vertical ? readVerticalExtent(extent.vertical).fault : null;
   const found: Found[] = [
     { severity: 'pass', says: GIVEN },
-    spatialGiven ? { severity: 'pass', says: GIVEN, part: { number: 1, name: spatialName(rules) }, rule: null }
-      : { severity: rules.spatialRequired ? 'error' : 'info', says: rules.spatialRequired ? SPATIAL_REQUIRED : NO_SPATIAL, part: { number: 1, name: spatialName(rules) }, rule: null },
+    spatialGiven ? { severity: 'pass', says: GIVEN, part: { number: 1, name: spatialName(rules) }, check: 'fields.extent-spatial', rule: null }
+      : { severity: rules.spatialRequired ? 'error' : 'info', says: rules.spatialRequired ? SPATIAL_REQUIRED : NO_SPATIAL, part: { number: 1, name: spatialName(rules) }, check: 'fields.extent-spatial', rule: null },
     ...(spatialGiven && rules.bbox && !Array.isArray(bbox![0])
-      ? [{ severity: 'error' as const, says: `This collection uses a flat array format instead of ${rules.bbox.standard} array-of-bbox-arrays format.`, part: { name: LEGACY_BBOX }, rule: rules.bbox.rule }]
+      ? [{ severity: 'error' as const, says: `This collection uses a flat array format instead of ${rules.bbox.standard} array-of-bbox-arrays format.`, part: { name: LEGACY_BBOX }, check: 'fields.extent-bbox' as const, rule: rules.bbox.rule }]
       : []),
-    partFound(temporal, { number: 2, name: 'Temporal Extent (Optional)' }),
-    ...(extent.vertical ? [partFound(vertical, { number: 3, name: 'Vertical Extent (Optional)' })] : []),
+    partFound(temporal, { number: 2, name: 'Temporal Extent (Optional)' }, 'fields.extent-temporal'),
+    ...(extent.vertical ? [partFound(vertical, { number: 3, name: 'Vertical Extent (Optional)' }, 'fields.extent-vertical')] : []),
   ];
   return { name: 'EXTENT', rule, found, render: (title, number) => extentChecks(collection, title, number, rules) };
 }
@@ -412,13 +414,13 @@ export const titlesOf = (name: string, rule: Cited | undefined): Titles => ({
 
 // What the checks found of a collection's own document, as Checks lists them: each field and part under its title, with
 // the rule it rests on and where it is in the document, if it's there. A collection served under none of the standards
-// checked says so first
-export function collectionFieldFindings(collection: Collection, conformsTo: readonly string[] | null, version: CitedEdr['version']): ValidationError[] {
+// checked says so first. What each checked is its field's, or its part's
+export function collectionFieldFindings(collection: Collection, conformsTo: readonly string[] | null, version: CitedEdr['version']): CheckedFinding[] {
   const { standard, checks } = fieldChecksOf(collection, conformsTo, version);
   const has = (member: string) => Object.prototype.hasOwnProperty.call(collection, member);
   return [
-    ...(standard === 'other' ? [{ message: NOT_CHECKED, severity: 'info' as const, source: 'fields' as const }] : []),
-    ...checks.flatMap(({ check, letter }) => check.found.map((found): ValidationError => {
+    ...(standard === 'other' ? [{ message: NOT_CHECKED, severity: 'info' as const, source: 'fields' as const, check: 'fields.standard' as const }] : []),
+    ...checks.flatMap(({ check, letter }) => check.found.map((found): CheckedFinding => {
       const name = letter ? `${letter}: ${check.name}` : check.name;
       const title = !found.part ? name : found.part.number && letter ? `${letter}.${found.part.number}: ${found.part.name}` : found.part.name;
       const member = check.member ?? check.name.toLowerCase();
@@ -427,6 +429,7 @@ export function collectionFieldFindings(collection: Collection, conformsTo: read
         message: `${title}: ${found.says}`,
         severity: found.severity,
         source: 'fields',
+        check: found.check ?? FIELD_CHECKS[check.name],
         ...(has(member) ? { path: `/${member}` } : {}),
         ...(rule ? { rule } : {}),
       };
