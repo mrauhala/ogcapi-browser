@@ -31,6 +31,8 @@ const WORST_FIRST = ['error', 'warning', 'info', 'pass'] as const;
 // A finding about the data, and its line in Raw if it's about something there
 type DataNote = { message: string; line?: number; severity?: ValidationError['severity']; source?: ValidationError['source']; rule?: ValidationError['rule'] };
 const worstFirst = (notes: DataNote[]) => WORST_FIRST.flatMap(severity => notes.filter(note => (note.severity ?? 'info') === severity));
+// The notes with a section of their own, not the data's: about the collection, or a collection's own document
+const OWN_SECTIONS: readonly DataNote['source'][] = ['collection', 'fields', 'listing'];
 
 const Item = ({ icon, children, line, onClick }: { icon: ReactNode; children: ReactNode; line?: number; onClick?: () => void }) => (
   <Box component="li" sx={{ display: 'flex', gap: 1, alignItems: 'baseline', py: 0.25, fontSize: '0.8125rem', lineHeight: '18px' }}>
@@ -185,7 +187,10 @@ export default function ResponseChecks({ schemaName, schemaRule, checkedAs, find
         </Typography>
       )}
       {[
-        { heading: 'The data', notes: worstFirst(dataNotes.filter(note => note.source !== 'collection')) },
+        // A collection's own document: its fields, and against its entry in the list of collections
+        { heading: "The collection's fields", notes: worstFirst(dataNotes.filter(note => note.source === 'fields')) },
+        { heading: 'Against its entry in the list of collections', notes: worstFirst(dataNotes.filter(note => note.source === 'listing')) },
+        { heading: 'The data', notes: worstFirst(dataNotes.filter(note => !note.source || !OWN_SECTIONS.includes(note.source))) },
         { heading: `Against the collection${collectionId ? `: ${collectionId}` : ''}`, notes: worstFirst(dataNotes.filter(note => note.source === 'collection')) },
       ].filter(section => section.notes.length > 0).map((section, index) => (
         <Box key={section.heading}>

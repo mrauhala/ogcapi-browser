@@ -33,7 +33,7 @@ import { isMapRequest, notAnImage, readMapResponse, type ImageBytes } from './qu
 import { mapFindings } from './query/mapFindings';
 import { apiDocsParams } from './query/declared';
 import { useOpenApi } from './contexts/OpenApiContext';
-import { belongsToApi } from './hooks/useCitedEdr';
+import { belongsToApi, useCitedEdr } from './hooks/useCitedEdr';
 import { checkQueryUrlAgainstOpenApi } from './validation/openapi/checkQueryUrl';
 import { useRequestUrl } from './contexts/RequestUrlContext';
 import { useCollection } from './contexts/CollectionContext';
@@ -50,11 +50,15 @@ import { askedFormatFindings } from './requestFit/formatFit';
 import { askedParameterFindings } from './requestFit/parameterFit';
 import { isEdrGeojsonSchema } from './validation/locationsValidator';
 import { schemaRuleOf } from './QueryResultValidator';
+import { collectionFieldFindings } from './collectionFieldChecks';
+import { apiDocumentOf } from './validation/apiDocument';
+import { agreementFindings, listingEntryOf } from './validation/collectionAgreement';
+import { collectionStandard } from './validation/collectionStandard';
 import { shortUrl } from './query/requestUrl';
 import { collectionIdOf } from './query/requestLink';
 import { checksCount, responseTabs, shownTab, type ResponseTab } from './responseTabs';
 import type { ResponseDetails } from './api/sendRequest';
-import type { ValidationError } from './DataRetrievalAPI';
+import type { Collection, ValidationError } from './DataRetrievalAPI';
 import { useContentTypeDetection } from './hooks/useContentTypeDetection';
 import { useXSLTTransform } from './hooks/useXSLTTransform';
 import type { GeoJsonFeature } from './featureRows';
@@ -80,6 +84,8 @@ interface ResponsePaneProps {
   url: string;
   validationErrors?: ValidationError[];
   validationSchemaName?: string | null;
+  // What the schema's findings rest on, where its name doesn't say
+  validationSchemaRule?: ValidationError['rule'] | null;
   scrollToPath?: string;
 }
 
@@ -112,6 +118,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   url,
   validationErrors = [],
   validationSchemaName = null,
+  validationSchemaRule = null,
   scrollToPath,
 }) => {
   const theme = useTheme();
@@ -156,9 +163,26 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   // A data query's answer, against what it asked for: a success with a body. An error's body isn't data, and a stored
   // response has no status to say it's one. Its body is read as JSON whatever its Content-Type says, as the format is
   // judged by the body too
-  const { apiUrl, conformsTo } = useApi();
+  const { apiUrl, conformsTo, captured } = useApi();
   const answered = response !== null && response.status >= 200 && response.status < 300 && (Boolean(data) || imageUrl !== null);
   const bodyJson = useMemo(() => parsedJson ?? (answered && data && /^\s*\{/.test(data) ? jsonOrNull(data) : null), [parsedJson, answered, data]);
+
+  // A collection's own document of the loaded API, a success: its fields as the standard it's served under asks, as
+  // Show Validation checks its entry in the list, and against that entry, as the list came when the API was loaded
+  const { version: citedVersion } = useCitedEdr(url);
+  const apiDocument = useMemo(() => apiDocumentOf(url, apiUrl), [url, apiUrl]);
+  const listing = captured.collections;
+  const documentFindings = useMemo((): ValidationError[] => {
+    if (!answered || apiDocument?.kind !== 'collection' || typeof bodyJson !== 'object' || bodyJson === null || Array.isArray(bodyJson)) return [];
+    const collection = bodyJson as Collection;
+    const entry = listingEntryOf(listing?.text, apiDocument.id);
+    return [
+      ...collectionFieldFindings(collection, conformsTo, citedVersion),
+      ...(entry === undefined || !listing ? [] : agreementFindings(collection, entry, {
+        id: apiDocument.id, standard: collectionStandard(collection, conformsTo), documentUrl: url, listingUrl: listing.url,
+      })),
+    ];
+  }, [answered, apiDocument, bodyJson, listing, conformsTo, citedVersion, url]);
   const asked = useMemo((): { format: ValidationError[]; data: ValidationError[] } => {
     if (!answered) return { format: [], data: [] };
     const context = { url, collection: checkedAgainst };
@@ -241,8 +265,8 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   const { reading } = useResponseCells();
   // And whether a locations list names its locations, and the data the parameters asked for
   const coverageNotes = useMemo(
-    () => [...(coverage?.notes ?? []), ...cellFindings(reading), ...(locations ? locationIdFindings(locations) : []), ...asked.data],
-    [coverage, reading, locations, asked],
+    () => [...(coverage?.notes ?? []), ...cellFindings(reading), ...(locations ? locationIdFindings(locations) : []), ...asked.data, ...documentFindings],
+    [coverage, reading, locations, asked, documentFindings],
   );
   // The media type of what's checked as CoverageJSON, or of a locations list, and the format asked for. Checks is only
   // there with the response's details, and so its Content-Type
@@ -383,7 +407,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
         {!isLoading && response && tab === 'checks' && (
           <ResponseChecks
             schemaName={validationSchemaName}
-            schemaRule={schemaRuleOf(validationSchemaName)}
+            schemaRule={validationSchemaRule ?? schemaRuleOf(validationSchemaName)}
             checkedAs={validationSchemaName ? inheritedDomainType(parsedJson) : null}
             findings={validationErrors}
             lines={errorLineList}

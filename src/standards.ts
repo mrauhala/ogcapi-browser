@@ -124,6 +124,12 @@ export const EDR11 = {
   // A: 200. B: "The content of that response SHALL be based upon the schema collections.yaml."
   collectionsSuccessA: edr11('/req/collections/rc-md-success A', '_f4feeccd-73f3-12ec-2073-94497c2d622d', 'B.10'),
   collectionsSuccessB: edr11('/req/collections/rc-md-success B', '_bb033ef4-99d9-0a2e-b958-2e4ebfbb883c', 'B.10'),
+  // A collection's own document, /collections/{collectionId}. B: "The content of that response SHALL be based upon the
+  // schema collection.yaml." C: "The content of that response SHALL be consistent with the content for this resource
+  // collection in the /collections response. That is, the values for id, title, description and extent SHALL be
+  // identical."
+  collectionSuccessB: edr11('/req/collections/src-md-success B', '_7e57dd6b-466f-0e63-0ca0-331f898d150f', 'B.12'),
+  collectionSuccessC: edr11('/req/collections/src-md-success C', '_3c6a6863-946c-fb5a-853d-5075f7d371a9', 'B.12'),
   // "For each spatial resource collection, the extent property, if provided, SHALL provide bounding boxes that include
   // all spatial geometries and time intervals that include all temporal geometries in this collection."
   extent: edr11('/req/core/rc-extent A', '_257a3019-f56d-88a8-7456-9a7ff54b0a64', 'B.13'),
@@ -276,6 +282,9 @@ export const EDR12 = {
   conformanceSuccessB: edr12('/req/core/conformance-success B', '_b0fefc96-fd39-83e2-b0d5-cba067c33584', 'B.7'),
   collectionsSuccessA: edr12('/req/collections/rc-md-success A', '_bd3d9d06-d599-42b4-e73f-9511fb50fa59', 'B.10'),
   collectionsSuccessB: edr12('/req/collections/rc-md-success B', '_4e79031f-31fa-fb3e-90d0-fc813f1b7631', 'B.10'),
+  // B and C as in 1.1
+  collectionSuccessB: edr12('/req/collections/src-md-success B', '_a93bb0ac-4348-b139-31c0-832cf39d53be', 'B.12'),
+  collectionSuccessC: edr12('/req/collections/src-md-success C', '_704347b4-944a-9211-de49-51a7a37381b3', 'B.12'),
   // "… the extent property (if provided) SHALL specify bounding boxes …"
   extent: edr12('/req/core/rc-extent A', '_ee60137e-e925-1e6b-baf8-2eaf9c94139c', 'B.13'),
   // As 1.1's, and G is new: "Every Collection within a collections array SHALL have a data_queries parameter which
@@ -395,6 +404,8 @@ export const EDR = {
   conformanceSuccessA: both(EDR11.conformanceSuccessA, EDR12.conformanceSuccessA),
   collectionsSuccessA: both(EDR11.collectionsSuccessA, EDR12.collectionsSuccessA),
   collectionsSuccessB: both(EDR11.collectionsSuccessB, EDR12.collectionsSuccessB),
+  collectionSuccessB: both(EDR11.collectionSuccessB, EDR12.collectionSuccessB),
+  collectionSuccessC: both(EDR11.collectionSuccessC, EDR12.collectionSuccessC),
   extent: both(EDR11.extent, EDR12.extent),
   collectionId: both(EDR11.collectionInfoA, EDR12.collectionInfoA),
   collectionTitle: both(EDR11.collectionInfoB, EDR12.collectionInfoB),
@@ -524,6 +535,12 @@ export const FEATURES1 = {
   // extent whose spatial bbox is "type: array minItems: 1 items: … type: array oneOf: - minItems: 4 maxItems: 4 -
   // minItems: 6 maxItems: 6"
   collectionsSuccessB: features1('/req/core/fc-md-success B', 'req_core_fc-md-success'),
+  // A collection's own document, /collections/{collectionId}. B: "The content of that response SHALL be consistent with
+  // the content for this feature collection in the /collections response. That is, the values for id, title,
+  // description, extent and itemType SHALL be identical and links SHALL include all links included for this feature
+  // collection in the /collections response." Its note: "This requirement implies that the content of that response is
+  // based upon the OpenAPI 3.0 schema collection.yaml"
+  collectionSuccessB: features1('/req/core/sfc-md-success B', 'req_core_sfc-md-success'),
   // A: "For each feature collection included in the response, the links property of the collection SHALL include an
   // item for each supported encoding with a link to the features resource (relation: items)."
   collectionItemsLinks: features1('/req/core/fc-md-items-links A', 'req_core_fc-md-items-links'),
@@ -601,6 +618,10 @@ export const RECORDS1 = {
   // /req/records-api/catalog-response requirement." That schema "extends the collection.yaml schema defined in the OGC
   // API — Features — Part 1: Core standard", whose extent has a bbox of boxes
   catalogsResponseB: records1('/req/records-api/catalogs-response B', '_44df133b-a83d-5dff-4cff-97f094da86ad'),
+  // A catalog's own document, /collections/{collectionId}. A: "For an operation that selects a collection object, the
+  // body of the response SHALL contain a description of the catalog based upon the following schema fragment which
+  // extends the collection.yaml schema defined in the OGC API — Features — Part 1: Core standard"
+  catalogResponseA: records1('/req/records-api/catalog-response A', '_40a5a8a7-8034-c578-cd8d-6cafee862821'),
   // A: "A searchable endpoint SHALL support a Temporal Searching (datetime) parameter as defined in the OGC API — Features
   // — Part 1: Core Standard." B: "All references to the term "features" in the OGC API — Features — Part 1: Core Standard
   // SHALL be replaced by the term "records" or "local resources" as the context may indicate."
@@ -987,6 +1008,12 @@ const common2Unpublished = (requirement: string, anchor: string): Rule => ({ lab
 export const COMMON2_UNPUBLISHED = {
   // B: "The content of the response SHALL validate against the JSON schema collections.yaml."
   collectionsListSuccessB: common2Unpublished('/req/collections/collections-list-success B', '_3572a54e-a65e-18bf-1aa0-63ce7c1b70f9'),
+  // C: "The content of the Collection description resource response SHALL be consistent with the content for this
+  // collection in the /collections response, with the exception of links which can contain additional links in the
+  // response for the individual Collection description resource. That is, if a property is included in the response to
+  // the list of collections at /collections, the value for that property of the same collection … SHALL be identical for
+  // response for the Collection description resource (/collections/{collectionId})."
+  descriptionSuccessC: common2Unpublished('/req/collections/description-success C', '_ffe8d6fd-f32d-3532-8a20-b3bd1ae2786f'),
   // A: "Any additional dimension property added to the extent of a collection description SHALL contain an interval
   // property consisting of an array of one or more interval(s), where the first element describes the overall interval
   // where data is available for the collection, whereas any additional elements describe intervals encompassing

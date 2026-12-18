@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import SchemaValidator from './SchemaValidator';
-import { COMMON1, EDR12, FEATURES1, FEATURES2, MAPS1, RECORDS1 } from './standards';
+import SchemaValidator, { entrySchemaOf } from './SchemaValidator';
+import { COMMON1, EDR11, EDR12, FEATURES1, FEATURES2, MAPS1, RECORDS1 } from './standards';
 import { isProblem } from './validation/severity';
 import meteocore from './query/__fixtures__/meteocore-fmi-obs.json';
 import polytope from './validation/__fixtures__/polytope-edr-maps.json';
@@ -383,5 +383,85 @@ describe('SchemaValidator: conformance classes it can’t read, and what they le
     expect(await findingsFor(['https://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core', uri])).toEqual([
       `"${uri}" is a requirements class (/req/), not a conformance class (/conf/), which is what conformsTo lists.`,
     ]);
+  });
+});
+
+describe('SchemaValidator: a collection’s own document, against what its entry in the list is held to', () => {
+  const OGC = 'http://www.opengis.net/spec';
+  const read = (path: string) => JSON.parse(readFileSync(join('public/schemas/individual', path), 'utf8'));
+  const outcome = (result: { errors: Json[] | null; schemaResults?: unknown }) => ({
+    schemaResults: result.schemaResults,
+    found: (result.errors ?? []).map(error => [error.schema, error.path, error.severity ?? 'error', error.section]),
+  });
+
+  it('takes a collections schema’s part for one collection, through Records’ allOf, and none from Features Part 2’s', () => {
+    const edr = read('edr-p1-v1.2/collections.json');
+    expect(entrySchemaOf(edr)).toBe(edr.properties.collections.items);
+    const records = entrySchemaOf(read('records-p1-v1.0/catalogs.json'));
+    expect((records?.allOf as unknown[] | undefined)?.length).toBeGreaterThan(0);
+    expect(entrySchemaOf(read('features-p2-v1.0/collections.json'))).toBeNull();
+    expect(entrySchemaOf(undefined)).toBeNull();
+  });
+
+  it('holds Polytope’s map collection to Common Part 2’s and Maps’ schemas, and MeteoCore’s EDR one to EDR’s', async () => {
+    await validator.loadSchemaBasedOnConformance(polytope.conformsTo);
+    expect(outcome(await validator.validateCollection(copy(polytope.collections[0])))).toEqual({
+      schemaResults: [{ schema: 'OGC API Common Part 2: Collections (v1.0)', isValid: true }, { schema: 'OGC API Maps Part 1: Core (v1.0)', isValid: true }],
+      found: [],
+    });
+    const edr = await validator.validateCollection({ ...copy(meteocore), title: 5 });
+    expect(edr.schemaResults).toEqual([{ schema: 'OGC API EDR Part 1 v1.2', isValid: false }, { schema: 'OGC API Common Part 2: Collections (v1.0)', isValid: false }]);
+    expect(edr.errors?.filter(isProblem).map(error => [error.schema, error.path, error.rule])).toEqual([
+      ['OGC API EDR Part 1 v1.2', '/title', EDR12.collectionSuccessB],
+      ['OGC API Common Part 2: Collections (v1.0)', '/title', undefined],
+    ]);
+  });
+
+  it('rates its findings as the list’s, by their place in the collection: EDR 1.1’s temporal values and 1.2’s variables', async () => {
+    const collection = copy(meteocore) as Json;
+    collection.extent.temporal.values = ['R80/2026-12-10T18:00:00Z/PT1H'];
+    await validator.loadSchemaBasedOnConformance([`${OGC}/ogcapi-edr-1/1.1/conf/core`]);
+    const v11 = await validator.validateCollection(collection);
+    expect(v11.errors?.find(error => error.path === '/extent/temporal/values/0')).toMatchObject({ severity: 'info', section: 'Collection', rule: EDR11.collectionSuccessB });
+    expect(v11.valid).toBe(true);
+    delete collection.data_queries.position.link.variables.title;
+    await validator.loadSchemaBasedOnConformance([`${OGC}/ogcapi-edr-1/1.2/conf/core`]);
+    const v12 = await validator.validateCollection(collection);
+    expect(v12.errors?.map(error => [error.path, error.severity])).toEqual([['/data_queries/position/link/variables', 'info']]);
+    expect(v12.valid).toBe(true);
+  });
+
+  it('cites Maps for a dimension’s extent, Features 1 for a Features collection and Records for a catalog', async () => {
+    await validator.loadSchemaBasedOnConformance([`${OGC}/ogcapi-maps-1/1.0/conf/core`]);
+    const map = await validator.validateCollection({ id: 'm', links: [], extent: { temporalResolution: [], temporal: { interval: 'nope' } } });
+    const cited = (rule: unknown) => (rule === MAPS1.additionalDimensions ? 'Maps' : String(rule));
+    expect([...new Set(map.errors?.map(error => `${String(error.path).split('/').slice(0, 3).join('/')} ${cited(error.rule)}`))].sort())
+      .toEqual(['/extent/temporal undefined', '/extent/temporalResolution Maps']);
+    await validator.loadSchemaBasedOnConformance([`${OGC}/ogcapi-features-1/1.0/conf/core`]);
+    const features = await validator.validateCollection({ id: 'f', links: [], title: 5 });
+    expect(features.errors?.map(error => error.rule)).toEqual([FEATURES1.collectionSuccessB]);
+    await validator.loadSchemaBasedOnConformance([`${OGC}/ogcapi-records-1/1.0/conf/core`]);
+    const catalog = await validator.validateCollection({ id: 'c', links: [] });
+    expect(catalog.errors?.length).toBeGreaterThan(0);
+    expect(new Set(catalog.errors?.map(error => error.rule))).toEqual(new Set([RECORDS1.catalogResponseA]));
+  });
+
+  it('makes issues of what the assumed schema finds, as the list’s', async () => {
+    await validator.loadSchemaBasedOnConformance(undefined);
+    const result = await validator.validateCollection({ id: 'x', links: [] });
+    expect(result.schemaResults).toEqual([{ schema: 'OGC API EDR Part 1 v1.1 (not declared: assumed)', isValid: false }]);
+    expect(result.errors!.length).toBeGreaterThan(0);
+    expect(result.errors!.every(error => error.severity === 'warning')).toBe(true);
+  });
+
+  it('checks nothing against a schema with no part for a collection', async () => {
+    await validator.loadSchemaBasedOnConformance([`${OGC}/ogcapi-features-2/1.0/conf/crs`]);
+    expect(await validator.validateCollection({ id: 'x', links: [] })).toEqual({ valid: true, errors: null, schemaResults: undefined });
+  });
+
+  it('gives each schema’s rule for each document, by the name its results have', async () => {
+    await validator.loadSchemaBasedOnConformance([`${OGC}/ogcapi-edr-1/1.1/conf/core`]);
+    expect(validator.ruleOf('OGC API EDR Part 1 v1.1', 'collection')).toBe(EDR11.collectionSuccessB);
+    expect(validator.ruleOf('OGC API Common Part 2: Collections (v1.0)', 'collection')).toBeUndefined();
   });
 });

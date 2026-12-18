@@ -11,7 +11,8 @@ import ListItemText from '@mui/material/ListItemText';
 import Chip from '@mui/material/Chip';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import ExpandLess from '@mui/icons-material/ExpandLess';
-import { Vertical, normalizeVertical, formatVerticalInterval, formatVerticalValue, getOverallVerticalExtent, getVerticalUnit } from './DataRetrievalAPI';
+import { Vertical, formatVerticalInterval, formatVerticalValue, getOverallVerticalExtent, getVerticalUnit } from './DataRetrievalAPI';
+import { readVerticalExtent } from './utils/extents/vertical';
 
 interface VerticalExtentProps {
   vertical: Vertical | null | undefined;
@@ -27,41 +28,20 @@ const VerticalExtent: React.FC<VerticalExtentProps> = ({ vertical, collectionId,
     return subsection ?? "VERTICAL EXTENT";
   };
 
-  // If no vertical extent, show appropriate message. It's optional, and the data may have no levels: a note
-  if (!vertical) {
+  // None given is a note, as it's optional and the data may have none; one that can't be read an error; an empty one an issue
+  const { fault, extent } = readVerticalExtent(vertical);
+  if (fault) {
     return (
-      <Alert severity="info">
+      <Alert severity={fault.severity}>
         <AlertTitle>{getAlertTitle()}</AlertTitle>
-        No vertical extent information available for this collection. 
-        The collection may not have height/depth-dependent data or vertical metadata may be missing.
+        {fault.says}
       </Alert>
     );
   }
 
-  // Normalize the vertical extent
-  const normalizedVertical = normalizeVertical(vertical);
-  
-  if (!normalizedVertical) {
-    return (
-      <Alert severity="error">
-        <AlertTitle>{getAlertTitle()}</AlertTitle>
-        Invalid vertical extent format in collection metadata.
-      </Alert>
-    );
-  }
-
-  const { intervals, values, vrs } = normalizedVertical;
+  const { intervals, values, vrs } = extent;
   const hasIntervals = intervals.length > 0;
   const hasValues = values.length > 0;
-
-  if (!hasIntervals && !hasValues) {
-    return (
-      <Alert severity="warning">
-        <AlertTitle>{getAlertTitle()}</AlertTitle>
-        Vertical extent is defined but contains no valid intervals or values.
-      </Alert>
-    );
-  }
 
   // Get overall vertical coverage and unit
   const overallExtent = hasIntervals ? getOverallVerticalExtent(intervals) : null;

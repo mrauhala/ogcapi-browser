@@ -11,7 +11,8 @@ import ListItemText from '@mui/material/ListItemText';
 import Chip from '@mui/material/Chip';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import ExpandLess from '@mui/icons-material/ExpandLess';
-import { Temporal, normalizeTemporal, formatTemporalInterval, getOverallTemporalExtent } from './DataRetrievalAPI';
+import { Temporal, formatTemporalInterval, getOverallTemporalExtent } from './DataRetrievalAPI';
+import { readTemporalExtent } from './utils/extents/temporal';
 
 interface TemporalExtentProps {
   temporal: Temporal | null | undefined;
@@ -27,41 +28,20 @@ const TemporalExtent: React.FC<TemporalExtentProps> = ({ temporal, collectionId,
     return subsection ?? "TEMPORAL EXTENT";
   };
 
-  // If no temporal extent, show appropriate message. It's optional, and the data may have no time: a note
-  if (!temporal) {
+  // None given is a note, as it's optional and the data may have none; one that can't be read an error; an empty one an issue
+  const { fault, extent } = readTemporalExtent(temporal);
+  if (fault) {
     return (
-      <Alert severity="info">
+      <Alert severity={fault.severity}>
         <AlertTitle>{getAlertTitle()}</AlertTitle>
-        No temporal extent information available for this collection. 
-        The collection may not have time-dependent data or temporal metadata may be missing.
+        {fault.says}
       </Alert>
     );
   }
 
-  // Normalize the temporal extent
-  const normalizedTemporal = normalizeTemporal(temporal);
-  
-  if (!normalizedTemporal) {
-    return (
-      <Alert severity="error">
-        <AlertTitle>{getAlertTitle()}</AlertTitle>
-        Invalid temporal extent format in collection metadata.
-      </Alert>
-    );
-  }
-
-  const { intervals, values, trs } = normalizedTemporal;
+  const { intervals, values, trs } = extent;
   const hasIntervals = intervals.length > 0;
   const hasValues = values.length > 0;
-
-  if (!hasIntervals && !hasValues) {
-    return (
-      <Alert severity="warning">
-        <AlertTitle>{getAlertTitle()}</AlertTitle>
-        Temporal extent is defined but contains no valid intervals or values.
-      </Alert>
-    );
-  }
 
   // Get overall temporal coverage
   const overallExtent = hasIntervals ? getOverallTemporalExtent(intervals) : null;

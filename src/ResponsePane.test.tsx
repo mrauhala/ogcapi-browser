@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ResponsePane from './ResponsePane';
+import type { CapturedLoad } from './api/capture';
 import type { ResponseDetails } from './api/sendRequest';
 import { RequestUrlContext } from './contexts/RequestUrlContext';
 import type { Collection } from './types/api';
@@ -13,6 +14,8 @@ import maps from './query/__fixtures__/meteocore-map-responses.json';
 import checks from './query/__fixtures__/meteocore-map-checks.json';
 import { readImageBytes } from './query/mapResponse';
 import { buildOperationIndex } from './validation/openapi/operationIndex';
+import vedur from './validation/__fixtures__/vedur-collection-10min.json';
+import vedurListing from './validation/__fixtures__/vedur-collections-10min.json';
 
 // The open collection, which each test can set
 const open = vi.hoisted(() => ({ collection: null as Partial<Collection> | null }));
@@ -28,8 +31,8 @@ vi.mock('@mui/x-data-grid', async importOriginal => ({
 }));
 vi.mock('./contexts/OpenRequestContext', () => ({ useOpenRequest: () => ({ openRequest: () => {} }) }));
 // The loaded API, which declares EDR 1.2 and its EDR GeoJSON class, unless a test loads another
-const EDR_API = { apiUrl: 'https://api.example.com', conformsTo: ['https://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core', 'https://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/edr-geojson'] };
-const api = vi.hoisted(() => ({ loaded: null as { apiUrl: string; conformsTo: string[] } | null }));
+const EDR_API = { apiUrl: 'https://api.example.com', conformsTo: ['https://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core', 'https://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/edr-geojson'], captured: {} };
+const api = vi.hoisted(() => ({ loaded: null as { apiUrl: string; conformsTo: string[]; captured: CapturedLoad } | null }));
 vi.mock('./contexts/ApiContext', () => ({ useApi: () => api.loaded ?? EDR_API }));
 // The loaded API's docs, indexed, where a test gives them
 const docs = vi.hoisted(() => ({ index: null as unknown }));
@@ -488,7 +491,7 @@ describe('ResponsePane', () => {
     });
 
     it("counts a refusal's checks, against the loaded API's Maps classes, and not what the form expected", () => {
-      api.loaded = { apiUrl: 'https://meteocore.app.meteo.fi', conformsTo: checks.conformsTo };
+      api.loaded = { apiUrl: 'https://meteocore.app.meteo.fi', conformsTo: checks.conformsTo, captured: {} };
       open.collection = checks.collections.ifs as unknown as Collection;
       const refused = (name: 'vertical' | 'parameterUnknown' | 'contours') => {
         const { url, headers, body } = checks.responses[name];
@@ -524,7 +527,7 @@ describe('ResponsePane', () => {
         map({ image: bytes(RUN.start), response: { ...OK, contentType: 'image/png', headers: RUN.headers }, ...props }, url);
       const runUrl = RUN.url.replace(/%22/g, '"');
       const loaded = () => {
-        api.loaded = { apiUrl: 'https://meteocore.app.meteo.fi', conformsTo: checks.conformsTo };
+        api.loaded = { apiUrl: 'https://meteocore.app.meteo.fi', conformsTo: checks.conformsTo, captured: {} };
         open.collection = checks.collections.ifs as unknown as Collection;
       };
       const unload = () => {
@@ -700,5 +703,48 @@ describe('ResponsePane', () => {
     const html = render({ isLoading: true, response: OK, data: 'hello world', contentType: 'text/plain' });
     expect(tabNames(html)).toEqual([]);
     expect(html).not.toContain('hello world');
+  });
+});
+
+// Vedur's (IMO's) EDR 1.1 API: a collection's own document, sent from the request line, with its entry in the list of
+// collections as the load captured it. The two differ only in the rel of the link to the collection, a note
+describe('ResponsePane: a collection’s own document of the loaded API', () => {
+  const API = 'https://api.vedur.is/weather/rodeo';
+  const DOCUMENT = `${API}/collections/10min`;
+  const JSON_OK: ResponseDetails = { ...OK, contentType: 'application/json', headers: [{ name: 'content-type', value: 'application/json' }] };
+  const listing = (text: string | null) => ({ collections: { url: `${API}/collections`, response: JSON_OK, text, failure: null } });
+  const loaded = (captured: CapturedLoad) => ({ apiUrl: API, conformsTo: ['http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core'], captured });
+  const sent = (document: object, url = DOCUMENT, response = JSON_OK) =>
+    render({ url, data: JSON.stringify(document, null, 2), contentType: 'application/json', response }, url);
+  const withApi = <T,>(captured: CapturedLoad, run: () => T): T => {
+    api.loaded = loaded(captured);
+    try {
+      return run();
+    } finally {
+      api.loaded = null;
+    }
+  };
+
+  it('counts what its fields and its entry in the list are found to be on the Checks tab', () => {
+    // Its keywords left out, a SHOULD: the issue, beside the note on its link
+    withApi(listing(JSON.stringify(vedurListing)), () => {
+      expect(sent(vedur)).toContain('>1 issue<');
+      // A title that isn't the list's, which EDR asks to be the same
+      expect(sent({ ...vedur, title: 'Ten minutes' })).toContain('>1 error<');
+      expect(sent({ ...vedur, keywords: ['weather'] })).toContain('>2 notes<');
+    });
+  });
+
+  it('checks its fields with no list to compare it with', () => {
+    withApi({}, () => expect(sent({ ...vedur, title: 'Ten minutes' })).toContain('>1 issue<'));
+    withApi(listing('not json'), () => expect(sent({ ...vedur, keywords: ['weather'] })).not.toMatch(/>\d+ (issue|note|error)s?</));
+  });
+
+  it('checks nothing of the kind for another document, another API’s, or a failure', () => {
+    withApi(listing(JSON.stringify(vedurListing)), () => {
+      expect(sent(vedur, `${DOCUMENT}/items`)).not.toMatch(/>\d+ (issue|note|error)s?</);
+      expect(sent(vedur, 'https://other.example/collections/10min')).not.toMatch(/>\d+ (issue|note|error)s?</);
+      expect(sent(vedur, DOCUMENT, { ...JSON_OK, status: 404, statusText: 'Not Found' })).not.toMatch(/>\d+ (issue|note|error)s?</);
+    });
   });
 });
