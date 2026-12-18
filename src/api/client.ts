@@ -9,7 +9,7 @@ import { makeRoomForWireTiming } from './responseSizes';
 import { pickOpenApiLink } from '../validation/openapi/loadServiceDescription';
 import { classifyDataLinks, dataLinkUrls, hasCollectionsList } from './landingPageLinks';
 import { COMMON1, EDR, FEATURES1, MAPS1 } from '../standards';
-import { isProblem, serviceValid } from '../validation/severity';
+import { isProblem, notChecked, serviceValid } from '../validation/severity';
 
 // The landing page's URL: at {root}/, as OGC API Common has it, or at the root as given; with f=json unless f is set
 export function landingUrlOf(apiUrl: string, atRoot: boolean): string {
@@ -348,6 +348,8 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       console.log(`Landing page validation result: ${landingPageValidation.valid ? 'Valid' : 'Invalid'}`);
     } catch (error) {
       console.warn('Error validating landing page, continuing:', error);
+      // A check that threw is the app's own fault: not checked, which is neither a pass nor anything against the server
+      landingPageValidation = { valid: true, errors: [notChecked('The landing page', error, { section: 'landing page', type: 'unknown' })] };
     }
 
     const data = response.data;
@@ -413,7 +415,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       console.log(`Loaded schema count: ${validator.getLoadedSchemaCount()}`);
     } catch (error) {
       console.warn('Error validating collections, continuing:', error);
-      // Continue even if validation fails
+      collectionsValidation = { valid: true, errors: [notChecked('The list of collections', error, { section: 'collections', type: 'unknown' })] };
     }
 
     // Step 8: Validate conformance response if we fetched it
@@ -429,7 +431,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
         console.log(`Conformance validation result: ${conformanceValidation.valid ? 'Valid' : 'Invalid'}`);
       } catch (error) {
         console.warn('Error validating conformance, continuing:', error);
-        // Continue even if validation fails
+        conformanceValidation = { valid: true, errors: [notChecked('The conformance declaration', error, { section: 'conformance', type: 'unknown' })] };
       }
     } else if (conformanceError) {
       // If we failed to fetch conformance, include that error in validation

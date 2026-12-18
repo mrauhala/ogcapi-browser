@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionPane from './CollectionPane';
@@ -7,6 +8,9 @@ import { words } from './coverage/cellsTestData';
 const state = vi.hoisted(() => ({
   selected: null as unknown,
   locations: null as unknown,
+  // How the list of locations stands, and asking for it again
+  load: { status: 'idle', error: null } as { status: string; error: string | null },
+  retry: vi.fn(),
   validation: {} as unknown,
   license: null as unknown,
   collections: [] as unknown[],
@@ -17,15 +21,16 @@ const state = vi.hoisted(() => ({
 vi.mock('./contexts/ApiContext', () => ({ useApi: () => ({ apiUrl: 'https://a.example', license: state.license }) }));
 vi.mock('./contexts/CollectionContext', () => ({ useCollection: () => ({ collections: state.collections, selectedCollection: state.selected, locationFeatures: state.locations, setSelectedFeature: () => {} }) }));
 vi.mock('./contexts/GeoJsonLayerContext', () => ({ useGeoJsonLayers: () => ({ geoJsonLayers: [], setGeoJsonLayers: () => {} }) }));
-vi.mock('./contexts/OpenCollectionContext', () => ({ useOpenCollection: () => ({ openSerial: 1, openCollection: state.open }) }));
+vi.mock('./contexts/OpenCollectionContext', () => ({ useOpenCollection: () => ({ openSerial: 1, openCollection: state.open, locations: state.load, retryLocations: state.retry }) }));
 vi.mock('./contexts/PanesContext', () => ({ usePanes: () => ({ isMobile: state.isMobile, showMap: () => {}, showPane: () => {} }) }));
 vi.mock('./contexts/QueryBuilderContext', () => ({ useQueryBuilder: () => ({}) }));
-// As it is, but keeping what a labelled button does when pressed, which the server renderer leaves out
+// As it is, but keeping what a button does when pressed, by its label or its text, which the server renderer leaves out
 vi.mock('@mui/material/Button', async importOriginal => {
   const { default: Button } = await importOriginal<typeof import('@mui/material/Button')>();
   return {
-    default: (props: { 'aria-label'?: string; onClick?: () => void }) => {
-      if (props['aria-label']) state.clicks[props['aria-label']] = props.onClick!;
+    default: (props: { 'aria-label'?: string; onClick?: () => void; children?: ReactNode }) => {
+      const label = props['aria-label'] ?? (typeof props.children === 'string' ? props.children : undefined);
+      if (label && props.onClick) state.clicks[label] = props.onClick;
       return <Button {...props} />;
     },
   };
@@ -50,6 +55,8 @@ const render = (collection: unknown, validation: ValidationResult = { isValid: t
 describe('CollectionPane', () => {
   beforeEach(() => {
     state.locations = null;
+    state.load = { status: 'idle', error: null };
+    state.retry.mockClear();
     state.license = null;
     state.collections = [];
     state.isMobile = false;
@@ -289,13 +296,36 @@ describe('CollectionPane', () => {
     expect(render(both)).toContain('the query builder (position items map)');
   });
 
-  it('lists the locations once they are in', () => {
+  describe('the locations', () => {
     const locations = { position: { link: { href: 'https://a.example/p', rel: 'data' } }, locations: { link: { href: 'https://a.example/collections/one/locations', rel: 'data' } } };
     const collection = { ...edr, data_queries: locations };
-    expect(render(collection)).not.toContain('locations<');
-    state.locations = [{}, {}, {}];
-    expect(render(collection)).toContain('3 locations');
-    expect(render(edr)).not.toContain('3 locations');
+
+    it('lists the locations once they are in', () => {
+      state.load = { status: 'loading', error: null };
+      expect(render(collection)).not.toContain('locations<');
+      state.locations = [{}, {}, {}];
+      state.load = { status: 'ready', error: null };
+      expect(render(collection)).toContain('3 locations');
+      expect(render(edr)).not.toContain('3 locations');
+    });
+
+    it('says they are on their way', () => {
+      state.load = { status: 'loading', error: null };
+      expect(words(render(collection))).toContain('Loading locations…');
+      expect(words(render(edr))).not.toContain('Loading locations');
+    });
+
+    it('says why they couldn’t be loaded, and asks for them again on Try again', () => {
+      state.load = { status: 'error', error: '500 Internal Server Error' };
+      const html = render(collection);
+      expect(words(html)).toContain("Couldn't load the locations: 500 Internal Server Error Try again");
+      expect(html).toContain('MuiAlert-colorError');
+      expect(html).not.toContain('Loading locations');
+      state.clicks['Try again']();
+      expect(state.retry).toHaveBeenCalledTimes(1);
+      state.load = { status: 'error', error: 'no response' };
+      expect(words(render(collection))).toContain("Couldn't load the locations: no response");
+    });
   });
 
   it('keeps the validation details closed at first', () => {

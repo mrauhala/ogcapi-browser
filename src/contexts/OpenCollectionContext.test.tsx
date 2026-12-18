@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosError, type AxiosResponse } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { AuthCredentials, Collection } from '../types/api';
@@ -14,12 +14,19 @@ const around = vi.hoisted(() => ({
   // The credentials saved, by URL, and the map's GeoJSON layers as set
   credentialsFor: (() => undefined) as (url: string) => AuthCredentials | undefined,
   geoJsonLayers: [] as GeoJsonLayer[],
+  // The locations as set
+  locationFeatures: undefined as unknown,
 }));
+// The provider's state, kept from one render to the next, as React keeps it. Its effects follow the open collection,
+// which these tests set by opening one
+const store = vi.hoisted(() => ({ slots: [] as unknown[], next: 0 }));
+vi.mock('react', async importOriginal => (await import('../hooks/storedHooks')).storedHooks(await importOriginal(), store, { effects: false }));
 const nothing = () => {};
 vi.mock('./CollectionContext', () => ({
   useCollection: () => ({
     selectedCollection: around.selectedCollection, setSelectedCollection: nothing, setSelectedFeature: nothing,
-    setCollectionUrl: around.setCollectionUrl, setSelectedCollectionExtents: nothing, setLocationFeatures: nothing,
+    setCollectionUrl: around.setCollectionUrl, setSelectedCollectionExtents: nothing,
+    setLocationFeatures: (features: unknown) => { around.locationFeatures = features; },
   }),
 }));
 vi.mock('./GeoJsonLayerContext', () => ({
@@ -57,9 +64,14 @@ function Report({ onSeen }: { onSeen: (seen: Seen) => void }) {
 
 function provided(): Seen {
   let seen: Seen | undefined;
+  store.next = 0;
   renderToStaticMarkup(<OpenCollectionProvider><Report onSeen={value => { seen = value; }} /></OpenCollectionProvider>);
   return seen!;
 }
+
+beforeEach(() => {
+  store.slots = [];
+});
 
 describe('OpenCollectionProvider', () => {
   beforeEach(() => {
@@ -150,5 +162,83 @@ describe('opening a collection with a credential saved for its API', () => {
       ['Own', 'DUMMYKEY1234', 'api-key'],
       ['Elsewhere', undefined, undefined],
     ]);
+  });
+});
+
+// The Location field and the collection pane say how the list stands: on its way, in, or why it isn't
+describe('the open collection’s locations', () => {
+  const LOCATIONS = 'https://api.test/edr/collections/c/locations';
+  const withLocations = { id: 'c', links: [], extent: {}, data_queries: { locations: { link: { href: LOCATIONS, rel: 'data' } } } } as unknown as Collection;
+  const answer = (status: number, statusText: string, data: unknown) => ({ status, statusText, data, headers: {}, config: {} }) as AxiosResponse;
+  const failed = (status: number, statusText: string) =>
+    new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_RESPONSE', undefined, {}, answer(status, statusText, { detail: 'down' }));
+  const LISTED = answer(200, 'OK', { type: 'FeatureCollection', features: [{ id: 'a' }, { id: 'b' }] });
+  const settled = () => new Promise(resolve => setTimeout(resolve));
+
+  beforeEach(() => {
+    around.locationFeatures = undefined;
+    around.credentialsFor = () => undefined;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('are loading until they come, and then listed', async () => {
+    let give!: (response: AxiosResponse) => void;
+    vi.spyOn(axios, 'get').mockImplementation(() => new Promise(resolve => { give = resolve; }));
+    expect(provided().locations).toEqual({ status: 'idle', error: null });
+    const opening = provided().openCollection(withLocations);
+    expect(provided().locations).toEqual({ status: 'loading', error: null });
+    give(LISTED);
+    await opening;
+    expect(provided().locations).toEqual({ status: 'ready', error: null });
+    expect(around.locationFeatures).toEqual([{ id: 'a' }, { id: 'b' }]);
+  });
+
+  it('say the status the server answered a failed list with, with its reason where one came', async () => {
+    vi.spyOn(axios, 'get').mockRejectedValue(failed(500, 'Internal Server Error'));
+    await provided().openCollection(withLocations);
+    expect(provided().locations).toEqual({ status: 'error', error: '500 Internal Server Error' });
+    // Not an empty list: none was set
+    expect(around.locationFeatures).toBeNull();
+
+    // HTTP/2 has no reason phrase
+    store.slots = [];
+    vi.spyOn(axios, 'get').mockRejectedValue(failed(503, ''));
+    await provided().openCollection({ ...withLocations });
+    expect(provided().locations).toEqual({ status: 'error', error: '503' });
+  });
+
+  it('say so where no response came, and where the answer isn’t GeoJSON', async () => {
+    vi.spyOn(axios, 'get').mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK', undefined, {}));
+    await provided().openCollection(withLocations);
+    expect(provided().locations).toEqual({ status: 'error', error: 'no response' });
+
+    store.slots = [];
+    vi.spyOn(axios, 'get').mockResolvedValue(answer(200, 'OK', '<html>Hello</html>'));
+    await provided().openCollection({ ...withLocations });
+    expect(provided().locations).toEqual({ status: 'error', error: '200 OK, but not GeoJSON' });
+  });
+
+  it('are asked for again, the same request, on Try again', async () => {
+    const get = vi.spyOn(axios, 'get').mockRejectedValueOnce(failed(500, 'Internal Server Error')).mockResolvedValueOnce(LISTED);
+    await provided().openCollection(withLocations);
+    expect(provided().locations.status).toBe('error');
+    provided().retryLocations();
+    expect(provided().locations).toEqual({ status: 'loading', error: null });
+    await settled();
+    expect(provided().locations).toEqual({ status: 'ready', error: null });
+    expect(around.locationFeatures).toEqual([{ id: 'a' }, { id: 'b' }]);
+    expect(get.mock.calls.map(([url]) => url)).toEqual([`${LOCATIONS}?f=json`, `${LOCATIONS}?f=json`]);
+  });
+
+  it('of a collection no longer open say nothing when they fail', async () => {
+    let fail!: (error: unknown) => void;
+    vi.spyOn(axios, 'get').mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    const opening = provided().openCollection(withLocations);
+    // One without a locations query
+    void provided().openCollection(IFS);
+    expect(provided().locations).toEqual({ status: 'idle', error: null });
+    fail(failed(500, 'Internal Server Error'));
+    await opening;
+    expect(provided().locations).toEqual({ status: 'idle', error: null });
   });
 });

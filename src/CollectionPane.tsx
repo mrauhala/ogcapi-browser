@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Collapse from '@mui/material/Collapse';
@@ -10,6 +11,7 @@ import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUp from '@mui/icons-material/KeyboardArrowUp';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { adjacentCollection } from './collections/openingCollection';
 import CollectionChecks from './CollectionChecks';
 import { CollectionAbout, CollectionDescription, aboutCollection, aboutSummary } from './CollectionInfo';
@@ -127,10 +129,38 @@ function CollectionNav({ collection }: { collection: Collection }) {
   );
 }
 
+// The collection's locations, under its queries: on their way, failed, with why and a way to ask again, or listed
+function CollectionLocations() {
+  const { locationFeatures, setSelectedFeature } = useCollection();
+  const { locations, retryLocations } = useOpenCollection();
+  const { showMap } = usePanes();
+  if (locations.status === 'loading') {
+    return <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>Loading locations…</Typography>;
+  }
+  if (locations.status === 'error') {
+    return (
+      <Alert severity="error" sx={{ mt: 1 }}
+        action={<Button color="inherit" size="small" startIcon={<RefreshIcon />} onClick={retryLocations} sx={{ whiteSpace: 'nowrap' }}>Try again</Button>}>
+        Couldn't load the locations: {locations.error}
+      </Alert>
+    );
+  }
+  if (!locationFeatures) return null;
+  return (
+    <Box sx={{ mt: 1 }}>
+      <LocationFeatureList
+        features={locationFeatures}
+        onFeatureSelect={feature => {
+          setSelectedFeature(feature);
+          showMap();
+        }}
+      />
+    </Box>
+  );
+}
+
 function OpenCollection({ collection }: { collection: Collection }) {
   const { license } = useApi();
-  const { locationFeatures, setSelectedFeature } = useCollection();
-  const { showMap } = usePanes();
   const { validationResult } = useValidation();
   const queryState = useQueryBuilder();
   const [showAbout, setShowAbout] = useState(false);
@@ -194,17 +224,7 @@ function OpenCollection({ collection }: { collection: Collection }) {
             <MapsPanel collection={collection} queryState={queryState} />
           )}
 
-          {hasLocationQuery(collection) && locationFeatures && (
-            <Box sx={{ mt: 1 }}>
-              <LocationFeatureList
-                features={locationFeatures}
-                onFeatureSelect={feature => {
-                  setSelectedFeature(feature);
-                  showMap();
-                }}
-              />
-            </Box>
-          )}
+          {hasLocationQuery(collection) && <CollectionLocations />}
         </Box>
 
         <Button

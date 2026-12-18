@@ -548,6 +548,11 @@ and on the map. Pick a location in the **Location** field, in the list, on the m
 request is then for that location's data, with the data fields. With no location picked, the
 request lists the locations, and only **Time** is offered, as a filter.
 
+While the list loads, the **Location** field and the collection pane say **Loading locations…**;
+once it is in, the field says **N listed**. A list that could not be loaded says why, such as
+**Couldn't load the locations: 500 Internal Server Error**, or **no response** where none came. The
+collection pane then offers **Try again**.
+
 **Instances.** The **Instance** field lists the collection's instances, such as model runs, latest
 first. After you pick one, a second row, **Query on the instance**, offers the instance's own
 queries, and the fields describe the instance.
@@ -964,7 +969,8 @@ Each list starts with errors, then issues, notes and passes. A finding about a p
 has a **line N** link to it in Raw.
 
 When no check applies, the tab says **No schema applies to this response, so there was nothing to
-check it against.**
+check it against.** A check that could not run says so under **The format**, such as **The response
+couldn't be checked: …**, as the application's own fault, not counted against the server.
 
 ### 9.3 Citations
 
@@ -1055,7 +1061,8 @@ The validation shield in the top bar shows the result:
 - **Validation Results** (with **N issues** when there are problems) lists a row for **Landing
   Page**, **Collections** and **Conformance**, then **Locations** when a locations list was
   validated, and **API definition (OpenAPI)** when the API has an OpenAPI document. A row is green
-  when valid, orange with problems and grey when not checked.
+  when valid, orange with problems and grey when not checked, such as when a schema did not load or
+  a check could not run. The finding says why, such as **The landing page couldn't be checked: …**.
 - The findings follow, grouped by schema and collection. Each has its JSON path, its rating chip, its
   message and what the response held. Click a finding to open the response in the Response pane at
   that place.

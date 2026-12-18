@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { executeLocationQuery, getLocationQueryUrl, hasLocationQuery } from '../DataRetrievalAPI';
+import { executeLocationQuery, getLocationQueryUrl, hasLocationQuery, locationsFailure } from '../DataRetrievalAPI';
 import { collectionUrlOf, extentsOf, geoJsonLayersOf, withLocationsValidation, withoutLocationsValidation } from '../collections/openingCollection';
-import type { Collection } from '../types/api';
+import type { Collection, LocationQueryResult } from '../types/api';
 import { detectEdrVersion } from '../standards';
 import { locationsSchemaFor, validateLocationsResponse } from '../validation/locationsValidator';
 import { useApi } from './ApiContext';
@@ -12,6 +12,15 @@ import { useQueryBuilder } from './QueryBuilderContext';
 import { useService } from './ServiceContext';
 import { useValidation } from './ValidationContext';
 
+// How the open collection's locations list stands: none to load, on its way, in (as locationFeatures), or failed, with
+// why: the status the server answered with, or no response
+export interface LocationsLoad {
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  error: string | null;
+}
+
+const NO_LOCATIONS: LocationsLoad = { status: 'idle', error: null };
+
 interface OpenCollectionContextValue {
   // Opening the open one again does nothing. Resolves once its locations are in, which a request being
   // opened waits for. The collection itself, not its ID: an API under test can repeat or leave those out
@@ -21,6 +30,9 @@ interface OpenCollectionContextValue {
   leaveQuery: () => void;
   // A new number per open, so that what's shown for a collection can start afresh
   openSerial: number;
+  locations: LocationsLoad;
+  // Asks for the open collection's locations again, as after a failure
+  retryLocations: () => void;
 }
 
 const OpenCollectionContext = createContext<OpenCollectionContextValue | null>(null);
@@ -36,6 +48,7 @@ export function OpenCollectionProvider({ children }: { children: ReactNode }) {
   const { datetime, resetQueryState, selectDataQuery } = useQueryBuilder();
 
   const [openSerial, setOpenSerial] = useState(0);
+  const [locations, setLocations] = useState<LocationsLoad>(NO_LOCATIONS);
 
   // What's open by now, for a response that arrives after the app has moved on. Also follows a new API
   // being loaded, which closes it without coming through here.
@@ -47,10 +60,44 @@ export function OpenCollectionProvider({ children }: { children: ReactNode }) {
   // Its locations and what they were found to be are only the open collection's
   const clearLocations = useCallback(() => {
     setLocationFeatures(null);
+    setLocations(NO_LOCATIONS);
     setValidationResult(withoutLocationsValidation);
     setEndpointUrls(prev => ({ ...prev, locations: undefined }));
     setRawResponses(prev => ({ ...prev, locations: undefined }));
   }, [setLocationFeatures, setValidationResult, setEndpointUrls, setRawResponses]);
+
+  // A collection's locations, if it has a locations query, and what they're found to be. A list that doesn't come says
+  // why, rather than looking empty
+  const loadLocations = useCallback(async (collection: Collection) => {
+    const locationsUrl = hasLocationQuery(collection) ? getLocationQueryUrl(collection) : null;
+    if (!locationsUrl) return;
+    setLocations({ status: 'loading', error: null });
+    let list: LocationQueryResult;
+    try {
+      // The server names where its locations are, which needn't be the API's own host
+      list = await executeLocationQuery(locationsUrl, getAuthCredentials(locationsUrl));
+    } catch (error) {
+      console.error('Error executing location query:', error);
+      if (openRef.current === collection) setLocations({ status: 'error', error: locationsFailure(error) });
+      return;
+    }
+    if (openRef.current !== collection) return;
+    setLocationFeatures(list.features);
+    setLocations({ status: 'ready', error: null });
+
+    // Doesn't hold anything up
+    const edrVersion = detectEdrVersion(conformsTo);
+    if (edrVersion) {
+      // EDR's own GeoJSON if the API declares that class, a GeoJSON FeatureCollection if not
+      const schema = locationsSchemaFor(conformsTo, edrVersion);
+      validateLocationsResponse(list, schema).then(validation => {
+        if (openRef.current !== collection) return;
+        setValidationResult(prev => withLocationsValidation(prev, validation, schema.name));
+        setEndpointUrls(prev => ({ ...prev, locations: locationsUrl }));
+        setRawResponses(prev => ({ ...prev, locations: list }));
+      });
+    }
+  }, [conformsTo, getAuthCredentials, setLocationFeatures, setValidationResult, setEndpointUrls, setRawResponses]);
 
   const openCollection = useCallback(async (collection: Collection) => {
     if (openRef.current === collection) return;
@@ -67,31 +114,14 @@ export function OpenCollectionProvider({ children }: { children: ReactNode }) {
     setSelectedCollectionExtents(extentsOf(collection));
     clearLocations();
 
-    const locationsUrl = hasLocationQuery(collection) ? getLocationQueryUrl(collection) : null;
-    if (!locationsUrl) return;
-    try {
-      // The server names where its locations are, which needn't be the API's own host
-      const locations = await executeLocationQuery(locationsUrl, getAuthCredentials(locationsUrl));
-      if (openRef.current !== collection || !locations?.features) return;
-      setLocationFeatures(locations.features);
-
-      // Doesn't hold anything up
-      const edrVersion = detectEdrVersion(conformsTo);
-      if (edrVersion) {
-        // EDR's own GeoJSON if the API declares that class, a GeoJSON FeatureCollection if not
-        const schema = locationsSchemaFor(conformsTo, edrVersion);
-        validateLocationsResponse(locations, schema).then(validation => {
-          if (openRef.current !== collection) return;
-          setValidationResult(prev => withLocationsValidation(prev, validation, schema.name));
-          setEndpointUrls(prev => ({ ...prev, locations: locationsUrl }));
-          setRawResponses(prev => ({ ...prev, locations }));
-        });
-      }
-    } catch (error) {
-      console.error('Error executing location query:', error);
-    }
+    await loadLocations(collection);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiUrl, conformsTo, datetime]);
+  }, [apiUrl, datetime, loadLocations]);
+
+  // The same request again, for the collection still open
+  const retryLocations = useCallback(() => {
+    if (openRef.current) void loadLocations(openRef.current);
+  }, [loadLocations]);
 
   const closeCollection = useCallback(() => {
     openRef.current = null;
@@ -122,7 +152,7 @@ export function OpenCollectionProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datetime]);
 
-  const value = useMemo(() => ({ openCollection, closeCollection, leaveQuery, openSerial }), [openCollection, closeCollection, leaveQuery, openSerial]);
+  const value = useMemo(() => ({ openCollection, closeCollection, leaveQuery, openSerial, locations, retryLocations }), [openCollection, closeCollection, leaveQuery, openSerial, locations, retryLocations]);
   return <OpenCollectionContext.Provider value={value}>{children}</OpenCollectionContext.Provider>;
 }
 
