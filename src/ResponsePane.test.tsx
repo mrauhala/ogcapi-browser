@@ -270,7 +270,7 @@ describe('ResponsePane', () => {
     const html = render({ data: JSON.stringify({ ...JSON.parse(COVERAGE), fails: true }), contentType: 'application/prs.coverage+json', response: OK });
     expect(selectedTab(html)).toBe('Data');
     expect(html).toContain('The app failed to read this response as coverage data (Invalid array length). That&#x27;s a fault in the app, not a finding about the response. Raw has it as it came.');
-    expect(html).toContain('>Show Raw<');
+    expect(html).toContain('>Show raw<');
     expect(html).not.toContain('Transforming');
     expect(error).toHaveBeenCalledWith('summarizeCoverage failed on this response:', expect.any(Error));
     error.mockRestore();

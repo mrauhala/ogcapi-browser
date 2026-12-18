@@ -99,7 +99,7 @@ const TemporalExtent: React.FC<TemporalExtentProps> = ({ temporal, collectionId,
           onClick={() => setShowDetails(!showDetails)}
           startIcon={showDetails ? <ExpandLess /> : <ExpandMore />}
         >
-          {showDetails ? 'Hide Details' : 'Show Details'}
+          {showDetails ? 'Hide details' : 'Show details'}
         </Button>
 
         {/* Detailed information */}

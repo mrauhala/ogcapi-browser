@@ -318,7 +318,6 @@ export class SchemaValidator {
   public async loadSchemaBasedOnConformance(conformsTo?: string[]): Promise<boolean> {
     this.conformsTo = conformsTo ?? [];
     if (!conformsTo || conformsTo.length === 0) {
-      console.log('🎯 No conformance classes provided, defaulting to EDR Part 1 v1.1 schema');
       // Clear existing schemas before loading default
       this.loadedSchemas.clear();
       this.validators.clear();
@@ -326,19 +325,16 @@ export class SchemaValidator {
       return this.loadSingleSchema('edr-p1-v1.1');
     }
 
-    console.log(`🎯 Analyzing ${conformsTo.length} conformance classes...`);
     
     // Find all matching schemas
     const matchingSchemas: SchemaConfig[] = [];
     for (const config of SCHEMA_CONFIGS) {
       if (conformsTo.some(url => url.endsWith(config.conformancePattern))) {
         matchingSchemas.push(config);
-        console.log(`   ✓ Found: ${config.displayName}`);
       }
     }
 
     if (matchingSchemas.length === 0) {
-      console.log('🎯 No matching conformance classes found, defaulting to EDR Part 1 v1.1 schema');
       // Clear existing schemas before loading default
       this.loadedSchemas.clear();
       this.validators.clear();
@@ -347,24 +343,20 @@ export class SchemaValidator {
     }
 
     // Clear existing schemas to ensure only matching schemas are loaded
-    console.log(`🧹 Clearing previously loaded schemas...`);
     this.loadedSchemas.clear();
     this.validators.clear();
     this.assumed = false;
 
     // Load all matching schemas
-    console.log(`📥 Loading ${matchingSchemas.length} schema(s)...`);
     let allSuccess = true;
     
     for (const config of matchingSchemas) {
       const success = await this.loadSingleSchema(config.type);
       if (!success) {
-        console.warn(`   ⚠️  Failed to load ${config.displayName}`);
         allSuccess = false;
       }
     }
 
-    console.log(`✅ Schema loading complete. ${this.loadedSchemas.size} schema(s) ready for validation.`);
     return allSuccess;
   }
 
@@ -374,12 +366,10 @@ export class SchemaValidator {
   private async loadSingleSchema(schemaType: SchemaType): Promise<boolean> {
     const config = SCHEMA_CONFIGS.find(c => c.type === schemaType);
     if (!config) {
-      console.error(`❌ Unknown schema type: ${schemaType}`);
       return false;
     }
 
     try {
-      console.log(`   📥 Loading ${config.displayName} individual schemas...`);
       
       const schemaSet: SchemaSet = {};
       const validatorSet: ValidatorSet = {};
@@ -392,12 +382,11 @@ export class SchemaValidator {
           if (response.ok) {
             schemaSet.landingPage = await response.json();
             validatorSet.landingPage = this.ajv.compile(schemaSet.landingPage);
-            console.log(`      ✓ Landing page schema loaded`);
             loadedCount++;
           }
-        } catch (error) {
-          console.warn(`      ⚠️  Failed to load landing page schema:`, error);
-        }
+        } catch {
+      // Not logged: the app shows the outcome itself
+    }
       }
 
       // Load collections schema if available
@@ -407,12 +396,11 @@ export class SchemaValidator {
           if (response.ok) {
             schemaSet.collections = await response.json();
             validatorSet.collections = this.ajv.compile(schemaSet.collections);
-            console.log(`      ✓ Collections schema loaded`);
             loadedCount++;
           }
-        } catch (error) {
-          console.warn(`      ⚠️  Failed to load collections schema:`, error);
-        }
+        } catch {
+      // Not logged: the app shows the outcome itself
+    }
       }
 
       // Load conformance schema if available
@@ -422,12 +410,11 @@ export class SchemaValidator {
           if (response.ok) {
             schemaSet.conformance = await response.json();
             validatorSet.conformance = this.ajv.compile(schemaSet.conformance);
-            console.log(`      ✓ Conformance schema loaded`);
             loadedCount++;
           }
-        } catch (error) {
-          console.warn(`      ⚠️  Failed to load conformance schema:`, error);
-        }
+        } catch {
+      // Not logged: the app shows the outcome itself
+    }
       }
 
       if (loadedCount === 0) {
@@ -438,7 +425,6 @@ export class SchemaValidator {
       this.loadedSchemas.set(schemaType, schemaSet);
       this.validators.set(schemaType, validatorSet);
 
-      console.log(`   ✅ ${config.displayName}: ${loadedCount} schema(s) loaded`);
       return true;
 
     } catch (error) {
@@ -459,13 +445,6 @@ export class SchemaValidator {
   }> {
     if (this.validators.size === 0) return NOTHING_LOADED();
 
-    console.log(`\n🔍 Validating collections against ${this.validators.size} schema(s)...`);
-    const schemaNames = Array.from(this.validators.keys()).map(type => {
-      const config = SCHEMA_CONFIGS.find(c => c.type === type);
-      return config?.displayName || type;
-    }).join(', ');
-    console.log(`   Schemas: ${schemaNames}\n`);
-    
     let overallValid = true;
     const allErrors: any[] = [];
     const collectionErrors: { [collectionId: string]: any[] } = {};
@@ -521,10 +500,7 @@ export class SchemaValidator {
           isValid: isValid
         });
 
-        if (errors.length === 0) {
-          console.log(`   ✅ ${displayName}: Valid`);
-        } else {
-          console.warn(`   ❌ ${displayName}: Validation FAILED`);
+        if (errors.length > 0) {
           if (!isValid) overallValid = false;
 
           // Group errors by collection and tag each error with collectionId
@@ -544,15 +520,6 @@ export class SchemaValidator {
             }
           });
 
-          // Log first few errors for this schema
-          console.warn(`      Errors from ${displayName}:`);
-          errors.slice(0, 3).forEach((err: any) => {
-            console.warn(`        • ${err.message}`);
-          });
-          if (errors.length > 3) {
-            console.warn(`        ... and ${errors.length - 3} more errors`);
-          }
-
           allErrors.push(...errors);
         }
       } catch (error) {
@@ -561,12 +528,6 @@ export class SchemaValidator {
         allErrors.push(this.couldNotCheck(displayName, error, { schemaType }));
       }
     });
-
-    if (overallValid) {
-      console.log(`\n✅ All validations passed!\n`);
-    } else {
-      console.warn(`\n⚠️  Validation completed with ${allErrors.length} error(s) across ${this.validators.size} schema(s)\n`);
-    }
 
     return {
       valid: overallValid,
@@ -656,7 +617,6 @@ export class SchemaValidator {
   }> {
     if (this.validators.size === 0) return NOTHING_LOADED();
 
-    console.log(`🔍 Validating landing page against ${this.validators.size} schema(s)...`);
 
     let overallValid = true;
     const allErrors: any[] = [];
@@ -679,10 +639,7 @@ export class SchemaValidator {
           isValid: isValid
         });
         
-        if (isValid) {
-          console.log(`   ✅ ${displayName}: Valid`);
-        } else {
-          console.warn(`   ⚠️  ${displayName}: Validation issues found`);
+        if (!isValid) {
           overallValid = false;
           
           if (validatorSet.landingPage.errors) {
@@ -723,7 +680,6 @@ export class SchemaValidator {
   }> {
     if (this.validators.size === 0) return NOTHING_LOADED();
 
-    console.log(`🔍 Validating conformance against ${this.validators.size} schema(s)...`);
 
     let overallValid = true;
     const allErrors: any[] = [];
@@ -746,10 +702,7 @@ export class SchemaValidator {
           isValid: isValid
         });
         
-        if (isValid) {
-          console.log(`   ✅ ${displayName}: Valid`);
-        } else {
-          console.warn(`   ⚠️  ${displayName}: Validation issues found`);
+        if (!isValid) {
           overallValid = false;
           
           if (validatorSet.conformance.errors) {

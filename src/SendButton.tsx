@@ -73,7 +73,7 @@ const SendButton: React.FC<SendButtonProps> = ({ issues, summary, disabled = fal
               else onSend();
             }}
             startIcon={summary.needsAttention ? <WarningAmberIcon /> : undefined}
-            sx={{ flexShrink: 0, height: 36, whiteSpace: 'nowrap', textTransform: 'none' }}
+            sx={{ flexShrink: 0, height: 36, whiteSpace: 'nowrap' }}
           >
             Send
             {/* A finger has no use for it */}

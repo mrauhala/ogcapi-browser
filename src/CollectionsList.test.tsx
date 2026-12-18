@@ -153,7 +153,7 @@ describe('CollectionsList', () => {
     state.selected = collection;
     const html = render();
     expect(html).toContain('First collection');
-    expect(html).not.toContain('Show Validation');
+    expect(html).not.toContain('Show validation');
     expect(html).not.toContain('Data Query');
   });
 

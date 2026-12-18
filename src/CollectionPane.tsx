@@ -234,7 +234,7 @@ function OpenCollection({ collection }: { collection: Collection }) {
           endIcon={showChecks ? <ExpandLess /> : <ExpandMore />}
           sx={{ mt: 2 }}
         >
-          {showChecks ? 'Hide Validation' : 'Show Validation'}
+          {showChecks ? 'Hide validation' : 'Show validation'}
         </Button>
       </Box>
 

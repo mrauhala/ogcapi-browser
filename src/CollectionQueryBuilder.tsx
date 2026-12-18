@@ -124,7 +124,7 @@ function CoordsValue({ error, warning }: { error: boolean; warning: boolean }) {
   return (
     <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'flex-start' }}>
       <Box sx={{ flex: 1, minWidth: 0 }}><ParamText name="coords" placeholder="Draw on the map, or type WKT" error={error} warning={warning} /></Box>
-      {isMobile && <Button variant="outlined" onClick={showMap} sx={{ flexShrink: 0, height: 40, textTransform: 'none' }}>Map</Button>}
+      {isMobile && <Button variant="outlined" onClick={showMap} sx={{ flexShrink: 0, height: 40 }}>Map</Button>}
     </Box>
   );
 }

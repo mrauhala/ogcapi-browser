@@ -27,7 +27,6 @@ export function zoomToExtents(view: View, extents: Bbox[]): void {
     ...fromLonLat([maxEast, maxNorth])
   ];
   if (!overallExtent.every(coord => isFinite(coord)) || overallExtent[0] === overallExtent[2] || overallExtent[1] === overallExtent[3]) {
-    console.warn('Extent is invalid or has no area (point or line), skipping zoom');
     return;
   }
 
@@ -50,7 +49,6 @@ export function zoomToLocations(view: View, extent: number[]): void {
   if (!extent.every(coord => isFinite(coord))) return;
 
   if (extent[0] === extent[2] || extent[1] === extent[3]) {
-    console.warn('Location extent has no area (point), using center with zoom instead of fit');
     view.setCenter([(extent[0] + extent[2]) / 2, (extent[1] + extent[3]) / 2]);
     view.setZoom(10);
     return;

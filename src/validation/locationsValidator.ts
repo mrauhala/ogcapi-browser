@@ -105,7 +105,6 @@ export async function validateLocationsResponse(
   const isValid = validator(data) as boolean;
 
   if (isValid) {
-    console.log(`✅ ${displayName}: Valid`);
     return { isValid: true, errors: [] };
   }
 
@@ -126,6 +125,5 @@ export async function validateLocationsResponse(
     rule,
   }));
 
-  console.warn(`❌ ${displayName}: ${validator.errors?.length ?? 0} validation error(s) in ${errors.length} group(s)`);
   return { isValid: false, errors };
 }

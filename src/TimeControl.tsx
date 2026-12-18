@@ -114,7 +114,7 @@ const TimeControl: React.FC<TimeControlProps> = ({ temporal, queryState }) => {
                 setStartDatetime(start.format('YYYY-MM-DDTHH:mm:ss[Z]'));
                 setEndDatetime(end.format('YYYY-MM-DDTHH:mm:ss[Z]'));
               }}
-              sx={{ fontSize: '0.7rem', py: 0.25, px: 1, minWidth: 'auto', textTransform: 'none' }}
+              sx={{ fontSize: '0.7rem', py: 0.25, px: 1, minWidth: 'auto' }}
             >
               {preset.label}
             </Button>
@@ -125,7 +125,7 @@ const TimeControl: React.FC<TimeControlProps> = ({ temporal, queryState }) => {
   }, [temporal, setStartDatetime, setEndDatetime]);
 
   const clearButton = tc.hasTime && (
-    <Button size="small" onClick={tc.clearTime} sx={{ textTransform: 'none', fontSize: '0.8rem' }}>
+    <Button size="small" onClick={tc.clearTime} sx={{ fontSize: '0.8rem' }}>
       Clear time
     </Button>
   );

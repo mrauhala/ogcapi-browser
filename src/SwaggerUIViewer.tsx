@@ -39,7 +39,7 @@ const SwaggerUIViewer: React.FC<SwaggerUIViewerProps> = ({ serviceDescUrl, servi
         sx={{ mt: 1, mr: 1 }}
         size="small"
       >
-        View API Docs
+        View API docs
       </Button>
 
       <Dialog

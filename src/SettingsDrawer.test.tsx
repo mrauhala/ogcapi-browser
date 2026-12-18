@@ -1,13 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import SettingsDrawer from './SettingsDrawer';
+import SettingsDrawer, { USER_MANUAL_URL } from './SettingsDrawer';
 import type { CustomService } from './types/CustomService';
 
 // The drawer in place rather than in a portal, which the server doesn't render, and what the dialog is given
 const dialog = vi.hoisted(() => ({ props: null as null | { open: boolean; service: CustomService | null; onSave: (service: CustomService) => void } }));
 vi.mock('@mui/material/Drawer', () => ({
   default: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div>{children}</div> : null),
+}));
+// Buttons as plain elements that keep their props, so a click can be made without a browser
+const buttons = vi.hoisted(() => ({ list: [] as Array<{ children?: ReactNode; href?: string; target?: string; rel?: string; onClick?: () => void }> }));
+vi.mock('@mui/material/Button', () => ({
+  default: (props: (typeof buttons.list)[number]) => {
+    buttons.list.push(props);
+    return props.href ? <a href={props.href} target={props.target} rel={props.rel}>{props.children}</a> : <button>{props.children}</button>;
+  },
 }));
 vi.mock('./ServiceDialog', () => ({
   default: (props: NonNullable<typeof dialog.props>) => {
@@ -19,11 +27,11 @@ vi.mock('./ServiceDialog', () => ({
 const NOTE = 'Not an http(s) URL, so no credentials are sent';
 
 function render(customServices: CustomService[]) {
-  const handlers = { onAddService: vi.fn(), onUpdateService: vi.fn(), onServiceSelect: vi.fn() };
+  buttons.list = [];
+  const handlers = { onAddService: vi.fn(), onUpdateService: vi.fn(), onServiceSelect: vi.fn(), onShowShortcuts: vi.fn(), onClose: vi.fn() };
   const html = renderToStaticMarkup(
     <SettingsDrawer
       open
-      onClose={() => {}}
       themeMode="dark"
       onThemeModeChange={() => {}}
       customServices={customServices}
@@ -59,5 +67,21 @@ describe('SettingsDrawer', () => {
     expect(onAddService).toHaveBeenCalledWith(added);
     expect(onServiceSelect).toHaveBeenCalledWith('https://api.b.test/edr');
     expect(onUpdateService).not.toHaveBeenCalled();
+  });
+
+  it('has a Help section, with the user manual opening in a new tab', () => {
+    const { html } = render([]);
+    expect(html).toContain('>HELP<');
+    expect(html).toContain(`<a href="${USER_MANUAL_URL}" target="_blank" rel="noopener noreferrer">User manual</a>`);
+    expect(USER_MANUAL_URL).toBe('https://github.com/mrauhala/ogcapi-browser/blob/main/docs/user-manual.md');
+  });
+
+  it('opens the keyboard shortcuts as it closes itself', () => {
+    const { onShowShortcuts, onClose } = render([]);
+    const entry = buttons.list.find(button => button.children === 'Keyboard shortcuts' || (Array.isArray(button.children) && button.children.includes('Keyboard shortcuts')));
+    expect(entry).toBeDefined();
+    entry!.onClick!();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onShowShortcuts).toHaveBeenCalledTimes(1);
   });
 });

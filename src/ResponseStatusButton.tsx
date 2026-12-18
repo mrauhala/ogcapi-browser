@@ -37,14 +37,14 @@ export default function ResponseStatusButton({ response, isLoading, hasError, se
           color={hasError ? 'error' : isLoading || cancelled ? 'inherit' : 'success'}
           startIcon={isLoading ? <CircularProgress size={14} color="inherit" /> : undefined}
           onClick={onClick}
-          sx={{ flexShrink: 0, whiteSpace: 'nowrap', textTransform: 'none', fontVariantNumeric: 'tabular-nums' }}
+          sx={{ flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
         >
           {label}
         </Button>
       </Tooltip>
       {isLoading && onCancel && (
         <Tooltip title="Stop the request">
-          <Button size="small" variant="outlined" color="inherit" onClick={onCancel} sx={{ flexShrink: 0, whiteSpace: 'nowrap', textTransform: 'none', borderColor: 'divider' }}>
+          <Button size="small" variant="outlined" color="inherit" onClick={onCancel} sx={{ flexShrink: 0, whiteSpace: 'nowrap', borderColor: 'divider' }}>
             Cancel
           </Button>
         </Tooltip>

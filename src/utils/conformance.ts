@@ -57,8 +57,7 @@ export function formatConformanceClass(url: string): string | null {
       .join(' ');
 
     return `OGC API - ${formattedStandard} - Part ${partNum}: ${formattedConfName} (v${version})`;
-  } catch (error) {
-    console.warn('Error formatting conformance class:', error);
+  } catch {
     return null;
   }
 }

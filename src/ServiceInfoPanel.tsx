@@ -242,7 +242,7 @@ const ServiceInfoPanel = () => {
                   onClick={() => setShowValidationDetails(!showValidationDetails)}
                   sx={{ mt: 1 }}
                 >
-                  {showValidationDetails ? 'Hide Details' : 'Show Details'}
+                  {showValidationDetails ? 'Hide details' : 'Show details'}
                 </Button>
               )}
             </Box>

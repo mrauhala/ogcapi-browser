@@ -117,9 +117,9 @@ export function expandCustomDimensionValues(dimension: CustomDimension | null | 
               values.push(String(maxVal));
             }
           }
-        } catch (error) {
-          console.warn('Error processing custom dimension interval:', interval, error);
-        }
+        } catch {
+      // Not logged: the app shows the outcome itself
+    }
       }
     }
 
@@ -131,8 +131,8 @@ export function expandCustomDimensionValues(dimension: CustomDimension | null | 
       } else {
         values.sort();
       }
-    } catch (error) {
-      console.warn('Error sorting custom dimension values:', error);
+    } catch {
+      // Not logged: the app shows the outcome itself
     }
 
   } catch (error) {

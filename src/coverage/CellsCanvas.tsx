@@ -234,7 +234,7 @@ export default function CellsCanvas({ readoutBelow }: { readoutBelow: boolean })
   };
 
   if (!picture) return null;
-  const small = { minWidth: 28, height: 26, px: 0.75, lineHeight: 1, textTransform: 'none' } as const;
+  const small = { minWidth: 28, height: 26, px: 0.75, lineHeight: 1 } as const;
   const nothingToDraw = picture.figures.numbers === 0;
 
   return (

@@ -114,7 +114,6 @@ export class QueryResultValidator {
       return { matched: false };
     }
 
-    console.log(`🔍 Query result matched schema: ${schema.displayName}`);
 
     // Parse JSON data
     let parsed: unknown;
@@ -143,7 +142,6 @@ export class QueryResultValidator {
     const isValid = validator(schema.asRead ? schema.asRead(parsed) : parsed);
 
     if (isValid) {
-      console.log(`✅ ${schema.displayName}: Valid`);
       return { matched: true, schemaName: schema.displayName, valid: true, errors: [] };
     }
 
@@ -157,7 +155,6 @@ export class QueryResultValidator {
       type: 'schema' as const,
     }));
 
-    console.warn(`❌ ${schema.displayName}: ${errors.length} validation error(s)`);
     return { matched: true, schemaName: schema.displayName, valid: false, errors };
   }
 
