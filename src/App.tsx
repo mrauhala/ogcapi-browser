@@ -3,9 +3,9 @@ import TopMenu from './TopMenu';
 import { CustomService } from './types/CustomService';
 import React, { lazy, Suspense, useState, useMemo, useEffect, useCallback } from 'react';
 import KeyboardShortcutsHelp from './KeyboardShortcutsHelp';
-import { buttonOverrides } from './theme';
+import { appTheme } from './theme';
 import Box from '@mui/material/Box';
-import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 
 // Lazy-loaded components (not needed for first paint)
@@ -149,38 +149,7 @@ function AppContent({ customServices, setCustomServices }: AppContentProps) {
     return themeMode;
   }, [themeMode, prefersDarkMode]);
 
-  // Create theme based on actual mode
-  const theme = useMemo(
-    () =>
-      createTheme({
-        palette: {
-          mode: actualMode,
-        },
-        components: {
-          ...buttonOverrides,
-          // Drawers and full-screen dialogs touch the screen's edges: keep their content clear of
-          // notches, the home indicator and gesture bars (the --safe-* variables in index.css)
-          MuiDrawer: {
-            styleOverrides: {
-              paper: ({ ownerState }) => ({
-                paddingTop: ownerState.anchor === 'bottom' ? undefined : 'var(--safe-top)',
-                paddingRight: ownerState.anchor === 'left' ? undefined : 'var(--safe-right)',
-                paddingBottom: ownerState.anchor === 'top' ? undefined : 'var(--safe-bottom)',
-                paddingLeft: ownerState.anchor === 'right' ? undefined : 'var(--safe-left)',
-              }),
-            },
-          },
-          MuiDialog: {
-            styleOverrides: {
-              paperFullScreen: {
-                padding: 'var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)',
-              },
-            },
-          },
-        },
-      }),
-    [actualMode]
-  );
+  const theme = useMemo(() => appTheme(actualMode), [actualMode]);
 
   // Phones show one pane at a time, with the others covering the map
   const isMobile = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
