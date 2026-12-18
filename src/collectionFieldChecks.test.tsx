@@ -24,8 +24,8 @@ const SEVERITY: Record<string, string> = { Success: 'pass', Error: 'error', Warn
 const shown = (collection: object, conformsTo: string[]) => {
   api.conformsTo = conformsTo;
   const html = renderToStaticMarkup(<CollectionChecks collection={collection as Collection} validationResult={{ isValid: true, errors: null }} />);
-  const markup = html.replace(/<style[^>]*>.*?<\/style>/g, '');
-  return [...markup.matchAll(/class="[^"]*MuiAlert-color(\w+)[^"]*".*?class="[^"]*MuiAlertTitle-root[^"]*"[^>]*>([^<]*)/g)].map(([, color, title]) => [SEVERITY[color], title.trim()]);
+  // By their class attributes, which the styles' rules beside them don't have
+  return [...html.matchAll(/class="[^"]*MuiAlert-color(\w+)[^"]*".*?class="[^"]*MuiAlertTitle-root[^"]*"[^>]*>([^<]*)/g)].map(([, color, title]) => [SEVERITY[color], title.trim()]);
 };
 const findings = (collection: object, conformsTo: string[]) =>
   collectionFieldFindings(collection as Collection, conformsTo, conformsTo === EDR_1_2 ? '1.2' : '1.1');
