@@ -346,6 +346,9 @@ function AppContent({ customServices, setCustomServices }: AppContentProps) {
                   response={responsePane.response}
                   isLoading={responsePane.isLoading}
                   hasError={responsePane.error !== null}
+                  sentAt={responsePane.sentAt}
+                  onCancel={responsePane.onCancel}
+                  cancelled={responsePane.cancelledAfterMs !== null}
                   onClick={showResponse}
                 />
               )}

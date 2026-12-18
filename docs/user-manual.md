@@ -156,7 +156,9 @@ The request bar holds the request that **Send** sends. Its method is always `GET
 - **Copy as:** copies the request as a **URL** or a **curl command**.
 - **Share:** copies a link that reopens the request in the application.
 - With the Response pane closed, a button after these shows the last response's status, time and
-  size. Click it to open the Response pane.
+  size. Click it to open the Response pane. While a request waits for its response, the button
+  counts the seconds, such as **Waiting… 12 s**, and **Cancel** beside it stops the request. The
+  button then says **Cancelled**.
 
 A URL that does not start with `http://` or `https://` is shown in red, and **Send**, **Copy as** and
 **Share** are disabled.
@@ -642,6 +644,9 @@ tooltip lists them. On a touch screen, a tap lists them first, with **Send anywa
 
 Opening a shared link or following a URL never sends a request.
 
+While the request waits for its response, the Response pane counts the seconds, and **Cancel** stops
+it. See [8.1](#81-the-response-pane).
+
 ## 7. The map
 
 ### 7.1 What the map shows
@@ -753,6 +758,11 @@ gives one:
 
 **Try again** sends the request again. It is offered for the statuses 408, 425, 429, 500, 502, 503 and
 504, and for a failure with no response.
+
+While the request waits for its response, the pane shows **Waiting…** and counts the seconds, such
+as **Waiting… 12 s**. **Cancel** stops the request. The pane then says **Cancelled after 12 s, before a
+response came.**, which is not an error, and **Try again** sends the request again. Sending another
+request, or opening a stored response, also stops a request that is waiting.
 
 The response stays in the pane until the next request. When the request URL has changed since, the
 header says what was sent.

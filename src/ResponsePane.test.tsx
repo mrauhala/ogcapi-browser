@@ -17,6 +17,12 @@ import { buildOperationIndex } from './validation/openapi/operationIndex';
 import vedur from './validation/__fixtures__/vedur-collection-10min.json';
 import vedurListing from './validation/__fixtures__/vedur-collections-10min.json';
 
+// The seconds a request on its way has waited, which each test can set
+const clock = vi.hoisted(() => ({ waited: 0 }));
+vi.mock('./hooks/useElapsed', async importOriginal => ({
+  ...await importOriginal<typeof import('./hooks/useElapsed')>(),
+  useElapsed: (since: number | null) => (since === null ? 0 : clock.waited),
+}));
 // The open collection, which each test can set
 const open = vi.hoisted(() => ({ collection: null as Partial<Collection> | null }));
 vi.mock('./contexts/CollectionContext', () => ({ useCollection: () => ({ selectedCollection: open.collection }) }));
@@ -703,6 +709,35 @@ describe('ResponsePane', () => {
     const html = render({ isLoading: true, response: OK, data: 'hello world', contentType: 'text/plain' });
     expect(tabNames(html)).toEqual([]);
     expect(html).not.toContain('hello world');
+  });
+
+  describe('a request on its way', () => {
+    it('counts the seconds it has waited, from its first', () => {
+      clock.waited = 0;
+      expect(render({ isLoading: true, sentAt: 1 })).toContain('>Waiting…</p>');
+      clock.waited = 12;
+      expect(render({ isLoading: true, sentAt: 1 })).toContain('>Waiting… 12 s</p>');
+    });
+
+    it('can be cancelled', () => {
+      expect(render({ isLoading: true, sentAt: 1, onCancel: () => {} })).toMatch(/<button[^>]*>Cancel<\/button>/);
+    });
+
+    it('says it was cancelled, and after how long: not as a failure, and it can be sent again', () => {
+      const html = render({ cancelledAfterMs: 12_400, onRetry: () => {} });
+      expect(html).toContain('Cancelled after 12 s, before a response came.');
+      expect(html).toContain('MuiAlert-colorInfo');
+      expect(html).toMatch(/<button[^>]*>.*Try again<\/button>/);
+      expect(html).not.toContain('Error fetching data');
+      expect(html).not.toContain('Network error');
+      expect(html).not.toContain('Waiting…');
+      expect(html).not.toContain('>Cancel<');
+      expect(html).not.toContain('Nothing sent yet');
+    });
+
+    it('says nothing of a cancel otherwise', () => {
+      expect(render({ data: 'hello world', contentType: 'text/plain', response: OK })).not.toContain('Cancelled');
+    });
   });
 });
 

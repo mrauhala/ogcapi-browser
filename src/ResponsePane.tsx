@@ -28,6 +28,7 @@ import ResponseHeaders from './ResponseHeaders';
 import ResponseSizes from './ResponseSizes';
 import ResponseStatusLine from './ResponseStatusLine';
 import ResponseImage from './ResponseImage';
+import ResponseWaiting, { ResponseCancelled } from './ResponseWaiting';
 import { usePublishMapImage, type MapImage } from './contexts/mapImage';
 import { isMapRequest, notAnImage, readMapResponse, type ImageBytes } from './query/mapResponse';
 import { mapFindings } from './query/mapFindings';
@@ -78,8 +79,13 @@ interface ResponsePaneProps {
   // Null without a response (a network failure) and for a stored response, which wasn't sent just now
   response?: ResponseDetails | null;
   isLoading: boolean;
+  // When the request on its way was sent, and a way to stop it
+  sentAt?: number | null;
+  onCancel?: () => void;
+  // How long the request had waited when it was cancelled; null unless it was
+  cancelledAfterMs?: number | null;
   error: string | null;
-  // Sends the failed request again; only given when that may help
+  // Sends the failed or cancelled request again; only given when that may help
   onRetry?: () => void;
   url: string;
   validationErrors?: ValidationError[];
@@ -113,6 +119,9 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   contentType,
   response = null,
   isLoading,
+  sentAt = null,
+  onCancel,
+  cancelledAfterMs = null,
   error,
   onRetry,
   url,
@@ -369,11 +378,9 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
           </Typography>
         )}
 
-        {isLoading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
-            <CircularProgress />
-          </Box>
-        )}
+        {isLoading && <ResponseWaiting sentAt={sentAt} onCancel={onCancel} />}
+
+        {cancelledAfterMs !== null && <ResponseCancelled afterMs={cancelledAfterMs} onRetry={onRetry} />}
 
         {error && <FetchErrorAlert message={error} onRetry={onRetry} />}
 
