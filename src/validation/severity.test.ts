@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertSeverity, appFault, findingsSummary, isAppFault, isProblem, serviceValid, tally, tallyText, toneOf } from './severity';
+import { alertSeverity, appFault, findingsSummary, isAppFault, isProblem, notChecked, serviceValid, tally, tallyText, toneOf } from './severity';
 import type { ValidationError, ValidationResult } from '../types/api';
 
 describe('isProblem', () => {
@@ -25,6 +25,18 @@ describe('appFault', () => {
     expect(isAppFault({ source: 'collection' })).toBe(false);
     // What it's given can't make it the server's
     expect(appFault('x', { severity: 'error', source: 'collection' })).toMatchObject({ severity: 'info', source: 'app' });
+  });
+});
+
+describe('notChecked', () => {
+  it('says what wasn’t checked and why, as the app’s own notice in the section it’s given', () => {
+    expect(notChecked('The landing page', new Error('schema blew up'), { section: 'landing page', type: 'unknown' })).toEqual({
+      message: "The landing page couldn't be checked: schema blew up", section: 'landing page', type: 'unknown', severity: 'info', source: 'app',
+    });
+  });
+
+  it('says the error is unknown where what was thrown isn’t one, rather than [object Object]', () => {
+    expect(notChecked('The response', { code: 1 }).message).toBe("The response couldn't be checked: unknown error");
   });
 });
 

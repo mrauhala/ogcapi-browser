@@ -427,14 +427,18 @@ describe('the form’s blocks', () => {
   it('says the locations are loading, how many are listed, or why they couldn’t be loaded', () => {
     around.requestUrl = 'https://opendata.fmi.fi/edr/collections/ecmwf/locations';
     const location = () => shown(field(form(FMI, 'locations'), 'location'));
+    // A line under the field in red, as an error is: its text, not the input's outline
+    const red = () => /[;{]color:#d32f2f/.test(field(form(FMI, 'locations'), 'location'));
 
     around.locationFeatures = null;
     around.locations = { status: 'loading', error: null };
     expect(location()).toContain('Location location (path) Loading locations… · optional');
     expect(location()).toContain('Left out: the request lists all the locations');
     expect(location()).not.toContain('listed');
+    expect(red()).toBe(false);
 
     around.locations = { status: 'error', error: '500 Internal Server Error' };
+    expect(red()).toBe(true);
     expect(location()).toContain('Location location (path) optional');
     expect(location()).toContain('Left out: the request lists all the locations');
     expect(location()).toContain("Couldn't load the locations: 500 Internal Server Error");

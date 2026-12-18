@@ -216,6 +216,12 @@ describe('the open collection’s locations', () => {
     vi.spyOn(axios, 'get').mockResolvedValue(answer(200, 'OK', '<html>Hello</html>'));
     await provided().openCollection({ ...withLocations });
     expect(provided().locations).toEqual({ status: 'error', error: '200 OK, but not GeoJSON' });
+
+    // Not an error at all, rather than [object Object]
+    store.slots = [];
+    vi.spyOn(axios, 'get').mockRejectedValue({ code: 1 });
+    await provided().openCollection({ ...withLocations });
+    expect(provided().locations).toEqual({ status: 'error', error: 'unknown error' });
   });
 
   it('are asked for again, the same request, on Try again', async () => {
@@ -228,6 +234,18 @@ describe('the open collection’s locations', () => {
     expect(provided().locations).toEqual({ status: 'ready', error: null });
     expect(around.locationFeatures).toEqual([{ id: 'a' }, { id: 'b' }]);
     expect(get.mock.calls.map(([url]) => url)).toEqual([`${LOCATIONS}?f=json`, `${LOCATIONS}?f=json`]);
+  });
+
+  it('of a collection no longer open are left out when they come', async () => {
+    let give!: (response: AxiosResponse) => void;
+    vi.spyOn(axios, 'get').mockImplementation(() => new Promise(resolve => { give = resolve; }));
+    const opening = provided().openCollection(withLocations);
+    // One without a locations query
+    void provided().openCollection(IFS);
+    give(LISTED);
+    await opening;
+    expect(provided().locations).toEqual({ status: 'idle', error: null });
+    expect(around.locationFeatures).toBeNull();
   });
 
   it('of a collection no longer open say nothing when they fail', async () => {
