@@ -244,6 +244,26 @@ describe('apiResources', () => {
         .toMatchObject({ note: 'not requested', captured: null, issues: { problems: 1, errors: 1 } });
     });
 
+    // A check that threw, or a schema the app couldn't load, is the app's own fault: as the popover has it
+    it('say a resource whose check couldn\u2019t run is not checked, rather than counting nothing', () => {
+      const fault = (section: string) => ({ message: 'x couldn\u2019t be checked: boom', section, severity: 'info' as const, source: 'app' as const });
+      const validation = { isValid: true, errors: [fault('collections'), fault('landing page'), fault('OpenAPI')] };
+      const done = { ...readyOpenApi(), status: 'ready' as const };
+      const all = { validation: { ...validation, openApiValidation: { isValid: true, errors: null } }, openApi: done };
+      for (const key of ['collections', 'landingPage', 'openApi']) expect(pick(all, key), key).toMatchObject({ note: 'not checked', issues: null });
+      expect(pick(all, 'conformance')).toMatchObject({ note: null, issues: { problems: 0, errors: 0 } });
+      // Something found against the server beside it is counted, and the resource isn't called unchecked
+      const both = { isValid: false, errors: [fault('collections'), { message: 'bad', section: 'collections', severity: 'error' as const }] };
+      expect(pick({ validation: both }, 'collections')).toMatchObject({ note: null, issues: { problems: 1, errors: 1 } });
+      // A note of the server's own isn't the app's
+      const note = { isValid: true, errors: [{ message: 'fyi', section: 'collections', severity: 'info' as const }] };
+      expect(pick({ validation: note }, 'collections')).toMatchObject({ note: null, issues: { problems: 0, errors: 0 } });
+      // While loading, it says that
+      expect(pick({ validation, loading: true }, 'collections')).toMatchObject({ note: 'loading', issues: null });
+      // No response still says so
+      expect(pick({ validation, captured: { landingPage: answer(''), conformance: answer('/conformance'), collections: noAnswer('/collections') } }, 'collections').note).toBe('no response');
+    });
+
     it('come with the schema that found them', () => {
       const named = { isValid: true, errors: null, landingPageValidation: { isValid: true, errors: null, schemaResults: [{ schema: 'One', isValid: true }, { schema: 'Two', isValid: true }] } };
       expect(pick({ validation: named }, 'landingPage').schemaName).toBe('One, Two');
