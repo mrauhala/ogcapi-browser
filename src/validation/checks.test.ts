@@ -55,7 +55,7 @@ describe('the table of checks', () => {
   it('has each id in a family, as <family>.<what>', () => {
     const families = new Set([...CHECK_IDS].map(id => id.split('.')[0]));
     expect([...families].sort()).toEqual(['app', 'collections', 'conformance', 'fields', 'landing', 'listing', 'openapi', 'reach', 'schema']);
-    for (const id of CHECK_IDS) expect(id).toMatch(/^[a-z]+\.[A-Za-z_ -]+$/);
+    for (const id of CHECK_IDS) expect(id).toMatch(/^[a-z]+\.[A-Za-z_-]+$/);
     expect([...CHECK_IDS]).toEqual(expect.arrayContaining(['schema.type', 'schema.required', 'openapi.edr-required-optional', 'fields.map-tilesets', 'app.not-checked']));
   });
 });
@@ -89,7 +89,7 @@ describe('schemaCheck', () => {
   it('gives a keyword it doesn’t list as schema.other, and AJV’s own words for the rest', () => {
     expect(schemaCheck('truncated', {}, undefined)).toEqual({ check: 'schema.other' });
     expect(schemaCheck('constructor', {}, undefined)).toEqual({ check: 'schema.other' });
-    expect(schemaCheck('false schema', {}, 1)).toEqual({ check: 'schema.false schema' });
+    expect(schemaCheck('false schema', {}, 1)).toEqual({ check: 'schema.false-schema' });
   });
 });
 

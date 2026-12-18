@@ -9,7 +9,7 @@ export const SCHEMA_KEYWORDS = [
   'multipleOf', 'maximum', 'minimum', 'exclusiveMaximum', 'exclusiveMinimum', 'maxLength', 'minLength',
   'items', 'additionalItems', 'unevaluatedItems', 'maxItems', 'minItems', 'uniqueItems', 'contains', 'minContains', 'maxContains',
   'maxProperties', 'minProperties', 'dependencies', 'dependentRequired', 'propertyNames',
-  'if', 'not', 'oneOf', 'anyOf', 'discriminator', 'false schema',
+  'if', 'not', 'oneOf', 'anyOf', 'discriminator',
   'formatMaximum', 'formatMinimum', 'formatExclusiveMaximum', 'formatExclusiveMinimum',
 ] as const;
 type SchemaKeyword = typeof SCHEMA_KEYWORDS[number];
@@ -42,8 +42,8 @@ export type FieldName = keyof typeof FIELD_CHECKS;
 
 // The rest, each by what it checks
 const OWN_CHECKS = [
-  // A schema keyword AJV may add that isn't listed above
-  'schema.other',
+  // A schema keyword AJV may add that isn't listed above, and a schema of false, which AJV names "false schema"
+  'schema.other', 'schema.false-schema',
   // The landing page: at {root}/, linking its collections as data, one URL as data, its conformance declaration, and that
   // as conformance rather than data
   'landing.root', 'landing.data-link', 'landing.data-link-count', 'landing.conformance-link', 'landing.conformance-rel',
@@ -105,7 +105,7 @@ const isSchemaKeyword = (keyword: string): keyword is SchemaKeyword => (SCHEMA_K
 // for type the JSON type found, as a number where a string belongs isn't an object there. Data is the value at the
 // finding's place, where it's known
 export function schemaCheck(keyword: string, params: Record<string, unknown> | undefined, data: unknown): { check: CheckId; member?: string } {
-  const check: CheckId = isSchemaKeyword(keyword) ? `schema.${keyword}` : 'schema.other';
+  const check: CheckId = keyword === 'false schema' ? 'schema.false-schema' : isSchemaKeyword(keyword) ? `schema.${keyword}` : 'schema.other';
   const param = MEMBER_PARAM.get(keyword);
   const member = keyword === 'type' ? jsonTypeOf(data) : param ? params?.[param] : undefined;
   return typeof member === 'string' ? { check, member } : { check };
