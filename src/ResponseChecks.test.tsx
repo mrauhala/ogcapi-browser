@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ResponseChecks, { ChecksTabLabel } from './ResponseChecks';
 import { findingMessage, findingPath } from './findingText';
 import type { Collection, ValidationError } from './types/api';
-import { COVJSON, EDR, EDR12, MAPS1 } from './standards';
+import { COMMON2_UNPUBLISHED, COVJSON, EDR, EDR12, MAPS1 } from './standards';
 import type { MapFindings } from './query/mapFindings';
 import { appFault } from './validation/severity';
 import { words } from './coverage/cellsTestData';
@@ -255,6 +255,37 @@ describe('ResponseChecks', () => {
       } finally {
         api.apiUrl = 'https://a.example/edr/';
       }
+    });
+
+    it('puts a collection’s own document’s checks under its fields and its entry in the list, after the schema’s', () => {
+      const html = render({
+        schemaName: 'OGC API EDR Part 1 v1.1',
+        schemaRule: EDR.collectionSuccessB,
+        dataNotes: [
+          { message: 'links: the list’s data link isn’t here (this has it as self).', line: 5, severity: 'info', source: 'listing', rule: COMMON2_UNPUBLISHED.descriptionSuccessC },
+          { message: 'A: ID: Given.', line: 2, severity: 'pass', source: 'fields', rule: EDR.collectionId },
+          { message: 'id, title, description, extent: the same as in the list.', severity: 'pass', source: 'listing', rule: EDR.collectionSuccessC },
+          { message: 'D: KEYWORDS: Every Collection SHOULD have a keywords parameter.', severity: 'warning', source: 'fields', rule: EDR.collectionKeywords },
+        ],
+      });
+      const format = html.indexOf('>The format<');
+      const fields = html.indexOf('>The collection&#x27;s fields<');
+      const listing = html.indexOf('>Against its entry in the list of collections<');
+      expect(format).toBeGreaterThan(-1);
+      expect(fields).toBeGreaterThan(format);
+      expect(listing).toBeGreaterThan(fields);
+      expect(html).not.toContain('>The data<');
+      const at = (text: string) => html.indexOf(text);
+      // The worst first in each
+      expect(at('D: KEYWORDS')).toBeGreaterThan(fields);
+      expect(at('A: ID: Given.')).toBeGreaterThan(at('D: KEYWORDS'));
+      expect(at('A: ID: Given.')).toBeLessThan(listing);
+      expect(at('the list’s data link')).toBeGreaterThan(listing);
+      expect(at('id, title, description, extent: the same as in the list.')).toBeGreaterThan(at('the list’s data link'));
+      expect(html).toContain('>EDR 1.1 /req/collections/src-md-success B, test B.12</a>');
+      expect(html).toContain('>EDR 1.1 /req/collections/src-md-success C, test B.12</a>');
+      expect(html).toContain('>Common 2 (not yet published) /req/collections/description-success C</a>');
+      expect(html.match(/>line \d+</g)).toEqual(['>line 2<', '>line 5<']);
     });
 
     it('has no heading for the collection with nothing against it, and no name without one', () => {

@@ -47,6 +47,27 @@ export function normalizeTemporal(temporal: Temporal | null | undefined): {
   }
 }
 
+// What a collection's extent check finds wrong with one of its parts, where it can't show it: none given (a note, as
+// it's optional and the data may have none), one it can't read (an error), or one with nothing in it (an issue)
+export interface ExtentFault {
+  severity: 'info' | 'warning' | 'error';
+  says: string;
+}
+
+// A temporal extent as the collection's checks read it: what's wrong with it, or what it holds
+export function readTemporalExtent(temporal: Temporal | null | undefined):
+  { fault: ExtentFault; extent?: undefined } | { fault: null; extent: NonNullable<ReturnType<typeof normalizeTemporal>> } {
+  if (!temporal) {
+    return { fault: { severity: 'info', says: 'No temporal extent information available for this collection. The collection may not have time-dependent data or temporal metadata may be missing.' } };
+  }
+  const extent = normalizeTemporal(temporal);
+  if (!extent) return { fault: { severity: 'error', says: 'Invalid temporal extent format in collection metadata.' } };
+  if (extent.intervals.length === 0 && extent.values.length === 0) {
+    return { fault: { severity: 'warning', says: 'Temporal extent is defined but contains no valid intervals or values.' } };
+  }
+  return { fault: null, extent };
+}
+
 // Utility function to format temporal intervals for display
 export function formatTemporalInterval(start: string | null, end: string | null): string {
   const formatDate = (dateStr: string | null) => {

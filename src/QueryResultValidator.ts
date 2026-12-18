@@ -28,6 +28,8 @@ export interface QueryResultValidation {
   schemaName?: string;
   valid?: boolean;
   errors?: ValidationError[];
+  // The rule the schema's findings rest on, where its name doesn't say (schemaRuleOf)
+  schemaRule?: ValidationError['rule'];
 }
 
 // --- Detection helpers ---

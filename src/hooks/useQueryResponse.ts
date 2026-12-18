@@ -10,6 +10,7 @@ import { locationsSchemaOf, validateQueryResponse } from '../locations/locations
 import { imageUrlOf, releaseImageUrl } from '../query/imageUrl';
 import { notAnImage, readImageBytes, type ImageBytes } from '../query/mapResponse';
 import type { ValidationError } from '../types/api';
+import { apiDocumentOf, validateApiDocument } from '../validation/apiDocument';
 
 // The latest request and what came back for it, shown in the response pane, which each one opens.
 // Closing the pane only hides it: this stays until the next request
@@ -38,6 +39,8 @@ export function useQueryResponse(showResponse: () => void) {
   const acceptRef = useRef<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
   const [validationSchemaName, setValidationSchemaName] = useState<string | null>(null);
+  // What the schema's findings rest on, where its name doesn't say: one of the API's own documents
+  const [validationSchemaRule, setValidationSchemaRule] = useState<ValidationError['rule'] | null>(null);
   const [scrollToPath, setScrollToPath] = useState<string | undefined>();
 
   // Release the image URL of a previous response
@@ -71,6 +74,7 @@ export function useQueryResponse(showResponse: () => void) {
       acceptRef.current = null;
       setValidationErrors(errors || []);
       setValidationSchemaName(schemaName ?? null);
+      setValidationSchemaRule(null);
       setScrollToPath(path);
     };
     document.addEventListener('open-validation-response', handleOpenValidationResponse);
@@ -89,6 +93,7 @@ export function useQueryResponse(showResponse: () => void) {
     acceptRef.current = accept;
     setValidationErrors([]);
     setValidationSchemaName(null);
+    setValidationSchemaRule(null);
     setScrollToPath(undefined);
     setIsLoading(true);
     setError(null);
@@ -127,14 +132,18 @@ export function useQueryResponse(showResponse: () => void) {
       // An error's body is shown as it came, but isn't data to check or map
       if (failure) return;
 
-      // Validate query result against registered schemas (e.g. CoverageJSON), and a locations list against what its API
-      // declares
+      // Validate query result against registered schemas (e.g. CoverageJSON), a locations list against what its API
+      // declares, and one of the API's own documents as its load checks it
       try {
-        const validation = await validateQueryResponse(responseData, responseType, requestUrl, locationsSchemaOf(requestUrl, apiUrl, conformsTo));
+        const document = apiDocumentOf(requestUrl, apiUrl);
+        const validation = document
+          ? await validateApiDocument(document, responseData)
+          : await validateQueryResponse(responseData, responseType, requestUrl, locationsSchemaOf(requestUrl, apiUrl, conformsTo));
         // Another request may have started meanwhile
         if (controller.signal.aborted) return;
         if (validation.matched) {
           setValidationSchemaName(validation.schemaName || null);
+          setValidationSchemaRule(validation.schemaRule ?? null);
           setValidationErrors(validation.errors || []);
         }
       } catch (e) {
@@ -210,6 +219,7 @@ export function useQueryResponse(showResponse: () => void) {
       onRetry: error?.retryable ? retry : undefined,
       validationErrors,
       validationSchemaName,
+      validationSchemaRule,
       scrollToPath,
     },
   };

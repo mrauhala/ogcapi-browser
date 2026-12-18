@@ -164,8 +164,10 @@ export interface ValidationError {
   severity?: 'error' | 'warning' | 'info' | 'pass';
   // What a finding about a response rests on: the response, which is undefined, or the collection's metadata it was
   // checked against. One about the collection alone has no path, since there's nothing in the response to show. 'app' is
-  // a fault in the app itself, such as a schema it couldn't load: the app's own notice, never counted against the server
-  source?: 'collection' | 'app';
+  // a fault in the app itself, such as a schema it couldn't load: the app's own notice, never counted against the server.
+  // A collection's own document has its fields checked as its standard asks ('fields'), and is compared with its entry
+  // in the list of collections ('listing')
+  source?: 'collection' | 'app' | 'fields' | 'listing';
   // The rule it rests on, or the rules, where two standards differ
   rule?: Citation | readonly Citation[];
 }

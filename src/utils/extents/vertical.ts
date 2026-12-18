@@ -1,4 +1,5 @@
 import type { Vertical } from '../../types/api';
+import type { ExtentFault } from './temporal';
 
 // Utility function to normalize vertical extent to a standard format
 export function normalizeVertical(vertical: Vertical | null | undefined): {
@@ -70,6 +71,20 @@ export function normalizeVertical(vertical: Vertical | null | undefined): {
     console.error('Error normalizing vertical extent:', error, 'Input:', vertical);
     return null;
   }
+}
+
+// A vertical extent as the collection's checks read it: what's wrong with it, or what it holds
+export function readVerticalExtent(vertical: Vertical | null | undefined):
+  { fault: ExtentFault; extent?: undefined } | { fault: null; extent: NonNullable<ReturnType<typeof normalizeVertical>> } {
+  if (!vertical) {
+    return { fault: { severity: 'info', says: 'No vertical extent information available for this collection. The collection may not have height/depth-dependent data or vertical metadata may be missing.' } };
+  }
+  const extent = normalizeVertical(vertical);
+  if (!extent) return { fault: { severity: 'error', says: 'Invalid vertical extent format in collection metadata.' } };
+  if (extent.intervals.length === 0 && extent.values.length === 0) {
+    return { fault: { severity: 'warning', says: 'Vertical extent is defined but contains no valid intervals or values.' } };
+  }
+  return { fault: null, extent };
 }
 
 // Utility function to expand vertical extent into individual level values for selection

@@ -1,0 +1,156 @@
+{
+  "id": "10min",
+  "title": "IMO EDR 10 minute observations",
+  "description": "Observations every 10 minutes from automatic weather stations. Most of the data has not yet been quality checked.",
+  "links": [
+    {
+      "href": "https://api.vedur.is/weather/rodeo/collections/10min",
+      "rel": "self"
+    }
+  ],
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -24.5311698914,
+          63.2993011475,
+          -13.5198001862,
+          66.5437774658
+        ]
+      ],
+      "crs": "EPSG:4326"
+    },
+    "temporal": {
+      "interval": [
+        [
+          "1990-02-19T06:30:00Z",
+          "2026-12-18T07:00:00Z"
+        ]
+      ],
+      "values": [
+        "R1936947/1990-02-19T06:30:00Z/PT10M"
+      ],
+      "trs": "datetime"
+    },
+    "custom": [
+      {
+        "id": "duration",
+        "interval": [
+          [
+            "-PT3S",
+            "-PT10M"
+          ]
+        ],
+        "values": [
+          "-PT3S",
+          "-PT1M",
+          "-PT10M"
+        ],
+        "reference": "https://en.wikipedia.org/wiki/ISO_8601#Durations"
+      },
+      {
+        "id": "level",
+        "interval": [
+          [
+            0.0,
+            10.0
+          ]
+        ],
+        "values": [
+          0.0,
+          0.05,
+          1.5
+        ],
+        "reference": "Height of measurement above ground level in meters"
+      }
+    ]
+  },
+  "data_queries": {
+    "area": {
+      "link": {
+        "href": "https://api.vedur.is/weather/rodeo/collections/10min/area",
+        "rel": "data",
+        "variables": {
+          "query_type": "area",
+          "output_formats": [
+            "CoverageJSON"
+          ]
+        }
+      }
+    },
+    "cube": {
+      "link": {
+        "href": "https://api.vedur.is/weather/rodeo/collections/10min/cube",
+        "rel": "data",
+        "variables": {
+          "query_type": "cube",
+          "output_formats": [
+            "CoverageJSON"
+          ]
+        }
+      }
+    },
+    "locations": {
+      "link": {
+        "href": "https://api.vedur.is/weather/rodeo/collections/10min/locations",
+        "rel": "data",
+        "variables": {
+          "query_type": "locations",
+          "output_formats": [
+            "CoverageJSON"
+          ]
+        }
+      }
+    }
+  },
+  "crs": [
+    "WGS84"
+  ],
+  "output_formats": [
+    "CoverageJSON"
+  ],
+  "parameter_names": {
+    "tug_5": {
+      "type": "Parameter",
+      "id": "tug_5",
+      "label": "Soil temperature at 5 cm depth (1-min average)",
+      "description": "Soil temperature at 5 cm depth (1-min average), °C",
+      "unit": {
+        "label": "degrees celsius",
+        "symbol": {
+          "value": "°C",
+          "type": "https://qudt.org/vocab/unit/DEG_C"
+        }
+      },
+      "observedProperty": {
+        "id": "https://vocab.nerc.ac.uk/standard_name/N/A",
+        "label": "N/A"
+      },
+      "measurementType": {
+        "method": "mean",
+        "duration": "-PT1M"
+      }
+    },
+    "tug_10": {
+      "type": "Parameter",
+      "id": "tug_10",
+      "label": "Soil temperature at 10 cm depth (1-min average)",
+      "description": "Soil temperature at 10 cm depth (1-min average), °C",
+      "unit": {
+        "label": "degrees celsius",
+        "symbol": {
+          "value": "°C",
+          "type": "https://qudt.org/vocab/unit/DEG_C"
+        }
+      },
+      "observedProperty": {
+        "id": "https://vocab.nerc.ac.uk/standard_name/N/A",
+        "label": "N/A"
+      },
+      "measurementType": {
+        "method": "mean",
+        "duration": "-PT1M"
+      }
+    }
+  }
+}

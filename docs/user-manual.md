@@ -937,6 +937,18 @@ The Checks tab lists the findings for the response, grouped as:
 - For a Maps request: **The map, against OGC API – Maps 1.0** (for an error response, **The answer,
   against OGC API – Maps 1.0 and the API**), **About the request, not the server** and **What the
   browser could read**.
+- For a collection's own document, `/collections/{collectionId}` of the loaded API: **The
+  collection's fields**, each checked as **Show Validation** checks the collection, and **Against
+  its entry in the list of collections**, each field that differs from the collection's entry in
+  `/collections`, with what each has. A difference is an error where the standard the collection
+  is served under asks the two to be the same: id, title, description and extent in EDR
+  (`/req/collections/src-md-success C`), and those, itemType and the list's links in Features 1
+  (`/req/core/sfc-md-success B`), which a Records API keeps too. Any other difference is a note.
+
+The landing page, `/conformance`, `/collections` and a collection's own document of the loaded API,
+sent from the request line, are checked with the schemas of the standards the API declares, under
+**The format**. A collection's own document is checked with the part of each collections schema for
+one collection, of the standard it is served under.
 
 Each list starts with errors, then issues, notes and passes. A finding about a place in the response
 has a **line N** link to it in Raw.
