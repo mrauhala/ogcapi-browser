@@ -4,7 +4,7 @@ import type { Collection, ValidationResult } from '../types/api';
 import { normalizeBbox } from '../utils/extents/bbox';
 import { normalizeHref, pathSegment } from '../utils/href';
 import { wholeValue } from '../query/dimensionText';
-import { allSectionsValid, isProblem } from '../validation/severity';
+import { serviceValid } from '../validation/severity';
 
 // What opening a collection works out, apart from the state it goes into
 
@@ -70,12 +70,9 @@ export function withoutLocationsValidation(result: ValidationResult): Validation
   if (!result.locationsValidation && !result.errors?.some(isLocationsError)) return result;
   const errors = (result.errors || []).filter(error => !isLocationsError(error));
   const { locationsValidation: _, ...rest } = result;
-  return {
-    ...rest,
-    errors: errors.length > 0 ? errors : null,
-    // Notes, such as the API definition's, don't make the service invalid
-    isValid: allSectionsValid(rest) && !errors.some(isProblem),
-  };
+  const without = { ...rest, errors: errors.length > 0 ? errors : null };
+  // Notes, such as the API definition's, don't make the service invalid
+  return { ...without, isValid: serviceValid(without) };
 }
 
 export function withLocationsValidation(

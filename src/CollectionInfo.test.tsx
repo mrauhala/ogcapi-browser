@@ -126,8 +126,13 @@ describe('CollectionInfo', () => {
   it('shows the validation footer as asked', () => {
     expect(render({})).not.toContain('Valid');
     expect(render({ validationErrors: [] })).toContain('✓ Valid');
-    expect(render({ validationErrors: [{ message: 'x' }] })).toContain('⚠ 1 issue');
-    expect(render({ validationErrors: [{ message: 'x' }, { message: 'y' }] })).toContain('⚠ 2 issues');
+    expect(render({ validationErrors: [{ message: 'x', severity: 'warning' }] })).toContain('⚠ 1 issue');
+    expect(render({ validationErrors: [{ message: 'x', severity: 'warning' }, { message: 'y', severity: 'warning' }] })).toContain('⚠ 2 issues');
+    // An error says so, in red, as the validation badge has it
+    expect(render({ validationErrors: [{ message: 'x' }] })).toContain('⚠ 1 error');
+    const mixed = render({ validationErrors: [{ message: 'x' }, { message: 'y', severity: 'warning' }] });
+    const at = mixed.indexOf('⚠ 1 error · 1 issue');
+    expect(mixed.slice(mixed.lastIndexOf('<style', at), at)).toContain(';color:#d32f2f;');
   });
 
   it('badges the extents it has', () => {

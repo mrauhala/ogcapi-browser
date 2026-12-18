@@ -325,7 +325,7 @@ export default function CollectionInfo({
         const summary = findingsSummary(validationErrors);
         return (
           <Box sx={{ mb: 0.5 }}>
-            <Box sx={{ fontSize: '0.7rem', fontWeight: 500, color: summary.ok ? 'success.main' : 'warning.main' }}>
+            <Box sx={{ fontSize: '0.7rem', fontWeight: 500, color: `${summary.tone}.main` }}>
               {summary.text}
             </Box>
           </Box>

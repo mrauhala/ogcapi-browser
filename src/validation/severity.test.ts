@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertSeverity, allSectionsValid, appFault, findingsSummary, isAppFault, isProblem, problemCount } from './severity';
+import { alertSeverity, appFault, findingsSummary, isAppFault, isProblem, serviceValid, tally, tallyText, toneOf } from './severity';
 import type { ValidationError, ValidationResult } from '../types/api';
 
 describe('isProblem', () => {
@@ -28,35 +28,80 @@ describe('appFault', () => {
   });
 });
 
-describe('allSectionsValid', () => {
+describe('serviceValid', () => {
   const section = (isValid: boolean) => ({ isValid, errors: null });
 
   it('is valid when every validated section is', () => {
-    expect(allSectionsValid({ isValid: true, errors: null })).toBe(true);
-    expect(allSectionsValid({ isValid: true, errors: null, landingPageValidation: section(true), openApiValidation: section(true) })).toBe(true);
-    expect(allSectionsValid({ isValid: true, errors: null, landingPageValidation: section(true), openApiValidation: section(false) })).toBe(false);
+    expect(serviceValid({ isValid: true, errors: null })).toBe(true);
+    expect(serviceValid({ isValid: true, errors: null, landingPageValidation: section(true), openApiValidation: section(true) })).toBe(true);
+    expect(serviceValid({ isValid: true, errors: null, landingPageValidation: section(true), openApiValidation: section(false) })).toBe(false);
   });
 
   it('takes a revalidated section\'s new verdict instead of the stored overall one', () => {
     const before: ValidationResult = { isValid: false, errors: null, landingPageValidation: section(true), openApiValidation: section(false) };
-    expect(allSectionsValid({ ...before, openApiValidation: section(true) })).toBe(true);
+    expect(serviceValid({ ...before, openApiValidation: section(true) })).toBe(true);
+  });
+
+  it('counts a problem with a link the load worked around, which is in no section, so no ✓ stands beside a count', () => {
+    const sections = { landingPageValidation: section(true), collectionsValidation: section(true), conformanceValidation: section(true) };
+    expect(serviceValid({ isValid: true, errors: [{ message: 'not at {root}/', section: 'landing page', severity: 'error' }], ...sections })).toBe(false);
+    expect(serviceValid({ isValid: true, errors: [{ message: 'conformance linked as data', section: 'conformance', severity: 'warning' }], ...sections })).toBe(false);
+    expect(serviceValid({ isValid: true, errors: [{ message: 'collections link missing', section: 'data link' }], ...sections })).toBe(false);
+    // A note of what the app did, or its own fault, is no problem
+    expect(serviceValid({ isValid: true, errors: [{ message: 'multiple data links', section: 'data link', severity: 'info' }], ...sections })).toBe(true);
+    expect(serviceValid({ isValid: true, errors: [appFault('No schemas loaded. Validation skipped.')], ...sections })).toBe(true);
   });
 });
 
-describe('problemCount', () => {
-  it('counts the errors and warnings of every section, not notes, as the badge does', () => {
-    const result: ValidationResult = {
-      isValid: true,
-      errors: [
-        { message: 'empty temporal values', section: 'collections' },
-        { message: 'conformance linked as data', section: 'conformance', severity: 'warning' },
-        { message: 'features lack datetime', section: 'Locations' },
-        { message: 'bbox marked optional', section: 'OpenAPI', severity: 'info' },
-        { message: 'No schemas loaded. Validation skipped.', source: 'app' },
-      ],
-    };
-    expect(problemCount(result)).toBe(3);
-    expect(problemCount({ isValid: true, errors: null })).toBe(0);
+describe('tally', () => {
+  const findings: ValidationError[] = [
+    { message: 'empty temporal values', section: 'collections' },
+    { message: 'a SHALL broken', section: 'Collections', severity: 'error' },
+    { message: 'conformance linked as data', section: 'conformance', severity: 'warning' },
+    { message: 'features lack datetime', section: 'Locations', severity: 'warning' },
+    { message: 'bbox marked optional', section: 'OpenAPI', severity: 'info' },
+    { message: 'checked', severity: 'pass' },
+    { message: 'No schemas loaded. Validation skipped.', source: 'app' },
+    { message: 'an app fault rated an error', source: 'app', severity: 'error' },
+  ];
+
+  it('counts the errors and warnings of every section, not notes, passes or the app’s own faults, as the badge does', () => {
+    expect(tally(findings)).toEqual({ problems: 4, errors: 2 });
+  });
+
+  it('counts nothing in nothing', () => {
+    expect(tally(null)).toEqual({ problems: 0, errors: 0 });
+    expect(tally(undefined)).toEqual({ problems: 0, errors: 0 });
+    expect(tally([])).toEqual({ problems: 0, errors: 0 });
+  });
+});
+
+describe('toneOf', () => {
+  it('is red only where one is an error, orange where there are only issues, and green with none', () => {
+    expect(toneOf({ problems: 3, errors: 1 })).toBe('error');
+    expect(toneOf({ problems: 1, errors: 1 })).toBe('error');
+    expect(toneOf({ problems: 3, errors: 0 })).toBe('warning');
+    expect(toneOf({ problems: 0, errors: 0 })).toBe('success');
+  });
+
+  it('never makes red of the app’s own faults', () => {
+    expect(toneOf(tally([appFault('x', { severity: 'error' }), { message: 'w', severity: 'warning' }]))).toBe('warning');
+  });
+});
+
+describe('tallyText', () => {
+  it('names a count as its colour has it', () => {
+    expect(tallyText({ problems: 0, errors: 0 })).toBe('0 issues');
+    expect(tallyText({ problems: 1, errors: 0 })).toBe('1 issue');
+    expect(tallyText({ problems: 2, errors: 0 })).toBe('2 issues');
+    expect(tallyText({ problems: 1, errors: 1 })).toBe('1 error');
+    expect(tallyText({ problems: 20, errors: 20 })).toBe('20 errors');
+  });
+  it('names each number where there are both, errors first, each word as its number has it', () => {
+    expect(tallyText({ problems: 506, errors: 175 })).toBe('175 errors · 331 issues');
+    expect(tallyText({ problems: 3, errors: 1 })).toBe('1 error · 2 issues');
+    expect(tallyText({ problems: 3, errors: 2 })).toBe('2 errors · 1 issue');
+    expect(tallyText({ problems: 2, errors: 1 })).toBe('1 error · 1 issue');
   });
 });
 
@@ -72,14 +117,18 @@ describe('alertSeverity', () => {
 describe('findingsSummary', () => {
   const note: ValidationError = { message: 'n', severity: 'info' };
   it('counts errors and issues, not notes', () => {
-    expect(findingsSummary([])).toEqual({ text: '✓ Valid', ok: true });
-    expect(findingsSummary([note])).toEqual({ text: '✓ Valid · 1 note', ok: true });
-    expect(findingsSummary([note, note])).toEqual({ text: '✓ Valid · 2 notes', ok: true });
-    expect(findingsSummary([{ message: 'e' }, note])).toEqual({ text: '⚠ 1 issue', ok: false });
-    expect(findingsSummary([{ message: 'e', severity: 'error' }, { message: 'w', severity: 'warning' }])).toEqual({ text: '⚠ 2 issues', ok: false });
+    expect(findingsSummary([])).toEqual({ text: '✓ Valid', tone: 'success' });
+    expect(findingsSummary([note])).toEqual({ text: '✓ Valid · 1 note', tone: 'success' });
+    expect(findingsSummary([note, note])).toEqual({ text: '✓ Valid · 2 notes', tone: 'success' });
+    expect(findingsSummary([{ message: 'w', severity: 'warning' }, note])).toEqual({ text: '⚠ 1 issue', tone: 'warning' });
+    expect(findingsSummary([{ message: 'w', severity: 'warning' }, { message: 'v', severity: 'warning' }])).toEqual({ text: '⚠ 2 issues', tone: 'warning' });
+  });
+  it('is red where one is an error, and says so', () => {
+    expect(findingsSummary([{ message: 'e' }, note])).toEqual({ text: '⚠ 1 error', tone: 'error' });
+    expect(findingsSummary([{ message: 'e', severity: 'error' }, { message: 'w', severity: 'warning' }])).toEqual({ text: '⚠ 1 error · 1 issue', tone: 'error' });
   });
   it('counts neither passes nor, as issues, the app’s own notices', () => {
-    expect(findingsSummary([{ message: 'p', severity: 'pass' }])).toEqual({ text: '✓ Valid', ok: true });
-    expect(findingsSummary([appFault('not checked')])).toEqual({ text: '✓ Valid · 1 note', ok: true });
+    expect(findingsSummary([{ message: 'p', severity: 'pass' }])).toEqual({ text: '✓ Valid', tone: 'success' });
+    expect(findingsSummary([appFault('not checked')])).toEqual({ text: '✓ Valid · 1 note', tone: 'success' });
   });
 });

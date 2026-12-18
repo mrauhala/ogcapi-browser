@@ -53,15 +53,19 @@ describe('CollectionsList', () => {
     const note = { message: 'a note', severity: 'info' as const };
     const noted = render({ isValid: true, errors: null, collectionErrors: { one: [note] } });
     expect(words(noted)).toContain('✓ Valid · 1 note');
+    const issued = render({ isValid: true, errors: null, collectionErrors: { one: [{ message: 'an issue', severity: 'warning' }, note] } });
+    expect(words(issued)).toContain('⚠ 1 issue');
     const erred = render({ isValid: true, errors: null, collectionErrors: { one: [{ message: 'an error' }, note] } });
-    expect(words(erred)).toContain('⚠ 1 issue');
-    // The row's edge: green with notes only, orange with an issue
+    expect(words(erred)).toContain('⚠ 1 error');
+    // The row's edge: green with notes only, orange with an issue, red with an error, as the validation badge has them
     expect(noted).toContain('border-left:3px solid;border-color:#2e7d32');
-    expect(erred).toContain('border-left:3px solid;border-color:#ed6c02');
-    // The line's own colour, in the style just before it: green with notes only, orange with an issue
+    expect(issued).toContain('border-left:3px solid;border-color:#ed6c02');
+    expect(erred).toContain('border-left:3px solid;border-color:#d32f2f');
+    // The line's own colour, in the style just before it, the same
     const styleOf = (html: string, text: string) => html.slice(html.lastIndexOf('<style', html.indexOf(text)), html.indexOf(text));
     expect(styleOf(noted, '✓ Valid · 1 note')).toContain(';color:#2e7d32;');
-    expect(styleOf(erred, '⚠ 1 issue')).toContain(';color:#ed6c02;');
+    expect(styleOf(issued, '⚠ 1 issue')).toContain(';color:#ed6c02;');
+    expect(styleOf(erred, '⚠ 1 error')).toContain(';color:#d32f2f;');
   });
 
   it('keeps long descriptions short on the row', () => {

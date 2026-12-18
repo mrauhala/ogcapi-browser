@@ -27,8 +27,11 @@ vi.mock('@mui/material/ButtonBase', async importOriginal => {
   };
 });
 
-const status = (errors: ValidationError[], isValid = true, countSectionErrors = true) =>
-  renderToStaticMarkup(<SectionStatus label="Locations" validation={{ isValid, errors }} countSectionErrors={countSectionErrors} />);
+const status = (errors: ValidationError[], isValid = true, findings: ValidationError[] = errors) =>
+  renderToStaticMarkup(<SectionStatus label="Locations" validation={{ isValid, errors }} findings={findings} />);
+
+const RED = 'color:#d32f2f';
+const ORANGE = 'color:#ed6c02';
 
 describe('SectionStatus', () => {
   const LOAD = appFault('Failed to load schema: EDR 1.2 Locations', { section: 'Locations' });
@@ -37,14 +40,50 @@ describe('SectionStatus', () => {
     const html = status([LOAD]);
     expect(words(html)).toBe('Locations not checked');
     expect(html).not.toContain('CheckCircle');
+    // One with no section of its own, as "No schemas loaded" is
+    expect(words(status([appFault('No schemas loaded. Validation skipped.')]))).toBe('Locations not checked');
   });
 
   it('counts only the server’s problems beside one', () => {
-    const problem: ValidationError = { message: '/features/0: must have id', section: 'Locations' };
+    const problem: ValidationError = { message: '/features/0: must have id', section: 'Locations', severity: 'warning' };
     expect(words(status([LOAD, problem], false))).toBe('Locations 1 issue');
     expect(words(status([LOAD, { ...problem, severity: 'info' }]))).toBe('Locations not checked');
-    // A section counted by what has no section of its own: "No schemas loaded" was the only thing it counted
-    expect(words(status([appFault('No schemas loaded. Validation skipped.')], true, false))).toBe('Locations not checked');
+  });
+
+  it('is red only where one is an error, and says so, orange for issues alone', () => {
+    const issue: ValidationError = { message: 'w', section: 'Locations', severity: 'warning' };
+    const error: ValidationError = { message: 'e', section: 'Locations' };
+    const issues = status([issue, issue], false);
+    expect(words(issues)).toBe('Locations 2 issues');
+    expect(issues).toContain(ORANGE);
+    expect(issues).not.toContain(RED);
+    const errors = status([error, issue], false);
+    expect(words(errors)).toBe('Locations 1 error · 1 issue');
+    expect(errors).toContain(RED);
+    expect(errors).not.toContain(ORANGE);
+    expect(words(status([error], false))).toBe('Locations 1 error');
+  });
+
+  it('says a count, not "not checked", where the app couldn’t check the schema but a problem was found', () => {
+    const error: ValidationError = { message: 'e', section: 'Locations' };
+    const html = status([LOAD], true, [LOAD, error]);
+    expect(words(html)).toBe('Locations 1 error');
+    expect(html).toContain(RED);
+  });
+
+  it('counts every finding about its document, its links’ too, so no ✓ stands beside a count', () => {
+    // The landing page's schema found nothing, but the load read the page from the root as given
+    const link: ValidationError = { message: 'not at {root}/', section: 'landing page', severity: 'error' };
+    const html = renderToStaticMarkup(<SectionStatus label="Landing Page" validation={{ isValid: true, errors: null }} findings={[link]} />);
+    expect(words(html)).toBe('Landing Page 1 error');
+    expect(html).not.toContain('CheckCircle');
+    expect(html).toContain(RED);
+  });
+
+  it('counts what went wrong where the section never came, as a load that failed has none', () => {
+    const blocked: ValidationError = { message: 'CORS', section: 'conformance', type: 'cors', severity: 'warning' };
+    expect(words(renderToStaticMarkup(<SectionStatus label="Conformance" findings={[blocked]} />))).toBe('Conformance 1 issue');
+    expect(words(renderToStaticMarkup(<SectionStatus label="Conformance" findings={[]} />))).toBe('Conformance');
   });
 
   it('passes a section with nothing found', () => {
@@ -118,6 +157,59 @@ describe('ValidationPopover', () => {
     const opened = press('not a conformance class')!;
     expect(JSON.parse(opened.data)).toEqual(responses.conformance);
     expect(opened.errors.map(error => error.message)).toEqual(['schema conformance', 'not a conformance class']);
+  });
+
+  describe('counts', () => {
+    const many = (count: number, finding: ValidationError) => Array.from({ length: count }, (_, i) => ({ ...finding, message: `${finding.message} ${i}` }));
+    // FMI's: errors and issues in the collections, two issues in the API definition, and notes
+    const fmi: ValidationError[] = [
+      ...many(175, { message: 'must be string,null', section: 'Collections', severity: 'error' }),
+      ...many(329, { message: 'repeating interval', section: 'Collections', severity: 'warning' }),
+      ...many(50, { message: 'a note', section: 'Collections', severity: 'info' }),
+      ...many(2, { message: 'bbox optional', section: 'OpenAPI', severity: 'warning' }),
+    ];
+    const section = (isValid: boolean) => ({ isValid, errors: null });
+    const sections = { landingPageValidation: section(true), collectionsValidation: section(false), conformanceValidation: section(true), openApiValidation: section(false) };
+    const render = (errors: ValidationError[], more: object = {}) => {
+      state.validation = { validationResult: { isValid: false, errors, schemaCount: 1, ...sections, ...more }, endpointUrls: urls, rawResponses: responses };
+      return renderToStaticMarkup(<ValidationPopover />);
+    };
+    // The badge's classes and what it says
+    const badgeOf = (html: string) => html.match(/class="(MuiBadge-badge[^"]*)"[^>]*>([^<]*)</)!.slice(1);
+
+    it('has the badge say the whole count, red where one is an error', () => {
+      const [classes, number] = badgeOf(render(fmi));
+      expect(number).toBe('506');
+      expect(classes).toContain('MuiBadge-colorError');
+      expect(classes).not.toContain('MuiBadge-invisible');
+    });
+
+    it('has the badge orange for issues alone, and hidden with none', () => {
+      const [classes, number] = badgeOf(render(fmi.filter(finding => finding.severity !== 'error')));
+      expect(number).toBe('331');
+      expect(classes).toContain('MuiBadge-colorWarning');
+      expect(badgeOf(render(fmi.filter(finding => finding.severity === 'info')))[0]).toContain('MuiBadge-invisible');
+    });
+
+    it('says the same count at its head, in the same words', () => {
+      expect(words(render(fmi))).toContain('Validation Results (175 errors · 331 issues)');
+      expect(words(render(fmi.filter(finding => finding.severity !== 'error')))).toContain('Validation Results (331 issues)');
+    });
+
+    it('gives every row its count, as the API definition’s has it, which add up to the head’s', () => {
+      const text = words(render(fmi));
+      expect(text).toContain('Landing Page Collections 175 errors · 329 issues Conformance API definition (OpenAPI) 2 issues');
+      // A link's finding counts on the row of the document it's about
+      const linked = words(render([...fmi, { message: 'not at {root}/', section: 'landing page', severity: 'error' }, { message: 'linked as data', section: 'conformance', severity: 'warning' }]));
+      expect(linked).toContain('Validation Results (176 errors · 332 issues)');
+      expect(linked).toContain('Landing Page 1 error Collections 175 errors · 329 issues Conformance 1 issue API definition (OpenAPI) 2 issues');
+    });
+
+    it('counts a request that failed on the row of the document it was for, as the strip does', () => {
+      const blocked = words(render([{ message: 'conformance blocked by CORS', section: 'conformance', type: 'cors', severity: 'warning' }], { conformanceValidation: undefined }));
+      expect(blocked).toContain('Validation Results (1 issue)');
+      expect(blocked).toContain('Conformance 1 issue');
+    });
   });
 
   it('opens nothing for a finding whose document did not come, rather than another one', () => {
