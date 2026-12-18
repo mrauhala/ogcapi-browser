@@ -11,6 +11,9 @@
 # production
 /build
 
+# TypeScript's incremental build state, written by tsc -b
+*.tsbuildinfo
+
 # misc
 .DS_Store
 .env.local
