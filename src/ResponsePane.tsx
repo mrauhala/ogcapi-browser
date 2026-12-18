@@ -450,7 +450,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
           : <FeaturesData features={items.features} noun={itemNoun} numberMatched={items.numberMatched} numberReturned={items.numberReturned} />)}
 
         {!isLoading && tab === 'data' && coverageFault && (
-          <Alert severity="error" sx={{ borderRadius: 0 }} action={<Button color="inherit" size="small" onClick={showRaw}>Show Raw</Button>}>
+          <Alert severity="error" sx={{ borderRadius: 0 }} action={<Button color="inherit" size="small" onClick={showRaw}>Show raw</Button>}>
             The app failed to read this response as coverage data ({coverageFault}). That's a fault in the app, not a finding about the response. Raw has it as it came.
           </Alert>
         )}

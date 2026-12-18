@@ -21,7 +21,7 @@ const OTHER = 'https://other.example/api';
 
 const render = () => renderToStaticMarkup(<ServiceSelector />);
 const urlField = (html: string) => /<input[^>]*id="apiUrl"[^>]*>/.exec(html)?.[0] ?? '';
-const validate = (html: string) => /<button[^>]*>(Loading\.\.\.|Validate)/.exec(html)?.[0] ?? '';
+const validate = (html: string) => /<button[^>]*>(Loading…|Reload)/.exec(html)?.[0] ?? '';
 
 // The elements the selector gives, depth first: its controls' props, to call as the browser would
 type Props = Record<string, unknown>;
@@ -48,7 +48,7 @@ function selector(typed?: string) {
   const html = renderToStaticMarkup(<Typist />);
   effects.splice(0).forEach(effect => effect());
   const press = (key: string) => (withId(tree, 'apiUrl').props.onKeyDown as (event: { key: string }) => void)({ key });
-  const click = () => (elements(tree).find(element => element.props.children === 'Validate')!.props.onClick as () => void)();
+  const click = () => (elements(tree).find(element => element.props.children === 'Reload')!.props.onClick as () => void)();
   return { html, tree, press, click };
 }
 
@@ -87,21 +87,21 @@ describe('ServiceSelector', () => {
     expect(html).toContain('<span>Mine</span>');
   });
 
-  it('holds Validate back while loading', () => {
+  it('holds Reload back while loading', () => {
     const done = validate(render());
-    expect(done).toContain('Validate');
+    expect(done).toContain('Reload');
     expect(done).not.toContain('disabled');
 
     state.api.status = 'loading';
     const loading = validate(render());
-    expect(loading).toContain('Loading...');
+    expect(loading).toContain('Loading…');
     expect(loading).toContain('disabled');
   });
 
   it('offers the API docs only if there are any', () => {
-    expect(render()).not.toContain('View API Docs');
+    expect(render()).not.toContain('View API docs');
     state.service.serviceDescUrl = `${FMI}/api`;
-    expect(render()).toContain('View API Docs');
+    expect(render()).toContain('View API docs');
   });
 
   it('says Enter loads the URL', () => {
@@ -149,7 +149,7 @@ describe('ServiceSelector', () => {
     expect(loaded()).toEqual([[], []]);
   });
 
-  it('loads with Validate as with Enter', () => {
+  it('loads with Reload as with Enter', () => {
     selector(` ${OTHER}`).click();
     selector().click();
     selector('').click();

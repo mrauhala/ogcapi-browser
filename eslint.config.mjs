@@ -50,6 +50,12 @@ export default [
     },
   },
   {
+    // No console chatter in the app: console.error stays for the app's own faults
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    rules: { 'no-console': ['error', { allow: ['error'] }] },
+  },
+  {
     // Vitest runs tests in Node
     files: ['src/**/*.test.{ts,tsx}'],
     languageOptions: {

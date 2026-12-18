@@ -16,20 +16,20 @@ interface QueryPrompt {
 }
 
 const PROMPTS: Record<string, QueryPrompt> = {
-  position: { title: 'Click Points on Map', text: 'Click to add multiple points', clear: 'Clear Points', accent: 'red' },
-  radius: { title: 'Click Points on Map', text: 'Click to add multiple points with radius {radius}', clear: 'Clear Points', accent: 'blue' },
+  position: { title: 'Click points on map', text: 'Click to add multiple points', clear: 'Clear points', accent: 'red' },
+  radius: { title: 'Click points on map', text: 'Click to add multiple points with radius {radius}', clear: 'Clear points', accent: 'blue' },
   trajectory: {
-    title: 'Draw Trajectory on Map', text: 'Click to add points along the path; double-click to finish', clear: 'Clear Trajectory', accent: 'red',
+    title: 'Draw trajectory on map', text: 'Click to add points along the path; double-click to finish', clear: 'Clear trajectory', accent: 'red',
   },
   corridor: {
-    title: 'Draw the Corridor on Map', text: 'Click to add points along the centre line; double-click to finish', clear: 'Clear Corridor', accent: 'red',
+    title: 'Draw the corridor on map', text: 'Click to add points along the centre line; double-click to finish', clear: 'Clear corridor', accent: 'red',
   },
-  cube: { title: 'Draw a Box on Map', text: 'Click one corner of the box, then the opposite corner', clear: 'Clear Box', accent: 'red' },
+  cube: { title: 'Draw a box on map', text: 'Click one corner of the box, then the opposite corner', clear: 'Clear box', accent: 'red' },
   // A field's one box, as a map query's bbox: drawn as a cube's, and stopping leaves the field as it is
-  'one-box': { title: 'Draw a Box on Map', text: 'Click one corner of the box, then the opposite corner: it goes into bbox', clear: 'Stop Drawing', accent: 'red' },
-  items: { clear: 'Clear Box', accent: 'red' },
-  locations: { clear: 'Clear Location', accent: 'red' },
-  area: { title: 'Draw Areas on Map', text: 'Click to add vertices, double-click to complete each polygon', clear: 'Clear Polygons', accent: 'red' },
+  'one-box': { title: 'Draw a box on map', text: 'Click one corner of the box, then the opposite corner: it goes into bbox', clear: 'Stop drawing', accent: 'red' },
+  items: { clear: 'Clear box', accent: 'red' },
+  locations: { clear: 'Clear location', accent: 'red' },
+  area: { title: 'Draw areas on map', text: 'Click to add vertices, double-click to complete each polygon', clear: 'Clear polygons', accent: 'red' },
 };
 
 const ACCENTS = {

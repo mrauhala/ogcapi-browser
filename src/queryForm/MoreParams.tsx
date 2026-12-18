@@ -131,7 +131,7 @@ const MoreParams: React.FC<{
                 onRemove={() => setAdding(null)} />
             )}
             {!adding && (
-              <Button size="small" onClick={() => setAdding({ name: '', value: '' })} sx={{ mt: 0.75, textTransform: 'none' }}>
+              <Button size="small" onClick={() => setAdding({ name: '', value: '' })} sx={{ mt: 0.75 }}>
                 + Add a parameter
               </Button>
             )}

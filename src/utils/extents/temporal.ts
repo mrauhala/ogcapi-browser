@@ -8,7 +8,6 @@ export function normalizeTemporal(temporal: Temporal | null | undefined): {
 } | null {
   // Handle missing temporal
   if (!temporal) {
-    console.log('No temporal extent provided');
     return null;
   }
 
@@ -29,8 +28,6 @@ export function normalizeTemporal(temporal: Temporal | null | undefined): {
           // Some APIs incorrectly put individual datetime values in the interval array
           // Treat these as values instead
           result.values.push(interval);
-        } else {
-          console.warn('Invalid temporal interval format:', interval);
         }
       }
     }
@@ -137,8 +134,7 @@ export function formatDateString(dateString: string | null): string {
         timeZone: 'UTC'
       });
     }
-  } catch (error) {
-    console.warn('Error formatting date string:', dateString, error);
+  } catch {
     return dateString;
   }
 }
@@ -200,8 +196,7 @@ export function parseDuration(durationStr: string): number | null {
     if (seconds) milliseconds += parseFloat(seconds) * 1000;
 
     return milliseconds;
-  } catch (error) {
-    console.warn('Error parsing duration:', durationStr, error);
+  } catch {
     return null;
   }
 }
@@ -294,14 +289,12 @@ export function expandTemporalValues(temporal: Temporal | null | undefined, maxV
       try {
         const startDate = new Date(startStr);
         if (isNaN(startDate.getTime())) {
-          console.warn('Invalid start date in repeating interval:', startStr);
           return [];
         }
 
         // Parse ISO 8601 duration (PT1M, PT1H, P1D, etc.)
         const durationMs = parseDuration(durationStr);
         if (durationMs === null) {
-          console.warn('Invalid duration in repeating interval:', durationStr);
           return [];
         }
 
@@ -314,8 +307,7 @@ export function expandTemporalValues(temporal: Temporal | null | undefined, maxV
         }
 
         return expanded;
-      } catch (error) {
-        console.warn('Error processing repeating interval:', intervalStr, error);
+      } catch {
         return [];
       }
     }
@@ -328,7 +320,6 @@ export function expandTemporalValues(temporal: Temporal | null | undefined, maxV
 
     const parts = intervalStr.split('/');
     if (parts.length !== 2) {
-      console.warn('Invalid interval format:', intervalStr);
       return [];
     }
 
@@ -340,7 +331,6 @@ export function expandTemporalValues(temporal: Temporal | null | undefined, maxV
 
       // Skip invalid dates
       if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-        console.warn('Invalid dates in interval:', intervalStr);
         return [];
       }
 
@@ -385,8 +375,8 @@ export function expandTemporalValues(temporal: Temporal | null | undefined, maxV
           expanded.push(endIsoString);
         }
       }
-    } catch (error) {
-      console.warn('Error processing interval string:', intervalStr, error);
+    } catch {
+      // Not logged: the app shows the outcome itself
     }
 
     return expanded;
@@ -471,9 +461,9 @@ export function expandTemporalValues(temporal: Temporal | null | undefined, maxV
             const endIsoString = endDate.toISOString().replace(/\.\d{3}Z$/, 'Z');
             addValue(endIsoString);
           }
-        } catch (error) {
-          console.warn('Error processing temporal interval:', interval, error);
-        }
+        } catch {
+      // Not logged: the app shows the outcome itself
+    }
       }
     }
 

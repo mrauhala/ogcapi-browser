@@ -373,7 +373,7 @@ export default function CoverageData({ summary, view, onViewChange }: CoverageDa
             <>
               <Box sx={{ fontWeight: 500 }}>{reading.reason}</Box>
               <Box sx={{ color: 'text.secondary' }}>The figures are below, and Raw has every value.</Box>
-              <Button size="small" variant="outlined" onClick={drawAnyway} sx={{ mt: 0.75, textTransform: 'none' }}>Draw it anyway</Button>
+              <Button size="small" variant="outlined" onClick={drawAnyway} sx={{ mt: 0.75 }}>Draw it anyway</Button>
             </>
           ) : (
             <>

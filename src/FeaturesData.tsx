@@ -137,7 +137,7 @@ export function FeatureData({ feature, noun = 'item' }: { feature: GeoJsonFeatur
       <Box sx={HEAD_SX}>
         <Box component="span" sx={{ fontWeight: 500 }}>{counted(1, noun)}</Box>
         {!!feature.geometry && (
-          <Button size="small" sx={{ textTransform: 'none', py: 0, minWidth: 0 }} onClick={() => {
+          <Button size="small" sx={{ py: 0, minWidth: 0 }} onClick={() => {
             showResponseLocation(feature);
             showMap();
           }}>

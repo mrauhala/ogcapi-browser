@@ -16,12 +16,17 @@ import EditIcon from '@mui/icons-material/Edit';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemText from '@mui/material/ListItemText';
+import Button from '@mui/material/Button';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import KeyboardIcon from '@mui/icons-material/Keyboard';
 
 import ProjectLinks from './ProjectLinks';
 import ServiceDialog from './ServiceDialog';
 import { CustomService } from './types/CustomService';
 import { isSendableUrl } from './query/requestUrl';
 export type { CustomService };
+
+export const USER_MANUAL_URL = 'https://github.com/mrauhala/ogcapi-browser/blob/main/docs/user-manual.md';
 
 interface SettingsDrawerProps {
   open: boolean;
@@ -33,6 +38,7 @@ interface SettingsDrawerProps {
   onUpdateService: (service: CustomService) => void;
   onRemoveService: (id: string) => void;
   onServiceSelect: (url: string) => void;
+  onShowShortcuts: () => void;
 }
 
 const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ 
@@ -44,7 +50,8 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onAddService,
   onUpdateService,
   onRemoveService,
-  onServiceSelect
+  onServiceSelect,
+  onShowShortcuts
 }) => {
   // The dialog, with the service it edits (null for a new one). A new key each time it opens, to start from that
   // service, while closing keeps what it shows until it has faded out
@@ -66,6 +73,12 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       onServiceSelect(service.url);
     }
     closeDialog();
+  };
+
+  // The dialog opens over the page, not over the drawer, so the drawer closes as it opens
+  const showShortcuts = () => {
+    onClose();
+    onShowShortcuts();
   };
 
   const modes = [
@@ -217,6 +230,26 @@ const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         </Box>
 
         <Box sx={{ mt: 'auto' }}>
+          <Divider />
+          <Box sx={{ p: 2 }}>
+            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600, letterSpacing: '0.5px' }}>
+              HELP
+            </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5 }}>
+              <Button
+                href={USER_MANUAL_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                size="small"
+                startIcon={<OpenInNewIcon />}
+              >
+                User manual
+              </Button>
+              <Button size="small" startIcon={<KeyboardIcon />} onClick={showShortcuts}>
+                Keyboard shortcuts
+              </Button>
+            </Box>
+          </Box>
           <ProjectLinks />
         </Box>
       </Box>

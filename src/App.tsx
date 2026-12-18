@@ -3,6 +3,7 @@ import TopMenu from './TopMenu';
 import { CustomService } from './types/CustomService';
 import React, { lazy, Suspense, useState, useMemo, useEffect, useCallback } from 'react';
 import KeyboardShortcutsHelp from './KeyboardShortcutsHelp';
+import { buttonOverrides } from './theme';
 import Box from '@mui/material/Box';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -156,6 +157,7 @@ function AppContent({ customServices, setCustomServices }: AppContentProps) {
           mode: actualMode,
         },
         components: {
+          ...buttonOverrides,
           // Drawers and full-screen dialogs touch the screen's edges: keep their content clear of
           // notches, the home indicator and gesture bars (the --safe-* variables in index.css)
           MuiDrawer: {
@@ -440,6 +442,7 @@ function AppContent({ customServices, setCustomServices }: AppContentProps) {
           onUpdateService={handleUpdateService}
           onRemoveService={handleRemoveService}
           onServiceSelect={loadApi}
+          onShowShortcuts={() => setShortcutsHelpOpen(true)}
         />
       </Suspense>
 

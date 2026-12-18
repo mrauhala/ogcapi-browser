@@ -87,7 +87,7 @@ const FeatureViewerProperties: React.FC<FeatureViewerPropertiesProps> = ({
             <Button
               size="small"
               onClick={() => setExpanded(!expanded)}
-              sx={{ mt: 1, textTransform: 'none' }}
+              sx={{ mt: 1 }}
             >
               {expanded ? 'Show less' : `Show all ${entries.length} properties`}
             </Button>
@@ -243,7 +243,7 @@ const PropertyValue: React.FC<{ propKey: string; value: unknown }> = ({ propKey,
               e.stopPropagation();
               setJsonExpanded(!jsonExpanded);
             }}
-            sx={{ textTransform: 'none', p: 0, minWidth: 'auto', fontSize: '0.75rem' }}
+            sx={{ p: 0, minWidth: 'auto', fontSize: '0.75rem' }}
           >
             {jsonExpanded ? 'Collapse' : 'Expand'}
           </Button>

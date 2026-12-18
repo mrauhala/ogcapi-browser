@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import MapQueryOverlay, { type MapSelection } from './MapQueryOverlay';
 import { PanesProvider } from './contexts/PanesContext';
 
-const points: MapSelection = { title: 'Selected Points', items: ['Lat: 60°, Lon: 25°', 'Lat: 61°, Lon: 24°'] };
+const points: MapSelection = { title: 'Selected points', items: ['Lat: 60°, Lon: 25°', 'Lat: 61°, Lon: 24°'] };
 
 interface Options {
   hasGeometry?: boolean;
@@ -26,10 +26,10 @@ const render = (queryType: string, { hasGeometry = false, isDrawing = false, isM
 describe('MapQueryOverlay', () => {
   it('asks for the geometry until the query has it', () => {
     const html = render('radius');
-    expect(html).toContain('Click Points on Map');
+    expect(html).toContain('Click points on map');
     expect(html).toContain('Click to add multiple points with radius 10 km');
-    expect(html).not.toContain('Clear Points');
-    expect(html).not.toContain('Selected Points');
+    expect(html).not.toContain('Clear points');
+    expect(html).not.toContain('Selected points');
     expect(html).not.toContain('aria-label="Radius"');
   });
 
@@ -41,19 +41,19 @@ describe('MapQueryOverlay', () => {
 
   it('offers clearing a drawing that has not finished yet, clickable beside the prompt', () => {
     const html = render('trajectory', { isDrawing: true });
-    expect(html).toContain('Draw Trajectory on Map');
-    expect(html).toMatch(/<button style="[^"]*pointer-events:auto[^"]*">Clear Trajectory<\/button>/);
-    expect(html).not.toContain('Selected Points');
+    expect(html).toContain('Draw trajectory on map');
+    expect(html).toMatch(/<button style="[^"]*pointer-events:auto[^"]*">Clear trajectory<\/button>/);
+    expect(html).not.toContain('Selected points');
     expect(html).not.toContain('aria-label="Radius"');
   });
 
   it('holds the selection, the clear button and the controls in one card once the query has its geometry', () => {
     const html = render('radius', { hasGeometry: true });
-    expect(html).not.toContain('Click Points on Map');
-    expect(html).toContain('Selected Points (2)');
+    expect(html).not.toContain('Click points on map');
+    expect(html).toContain('Selected points (2)');
     expect(html).toContain('1. Lat: 60°, Lon: 25°');
     expect(html).toContain('2. Lat: 61°, Lon: 24°');
-    expect(html).toContain('Clear Points');
+    expect(html).toContain('Clear points');
     expect(html).toContain('aria-label="Radius"');
     expect(html).toMatch(/<div style="[^"]*margin-left:10px[^"]*pointer-events:auto[^"]*">/);
     // Nothing floats off to another corner of the map
@@ -62,11 +62,11 @@ describe('MapQueryOverlay', () => {
 
   it('collapses only the list on a phone, keeping the clear button and the controls', () => {
     const html = render('radius', { hasGeometry: true, isMobile: true });
-    expect(html).toContain('Selected Points (2)');
+    expect(html).toContain('Selected points (2)');
     expect(html).not.toContain('Lat: 60°');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('aria-controls');
-    expect(html).toContain('Clear Points');
+    expect(html).toContain('Clear points');
     expect(html).toContain('aria-label="Radius"');
   });
 
@@ -79,36 +79,36 @@ describe('MapQueryOverlay', () => {
   });
 
   it('has only the clear button for a box, which lists nothing', () => {
-    const html = render('cube', { hasGeometry: true, selection: { title: 'Selected Points', items: [] } });
-    expect(html).toContain('Clear Box');
-    expect(html).not.toContain('Selected Points');
-    expect(html).not.toContain('Draw a Box on Map');
+    const html = render('cube', { hasGeometry: true, selection: { title: 'Selected points', items: [] } });
+    expect(html).toContain('Clear box');
+    expect(html).not.toContain('Selected points');
+    expect(html).not.toContain('Draw a box on map');
   });
 
   it('shows no prompt for an optional box, and nothing for queries without map input', () => {
     expect(render('items')).toBe('');
-    expect(render('items', { isDrawing: true })).toContain('Clear Box');
+    expect(render('items', { isDrawing: true })).toContain('Clear box');
     expect(render('locations')).toBe('');
     expect(render('metadata', { hasGeometry: true })).toBe('');
   });
 
   it('asks for a field’s one box with a way to stop, clickable beside the prompt, and nothing for a map query otherwise', () => {
     // As the map passes it while a map query's Box asks for one: drawing, and nothing to list
-    const html = render('one-box', { isDrawing: true, selection: { title: 'Selected Points', items: [] } });
-    expect(html).toContain('Draw a Box on Map');
+    const html = render('one-box', { isDrawing: true, selection: { title: 'Selected points', items: [] } });
+    expect(html).toContain('Draw a box on map');
     expect(html).toContain('Click one corner of the box, then the opposite corner: it goes into bbox');
-    expect(html).toContain('Stop Drawing');
+    expect(html).toContain('Stop drawing');
     expect(html).toContain('pointer-events:auto');
-    expect(html).not.toContain('Selected Points');
+    expect(html).not.toContain('Selected points');
     expect(render('map')).toBe('');
   });
 
   it('names the selected location, with its information a tap away and the clear button beside it', () => {
     const location = { name: 'Savukoski Tulppio', onInfo: () => {} };
-    const html = render('locations', { hasGeometry: true, isMobile: true, selection: { title: 'Selected Points', items: [] }, location });
+    const html = render('locations', { hasGeometry: true, isMobile: true, selection: { title: 'Selected points', items: [] }, location });
     expect(html).toMatch(/<button[^>]*aria-label="Location information: Savukoski Tulppio"[^>]*>.*Savukoski Tulppio<\/button>/);
-    expect(html).toContain('Clear Location');
-    expect(html).not.toContain('Selected Points');
+    expect(html).toContain('Clear location');
+    expect(html).not.toContain('Selected points');
   });
 
   it('shows no location card until one is selected', () => {
@@ -118,12 +118,12 @@ describe('MapQueryOverlay', () => {
 
   it('offers undo beside clear once the query has geometry', () => {
     const html = render('position', { hasGeometry: true, onUndo: () => {} });
-    expect(html).toMatch(/<button style="[^"]*">Undo<\/button><button[^>]*>Clear Points<\/button>/);
+    expect(html).toMatch(/<button style="[^"]*">Undo<\/button><button[^>]*>Clear points<\/button>/);
   });
 
   it('offers undo during a drawing, clickable while the prompt beside it lets clicks through', () => {
     const html = render('area', { isDrawing: true, onUndo: () => {} });
-    expect(html).toContain('Draw Areas on Map');
+    expect(html).toContain('Draw areas on map');
     expect(html).toMatch(/<button style="[^"]*pointer-events:auto[^"]*">Undo<\/button>/);
   });
 
@@ -132,8 +132,8 @@ describe('MapQueryOverlay', () => {
   });
 
   it('has no undo for geometry that is one gesture', () => {
-    const box = render('cube', { hasGeometry: true, selection: { title: 'Selected Points', items: [] } });
-    expect(box).toContain('Clear Box');
+    const box = render('cube', { hasGeometry: true, selection: { title: 'Selected points', items: [] } });
+    expect(box).toContain('Clear box');
     expect(box).not.toContain('Undo');
   });
 

@@ -39,9 +39,9 @@ export function useLocationFeatures(
 
               locationLayer.getSource()?.addFeature(olFeature);
             });
-          } catch (error) {
-            console.warn(`Failed to parse location feature ${index}:`, error, feature);
-          }
+          } catch {
+      // Not logged: the app shows the outcome itself
+    }
         });
 
         // Only zoom to location features if there's no bbox extent being displayed

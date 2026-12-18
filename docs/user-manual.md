@@ -215,7 +215,7 @@ it.
 ### 4.2 Any URL
 
 To load any other API, type its landing page URL in **API URL** and press `Enter`. Typing alone loads
-nothing. `Enter` and **Validate** load the URL, or load the current API again.
+nothing. `Enter` and **Reload** load the URL, or load the current API again and run its checks again.
 
 The URL can also be any request URL: paste it in the request bar and press **Send**. The application
 loads the request's API and collection first. See [6.9](#69-the-request-url-and-the-form).
@@ -272,7 +272,9 @@ copied `curl` command holds placeholders, such as `YOUR_API_KEY` or `Bearer YOUR
 place. A key that you type into the URL yourself stays in it.
 
 The settings drawer also has the **MODE** setting: **Light**, **System** (follows the operating
-system) or **Dark** (the default). Its footer links to the source code, to **Report an issue** and to
+system) or **Dark** (the default). At the bottom, the **Help** section has **User manual**, which opens
+this manual in a new tab, and **Keyboard shortcuts**, which closes the drawer and opens the list of
+shortcuts (the same list as the `?` key). Its footer links to the source code, to **Report an issue** and to
 the release notes of the version.
 
 ### 4.4 Local and private APIs
@@ -335,7 +337,7 @@ Unreachable**) does not stop the load: the collections are still listed.
 
 From top to bottom, the API pane has:
 
-1. **OGC API Service**, **API URL**, **Validate** and **View API Docs**.
+1. **OGC API Service**, **API URL**, **Reload** and **View API docs**.
 2. The resource strip.
 3. The service information: landing page, conformance classes, service links and schema validation.
 4. The collections list.
@@ -365,7 +367,7 @@ Click a button to open the resource's response in the Response pane, with its fi
 - **Service Links (N):** the landing page's links, with their relation, media type and URL.
 - **Schema Validation Status:** the result of the schema validation of the landing page, conformance
   and collections. The header shows **N issues**, or **Skipped** when no schema could be loaded.
-  Open it for each section's result and the schemas used; **Show Details** lists the differences
+  Open it for each section's result and the schemas used; **Show details** lists the differences
   found.
 
 ### 5.4 API docs
@@ -430,7 +432,7 @@ The Request pane shows the open collection:
 - The status line, title, id and description.
 - **About:** the collection's CRS, time, levels, item type, licence and keywords.
 - The query row and the form.
-- **Show Validation:** the collection's own validation: its schema findings, and each field of the
+- **Show validation:** the collection's own validation: its schema findings, and each field of the
   collection description checked against the requirement that lists it, in the standard the
   collection is served under (EDR, Features, Records or Maps).
 
@@ -677,7 +679,7 @@ locations, or the whole world.
 
 ### 7.3 Drawing
 
-![The map with an area drawn over Scandinavia and the map card listing the polygon, with Zoom to, Undo and Clear Polygons](images/manual/map-area.webp)
+![The map with an area drawn over Scandinavia and the map card listing the polygon, with Zoom to, Undo and Clear polygons](images/manual/map-area.webp)
 
 *Figure 10. An area drawn on the map.*
 
@@ -685,12 +687,12 @@ The map card, at the bottom left of the map, says what to draw for the chosen qu
 
 | Query | The card says | Clear button |
 |---|---|---|
-| `position` | **Click Points on Map** | **Clear Points** |
-| `radius` | **Click Points on Map**, with the radius | **Clear Points** |
-| `area` | **Draw Areas on Map** | **Clear Polygons** |
-| `cube` | **Draw a Box on Map** | **Clear Box** |
-| `trajectory` | **Draw Trajectory on Map** | **Clear Trajectory** |
-| `corridor` | **Draw the Corridor on Map** | **Clear Corridor** |
+| `position` | **Click points on map** | **Clear points** |
+| `radius` | **Click points on map**, with the radius | **Clear points** |
+| `area` | **Draw areas on map** | **Clear polygons** |
+| `cube` | **Draw a box on map** | **Clear box** |
+| `trajectory` | **Draw trajectory on map** | **Clear trajectory** |
+| `corridor` | **Draw the corridor on map** | **Clear corridor** |
 
 Once there is a geometry, the card lists it: the points with their latitude and longitude, or the
 polygons with their vertices. **Zoom to** fits the map to it, and **Undo** takes back the last point.
@@ -953,7 +955,7 @@ The Checks tab lists the findings for the response, grouped as:
   against OGC API – Maps 1.0 and the API**), **About the request, not the server** and **What the
   browser could read**.
 - For a collection's own document, `/collections/{collectionId}` of the loaded API: **The
-  collection's fields**, each checked as **Show Validation** checks the collection, and **Against
+  collection's fields**, each checked as **Show validation** checks the collection, and **Against
   its entry in the list of collections**, each field that differs from the collection's entry in
   `/collections`, with what each has. A difference is an error where the standard the collection
   is served under asks the two to be the same: id, title, description and extent in EDR
@@ -1037,7 +1039,7 @@ JSON schemas of the standards it declares:
 When no class matches, the EDR 1.1 schemas are used, and the results say that EDR 1.1 was assumed.
 
 A collection in the collections response is checked only with the schemas of the standard it is
-served under, as in its **Show Validation**. On an API that declares EDR and Maps, a Maps collection
+served under, as in its **Show validation**. On an API that declares EDR and Maps, a Maps collection
 is not checked with the EDR schema, nor an EDR collection with the Maps schema. A Records catalog is
 also checked with the Features schemas, and every collection with Common Part 2's. A collection
 served under none of the standards the API declares is checked with every schema, as before, and so
@@ -1073,7 +1075,7 @@ To test a service:
 
 1. Load it, and open the validation shield. Fix the errors and issues in the landing page,
    conformance and collections first: a client depends on them.
-2. Open each collection's **Show Validation**, and check each field of the collection description.
+2. Open each collection's **Show validation**, and check each field of the collection description.
 3. Build each query that the collection offers. The form's findings show where the metadata, the
    API docs and EDR disagree.
 4. Send each query, and open **Checks**. Use the **line N** links to find the place in the response.

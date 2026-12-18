@@ -9,7 +9,6 @@ export function normalizeVertical(vertical: Vertical | null | undefined): {
 } | null {
   // Handle missing vertical
   if (!vertical) {
-    console.log('No vertical extent provided');
     return null;
   }
 
@@ -30,17 +29,13 @@ export function normalizeVertical(vertical: Vertical | null | undefined): {
 
           // Only add if conversion was successful
           if (min !== null && isNaN(min)) {
-            console.warn('Invalid vertical interval min value:', interval[0]);
             continue;
           }
           if (max !== null && isNaN(max)) {
-            console.warn('Invalid vertical interval max value:', interval[1]);
             continue;
           }
 
           result.intervals.push([min, max]);
-        } else {
-          console.warn('Invalid vertical interval format:', interval);
         }
       }
     }
@@ -54,14 +49,11 @@ export function normalizeVertical(vertical: Vertical | null | undefined): {
         } else if (typeof value === 'number') {
           numValue = value;
         } else {
-          console.warn('Invalid vertical value type:', typeof value, value);
           continue;
         }
 
         if (!isNaN(numValue) && isFinite(numValue)) {
           result.values.push(numValue);
-        } else {
-          console.warn('Invalid vertical value:', value);
         }
       }
     }
@@ -162,9 +154,9 @@ export function expandVerticalValues(vertical: Vertical | null | undefined, maxV
               values.push(maxStrValue);
             }
           }
-        } catch (error) {
-          console.warn('Error processing vertical interval:', interval, error);
-        }
+        } catch {
+      // Not logged: the app shows the outcome itself
+    }
       }
     }
 

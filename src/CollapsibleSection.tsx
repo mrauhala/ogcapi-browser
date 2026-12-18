@@ -88,7 +88,7 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
           variant="outlined"
           size="small"
           fullWidth
-          sx={{ justifyContent: 'space-between', textTransform: 'none', pl: 0.5 }}
+          sx={{ justifyContent: 'space-between', pl: 0.5 }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {icon}

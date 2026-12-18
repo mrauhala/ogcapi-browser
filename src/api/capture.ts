@@ -63,8 +63,7 @@ function captured(url: string, target: string, response: AxiosResponse<unknown>,
       text: withoutKey(text, auth),
       failure: null,
     };
-  } catch (error) {
-    console.warn('Could not keep a copy of a response:', error);
+  } catch {
     return { url, response: null, text: null, failure: 'A response came, but a copy of it could not be kept.' };
   }
 }

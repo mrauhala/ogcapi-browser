@@ -230,7 +230,7 @@ export function QueryablesFilterPanel({
             variant="contained"
             onClick={handleApply}
             disabled={!filterValue}
-            sx={{ height: 28, fontSize: '0.72rem', textTransform: 'none', minWidth: 'auto', px: 1.5 }}
+            sx={{ height: 28, fontSize: '0.72rem', minWidth: 'auto', px: 1.5 }}
           >
             Apply
           </Button>
@@ -238,7 +238,7 @@ export function QueryablesFilterPanel({
             size="small"
             variant="outlined"
             onClick={handleCancel}
-            sx={{ height: 28, fontSize: '0.72rem', textTransform: 'none', minWidth: 'auto', px: 1, color: 'text.secondary', borderColor: 'divider' }}
+            sx={{ height: 28, fontSize: '0.72rem', minWidth: 'auto', px: 1, color: 'text.secondary', borderColor: 'divider' }}
           >
             Cancel
           </Button>

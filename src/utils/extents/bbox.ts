@@ -2,7 +2,6 @@
 export function normalizeBbox(bbox: number[][] | number[] | null | undefined): [number, number, number, number][] | null {
   // Validate input exists and is an array
   if (!bbox || !Array.isArray(bbox) || bbox.length === 0) {
-    console.warn('Invalid bbox: not an array or empty', bbox);
     return null;
   }
 
@@ -22,11 +21,7 @@ export function normalizeBbox(bbox: number[][] | number[] | null | undefined): [
               typeof east === 'number' && typeof north === 'number' &&
               isFinite(west) && isFinite(south) && isFinite(east) && isFinite(north)) {
             validBboxes.push([west, south, east, north]);
-          } else {
-            console.warn('Invalid bbox coordinates (not finite numbers):', singleBbox);
           }
-        } else {
-          console.warn('Invalid bbox in array (not array or insufficient length):', singleBbox);
         }
       }
 
@@ -47,15 +42,10 @@ export function normalizeBbox(bbox: number[][] | number[] | null | undefined): [
             typeof east === 'number' && typeof north === 'number' &&
             isFinite(west) && isFinite(south) && isFinite(east) && isFinite(north)) {
           return [[west, south, east, north]];
-        } else {
-          console.warn('Invalid flat bbox coordinates (not finite numbers):', flatBbox);
         }
-      } else {
-        console.warn('Invalid flat bbox format: insufficient coordinates', flatBbox);
       }
     }
 
-    console.warn('Unable to normalize bbox format:', bbox);
     return null;
   } catch (error) {
     console.error('Error in normalizeBbox:', error, 'Input:', bbox);

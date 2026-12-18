@@ -232,9 +232,9 @@ const OpenLayersMap: React.FC<MapProps> = ({ zoomLevel }) => {
             radiusLabel={radiusText}
             selection={geometryKind === 'polygon'
               // The ring ends on its first vertex
-              ? { title: 'Selected Polygons', items: selectedArea.map(polygon => `${polygon.length - 1} vertices`) }
+              ? { title: 'Selected polygons', items: selectedArea.map(polygon => `${polygon.length - 1} vertices`) }
               : {
-                title: 'Selected Points',
+                title: 'Selected points',
                 items: clickedCoords.map(([lon, lat]) => `Lat: ${lat.toFixed(6)}°, Lon: ${lon.toFixed(6)}°`),
                 lettered: geometryKind === 'line',
               }}

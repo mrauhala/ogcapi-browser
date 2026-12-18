@@ -65,7 +65,7 @@ export default function ResponseCellsBar({ shows, outOfView, onGoToData }: { sho
           sx={{ width: 64 }}
         />
       </Box>
-      {outOfView && <Button size="small" onClick={onGoToData} sx={{ textTransform: 'none', py: 0, minHeight: 26 }}>Go to the data</Button>}
+      {outOfView && <Button size="small" onClick={onGoToData} sx={{ py: 0, minHeight: 26 }}>Go to the data</Button>}
     </Paper>
   );
 }

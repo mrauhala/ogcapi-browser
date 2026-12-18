@@ -300,7 +300,7 @@ const ServiceSelector = () => {
         disabled={isLoading}
         onClick={loadInputUrl}
       >
-        {isLoading ? 'Loading...' : 'Validate'}
+        {isLoading ? 'Loading…' : 'Reload'}
       </Button>
       <SwaggerUIViewer
         serviceDescUrl={serviceDescUrl}

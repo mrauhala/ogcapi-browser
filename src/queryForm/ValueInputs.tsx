@@ -35,11 +35,11 @@ export function BoxPickers({ collection, requiredByApiDocs, bboxAsCoords, setBbo
   const extent = spatialExtentOf(collection);
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, mt: 0.5 }}>
-      <Button size="small" disabled={!viewExtent} onClick={() => viewExtent && setSelectedBbox(viewBox(viewExtent, extent))} sx={{ textTransform: 'none' }}>
+      <Button size="small" disabled={!viewExtent} onClick={() => viewExtent && setSelectedBbox(viewBox(viewExtent, extent))}>
         Use the map view
       </Button>
       {extent && (
-        <Button size="small" onClick={() => setSelectedBbox(extent.map(round) as BBox)} sx={{ textTransform: 'none' }}>
+        <Button size="small" onClick={() => setSelectedBbox(extent.map(round) as BBox)}>
           Use the collection&apos;s extent
         </Button>
       )}

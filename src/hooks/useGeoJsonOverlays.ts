@@ -7,7 +7,6 @@ import { Style, Stroke, Fill, Circle, Text } from 'ol/style';
 import { bbox as bboxStrategy } from 'ol/loadingstrategy';
 import { toLonLat } from 'ol/proj';
 import { addApiKeyToUrl } from '../api/auth';
-import { sanitizeUrl } from '../utils/sanitizeUrl';
 import { useGeoJsonLayers, type GeoJsonLayer } from '../contexts/GeoJsonLayerContext';
 
 export interface UseGeoJsonOverlaysReturn {
@@ -128,7 +127,6 @@ export function useGeoJsonOverlays(map: Map | null): UseGeoJsonOverlaysReturn {
               const bboxString = `${minLon},${minLat},${maxLon},${maxLat}`;
               const finalUrl = geoJsonViewUrl(layerConfig, bboxString);
 
-              console.log('Loading GeoJSON with bbox:', sanitizeUrl(finalUrl));
 
               fetch(finalUrl)
                 .then(response => response.json())

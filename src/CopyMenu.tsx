@@ -22,7 +22,7 @@ interface CopyMenuProps {
   atBottom?: boolean;
 }
 
-const OUTLINED_SX = { height: 36, flexShrink: 0, px: 1.5, fontSize: 13, textTransform: 'none', whiteSpace: 'nowrap', borderColor: 'divider' };
+const OUTLINED_SX = { height: 36, flexShrink: 0, px: 1.5, fontSize: 13, whiteSpace: 'nowrap', borderColor: 'divider' };
 
 // The request to take elsewhere: as a URL or a command, or shared as a link that reopens it here
 const CopyMenu: React.FC<CopyMenuProps> = ({ url, auth, accept, compact = false, atBottom = false }) => {

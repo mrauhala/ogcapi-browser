@@ -21,7 +21,7 @@ import { Said } from './ParamField';
 
 const NOTE_SX = { fontSize: 12, lineHeight: '16px', mt: 0.5, color: 'text.secondary' };
 const Note: React.FC<{ text: string }> = ({ text }) => <Typography component="div" sx={NOTE_SX}><Said text={text} /></Typography>;
-const BUTTON_SX = { textTransform: 'none', minWidth: 0, px: 0.75 } as const;
+const BUTTON_SX = { minWidth: 0, px: 0.75 } as const;
 const BUTTONS_SX = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.5, mt: 0.5, ml: -0.75 } as const;
 
 const useTyped = () => {

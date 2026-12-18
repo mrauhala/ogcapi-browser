@@ -330,7 +330,7 @@ describe('CollectionPane', () => {
 
   it('keeps the validation details closed at first', () => {
     const html = render(edr);
-    expect(html).toContain('Show Validation');
+    expect(html).toContain('Show validation');
     expect(html).not.toContain('A: ID');
   });
 });

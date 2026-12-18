@@ -53,10 +53,8 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
   const captured: CapturedLoad = {};
 
   try {
-    console.log('=== Starting getCollections for:', sanitizeUrl(apiUrl), '===');
 
     // Step 1: Fetch and validate the landing page
-    console.log('Step 1: Fetching landing page from:', sanitizeUrl(apiUrl));
 
     // The landing page is at {root}/: "The server SHALL support the HTTP GET operation on the URI {root}/" (OGC API
     // Common Part 1 /req/landing-page/root-op A). KNMI answers there only, which a link's root, worked out without the
@@ -110,15 +108,11 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
           // (relation type data)"
           rule: [EDR.rootDataLink, FEATURES1.rootSuccessB],
         };
-        console.warn('No data link (rel="data") found in landing page. Available links:',
-          landingPageData.links.map((l: Link) => ({ rel: l.rel, href: l.href })));
         collectionsUrl = `${apiUrl}/collections`;
         collectionsUrlCandidates = [collectionsUrl];
       } else {
         collectionsUrlCandidates = dataLinks.collections;
-        if (collectionsUrlCandidates.length > 1) console.warn('Multiple data links found:', collectionsUrlCandidates);
         collectionsUrl = collectionsUrlCandidates[0];
-        console.log('Found collections URL from landing page:', collectionsUrl ? sanitizeUrl(collectionsUrl) : collectionsUrl);
       }
 
       // The OpenAPI service description (service-desc), chosen by media type: servers may also
@@ -135,7 +129,6 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
         const normalizedHref = normalizeHref(serviceDescLink.href, apiUrl);
         if (normalizedHref) {
           serviceDescUrl = normalizedHref;
-          console.log('Found service description URL from landing page:', sanitizeUrl(serviceDescUrl));
         }
       }
 
@@ -143,7 +136,6 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
         const normalizedHref = normalizeHref(conformanceLink.href, apiUrl);
         if (normalizedHref) {
           conformanceUrl = normalizedHref;
-          console.log('Found conformance URL from landing page:', sanitizeUrl(conformanceUrl));
         }
       } else if (conformanceAsData) {
         conformanceUrl = conformanceAsData;
@@ -159,7 +151,6 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
         });
       }
     } else {
-      console.warn('Landing page has no links array. Using fallback.');
       collectionsUrl = `${apiUrl}/collections`;
       collectionsUrlCandidates = [collectionsUrl];
       dataLinkError = {
@@ -178,7 +169,6 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     // --- Conformance fetch promise ---
     const conformancePromise = (async () => {
       if (!conformanceUrl) return undefined;
-      console.log('Fetching conformance:', sanitizeUrl(conformanceUrl));
       const conformanceUrlWithFormat = new URL(conformanceUrl);
       if (!conformanceUrlWithFormat.searchParams.has('f')) {
         conformanceUrlWithFormat.searchParams.set('f', 'json');
@@ -190,11 +180,9 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
 
     // --- Collections fetch promise ---
     if (collectionsUrlCandidates.length === 0) {
-      console.error('ERROR: Collections URL could not be determined!');
       throw new Error('Collections URL could not be determined');
     }
 
-    console.log('Fetching collections. Candidates:', collectionsUrlCandidates.map(sanitizeUrl));
     // The first candidate answering with a collections list wins. If none does, the first answer is
     // used anyway, so its validation shows what came back instead.
     const collectionsPromise = (async () => {
@@ -209,7 +197,6 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       };
       for (const candidate of collectionsUrlCandidates) {
         try {
-          console.log('Trying collections URL:', sanitizeUrl(candidate));
           const urlWithFormat = new URL(candidate);
           if (!urlWithFormat.searchParams.has('f')) {
             urlWithFormat.searchParams.set('f', 'json');
@@ -224,14 +211,11 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
           });
           const answer = { result, candidate, requestUrl: (result.request as XMLHttpRequest | undefined)?.responseURL || addApiKeyToUrl(target, auth), capture };
           if (hasCollectionsList(result.data)) {
-            console.log('Collections fetch succeeded from:', sanitizeUrl(candidate), 'status:', result.status);
             return accept(answer);
           }
-          console.warn('No collections list from:', sanitizeUrl(candidate));
           firstAnswer ??= answer;
         } catch (err) {
           lastErr = err;
-          console.warn('Collections fetch failed for:', sanitizeUrl(candidate), err);
         }
       }
       if (firstAnswer) return accept(firstAnswer);
@@ -247,7 +231,6 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     // --- Process conformance result ---
     if (conformanceResult.status === 'fulfilled' && conformanceResult.value) {
       conformsTo = conformanceResult.value;
-      console.log(`Found ${conformsTo.length} conformance classes:`, conformsTo);
     } else if (conformanceResult.status === 'rejected') {
       const error = conformanceResult.reason;
       let errorTitle = 'Conformance Endpoint Error';
@@ -289,7 +272,6 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       // successful execution of the operation SHALL be reported as a response with an HTTP status code 200."
       const rule = errorType === 'cors' ? crossOrigin() : errorTitle === 'Conformance Not Found' ? [EDR.conformanceSuccessA, FEATURES1.conformanceSuccessA] : undefined;
       conformanceError = { title: errorTitle, message: errorMessage, type: errorType, section: 'conformance', ...unreachedSeverity(errorType, errorTitle, true), ...(rule ? { rule } : {}) };
-      console.warn('Error fetching conformance, will use default schema:', errorMessage);
     }
 
     if (!conformanceUrl && !conformanceError) {
@@ -332,8 +314,8 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     // --- Schema loading + validation (depends on conformance result) ---
     try {
       await validator.loadSchemaBasedOnConformance(conformsTo);
-    } catch (error) {
-      console.warn('Error loading schema, continuing with default:', error);
+    } catch {
+      // Not logged: the app shows the outcome itself
     }
     // A class declared under a standard the app checks that isn't one of its classes, and what it left unchecked
     const classFindings = Array.isArray(conformsTo) ? validator.conformanceClassFindings(conformsTo) : [];
@@ -345,9 +327,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     } = { valid: true, errors: null };
     try {
       landingPageValidation = await validator.validateLandingPage(landingPageData);
-      console.log(`Landing page validation result: ${landingPageValidation.valid ? 'Valid' : 'Invalid'}`);
     } catch (error) {
-      console.warn('Error validating landing page, continuing:', error);
       // A check that threw is the app's own fault: not checked, which is neither a pass nor anything against the server
       landingPageValidation = { valid: true, errors: [notChecked('The landing page', error, { section: 'landing page', type: 'unknown' })] };
     }
@@ -361,13 +341,9 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     if (data && typeof data === 'object') {
       if (data.collections && Array.isArray(data.collections)) {
         collections = data.collections;
-        console.log(`Found ${collections.length} collections in response.collections`);
       } else if (Array.isArray(data)) {
         // Some APIs might return collections directly as an array
         collections = data;
-        console.log(`Found ${collections.length} collections as direct array`);
-      } else {
-        console.warn('No collections found in response structure:', Object.keys(data));
       }
       // Capture top-level links from the /collections response (may include license, etc.)
       if (!Array.isArray(data) && Array.isArray(data.links)) {
@@ -411,10 +387,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     } = { valid: true, errors: null };
     try {
       collectionsValidation = await validator.validateCollections(data);
-      console.log(`Collections validation result: ${collectionsValidation.valid ? 'Valid' : 'Invalid'}`);
-      console.log(`Loaded schema count: ${validator.getLoadedSchemaCount()}`);
     } catch (error) {
-      console.warn('Error validating collections, continuing:', error);
       collectionsValidation = { valid: true, errors: [notChecked('The list of collections', error, { section: 'collections', type: 'unknown' })] };
     }
 
@@ -428,9 +401,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       try {
         // Validate conformance response we already fetched
         conformanceValidation = await validator.validateConformance({ conformsTo });
-        console.log(`Conformance validation result: ${conformanceValidation.valid ? 'Valid' : 'Invalid'}`);
       } catch (error) {
-        console.warn('Error validating conformance, continuing:', error);
         conformanceValidation = { valid: true, errors: [notChecked('The conformance declaration', error, { section: 'conformance', type: 'unknown' })] };
       }
     } else if (conformanceError) {
