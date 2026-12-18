@@ -15,6 +15,12 @@ describe('ConformanceClassChip', () => {
     expect(html).toContain('EDR Core');
   });
 
+  it('is named by its readable name, with the URI as its description rather than its name', () => {
+    const html = render('http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core');
+    expect(html).not.toContain('aria-label=');
+    expect(html).toContain('title="http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core"');
+  });
+
   it.each(['urn:ogc:def:conf:core', 'javascript:alert(1)', 'ftp://example.com/x'])('leaves %s as plain text', (url) => {
     const html = render(url);
     expect(html).not.toContain('<a ');

@@ -9,7 +9,8 @@ const SX = { fontSize: '0.7rem', height: '22px' };
 const ConformanceClassChip = ({ url, label }: { url: string; label: string }) => {
   const isLink = /^https?:\/\//i.test(url.trim());
   return (
-    <Tooltip title={url} arrow>
+    // describeChild: the URI describes the class, its readable name names it, for a screen reader too
+    <Tooltip title={url} arrow describeChild>
       {isLink ? (
         <Chip
           component="a"
