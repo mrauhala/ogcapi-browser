@@ -1,7 +1,8 @@
 // For a hook's tests, which render on the server: it keeps no state between renders and runs no effects. A test mocks
 // 'react' with these hooks, and renders again after each step, as React would after each update. State and refs are
 // kept in the order they're asked for, as React keeps them, so each render starts at next = 0, and a fresh mount with no
-// slots. Effects run, after their cleanup, when their dependencies change, unless the test leaves them out
+// slots. Effects run, after their cleanup, when their dependencies change, unless the test leaves them out: its options
+// are read on each render, so a test can turn them on for a while
 import type * as React from 'react';
 
 export interface HookStore {
@@ -11,7 +12,7 @@ export interface HookStore {
 
 export const hookStore = (): HookStore => ({ slots: [], next: 0 });
 
-export function storedHooks(react: typeof React, store: HookStore, { effects = true } = {}): typeof React {
+export function storedHooks(react: typeof React, store: HookStore, options: { effects?: boolean } = {}): typeof React {
   const slot = <T,>(make: () => T): T => {
     const at = store.next++;
     if (!(at in store.slots)) store.slots[at] = make();
@@ -26,7 +27,7 @@ export function storedHooks(react: typeof React, store: HookStore, { effects = t
   };
   const useEffect = (effect: React.EffectCallback, deps?: React.DependencyList) => {
     const box = slot(() => ({ deps: undefined as React.DependencyList | undefined, cleanup: undefined as ReturnType<React.EffectCallback> }));
-    if (!effects) return;
+    if (options.effects === false) return;
     if (box.deps && deps && deps.every((dep, i) => Object.is(dep, box.deps![i]))) return;
     if (typeof box.cleanup === 'function') box.cleanup();
     box.deps = deps;

@@ -61,6 +61,16 @@ describe('useElapsed', () => {
     expect(render(SENT)).toBe(9);
   });
 
+  it("ticks on the moment's own whole seconds, and counts only whole ones", () => {
+    const since = SENT + 400;
+    vi.setSystemTime(since + 2600);
+    expect(render(since)).toBe(2);
+    vi.advanceTimersByTime(399);
+    expect(render(since)).toBe(2);
+    vi.advanceTimersByTime(1);
+    expect(render(since)).toBe(3);
+  });
+
   it('has no timer without a moment', () => {
     expect(render(null)).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
@@ -70,11 +80,14 @@ describe('useElapsed', () => {
 describe('what a waiting request says', () => {
   it('says how long it has waited once that is a second', () => {
     expect(waitingLabel(0)).toBe('Waiting…');
+    expect(waitingLabel(1)).toBe('Waiting… 1 s');
     expect(waitingLabel(12)).toBe('Waiting… 12 s');
   });
 
   it('says a cancelled one was cancelled, and after how long', () => {
     expect(cancelledMessage(12_400)).toBe('Cancelled after 12 s, before a response came.');
     expect(cancelledMessage(300)).toBe('Cancelled before a response came.');
+    expect(cancelledMessage(999)).toBe('Cancelled before a response came.');
+    expect(cancelledMessage(1000)).toBe('Cancelled after 1 s, before a response came.');
   });
 });

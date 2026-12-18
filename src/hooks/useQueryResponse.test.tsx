@@ -21,9 +21,11 @@ vi.mock('../locations/locationsList', async importOriginal => {
   const actual = await importOriginal<typeof import('../locations/locationsList')>();
   return { ...actual, validateQueryResponse: (...args: Parameters<typeof actual.validateQueryResponse>) => around.validate?.() ?? actual.validateQueryResponse(...args) };
 });
-// The hook's state, kept from one render to the next. Its one effect, a listener on the document, isn't run
+// The hook's state, kept from one render to the next. Its one effect, a listener on the document, runs only where a test
+// gives it a document
 const store = vi.hoisted(() => ({ slots: [] as unknown[], next: 0 }));
-vi.mock('react', async importOriginal => (await import('./storedHooks')).storedHooks(await importOriginal(), store, { effects: false }));
+const hooks = vi.hoisted(() => ({ effects: false }));
+vi.mock('react', async importOriginal => (await import('./storedHooks')).storedHooks(await importOriginal(), store, hooks));
 vi.mock('../contexts/ApiContext', () => ({ useApi: () => ({ apiUrl: '', conformsTo: null }) }));
 vi.mock('../contexts/GeoJsonLayerContext', () => ({ useGeoJsonLayers: () => ({ setGeoJsonLayers: () => { around.layers++; } }) }));
 vi.mock('../contexts/MapInteractionContext', () => ({ useMapInteraction: () => ({ showResponseLocation: () => {} }) }));
@@ -78,6 +80,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  hooks.effects = false;
 });
 
 const send = async (contentType: string, body: Uint8Array) => {
@@ -162,7 +166,7 @@ describe('useQueryResponse: a request on its way, and Cancel', () => {
     render().pane.onCancel();
     checked({ matched: true, schemaName: 'GeoJSON', errors: [{ path: '', message: 'wrong', severity: 'error' }] } as QueryResultValidation);
     await sending;
-    expect(render().pane).toMatchObject({ isLoading: false, cancelledAfterMs: 0, data: null, response: null, validationSchemaName: null, validationErrors: [] });
+    expect(render().pane).toMatchObject({ isLoading: false, cancelledAfterMs: 0, data: null, response: null, contentType: null, validationSchemaName: null, validationErrors: [] });
     expect(around.layers).toBe(0);
   });
 
@@ -199,5 +203,42 @@ describe('useQueryResponse: a request on its way, and Cancel', () => {
     await render().fetchQuery(POSITION);
     render().pane.onCancel();
     expect(render().pane).toMatchObject({ cancelledAfterMs: null, data: FEATURES, onRetry: undefined });
+  });
+
+  it('ignores a Cancel clicked as the answer came, before the pane showed it', async () => {
+    around.respond = () => json(FEATURES);
+    const sending = render().fetchQuery(POSITION);
+    // The pane as it was while the request waited
+    const waiting = render().pane;
+    await sending;
+    waiting.onCancel();
+    expect(render().pane).toMatchObject({ isLoading: false, cancelledAfterMs: null, data: FEATURES, response: { status: 200 } });
+  });
+});
+
+describe('useQueryResponse: a stored response opened from a check', () => {
+  const STORED = 'https://example.test/collections/c';
+  const open = (detail: object) => document.dispatchEvent(new CustomEvent('open-validation-response', { detail }));
+  beforeEach(() => {
+    vi.stubGlobal('document', new EventTarget());
+    hooks.effects = true;
+  });
+
+  it("replaces a request on its way, which it doesn't call cancelled", () => {
+    later();
+    void render().fetchQuery(POSITION);
+    render();
+    open({ url: STORED, data: FEATURES });
+    expect(around.sent[0].signal.aborted).toBe(true);
+    expect(render().pane).toMatchObject({ isLoading: false, sentAt: null, cancelledAfterMs: null, data: FEATURES, url: STORED });
+  });
+
+  it('says nothing more of a cancelled request', () => {
+    later();
+    void render().fetchQuery(POSITION);
+    render().pane.onCancel();
+    expect(render().pane.cancelledAfterMs).not.toBeNull();
+    open({ url: STORED, data: FEATURES });
+    expect(render().pane).toMatchObject({ isLoading: false, cancelledAfterMs: null, data: FEATURES, url: STORED, onRetry: undefined });
   });
 });
