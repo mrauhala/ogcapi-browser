@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.8.0](https://github.com/mrauhala/ogcapi-browser/compare/v0.7.0...v0.8.0) (2026-12-19)
+
+
+### Features
+
+* a Help section in settings, "Reload" for "Validate", buttons in sentence case, and no console chatter ([#246](https://github.com/mrauhala/ogcapi-browser/issues/246)) ([d45b61d](https://github.com/mrauhala/ogcapi-browser/commit/d45b61d7c19dfb6d1ab248b2014e8fee53d59fbe))
+* a waiting request shows how long it has waited and can be cancelled ([#242](https://github.com/mrauhala/ogcapi-browser/issues/242)) ([79c1e62](https://github.com/mrauhala/ogcapi-browser/commit/79c1e62ec7692dba8db963b72cce4bdb48bdc64a))
+
+
+### Bug Fixes
+
+* a check that couldn't run, or a locations list that failed, says so instead of reading as fine or empty ([#243](https://github.com/mrauhala/ogcapi-browser/issues/243)) ([298a086](https://github.com/mrauhala/ogcapi-browser/commit/298a086019c76c1827f29b2c66b10e05b881289f))
+* a collection's checks cite the standard it's served under, and a Features collection isn't held to EDR's fields ([#234](https://github.com/mrauhala/ogcapi-browser/issues/234)) ([727a9e6](https://github.com/mrauhala/ogcapi-browser/commit/727a9e647cb0907f14dc7af5fbc7216a8340b644))
+* a collection's schema errors come only from the standard it's served under ([#237](https://github.com/mrauhala/ogcapi-browser/issues/237)) ([1ba68b2](https://github.com/mrauhala/ogcapi-browser/commit/1ba68b2ab03f800c39c6c0c715c68d296c9f60fd))
+* a finding in the validation results opens the document it is about, whatever case its section is written in ([#233](https://github.com/mrauhala/ogcapi-browser/issues/233)) ([78dcad3](https://github.com/mrauhala/ogcapi-browser/commit/78dcad3b00f36cf57e67f362757589c92e505408))
+* a Maps collection is checked against Maps 1, not EDR, where the API declares Maps ([#235](https://github.com/mrauhala/ogcapi-browser/issues/235)) ([862c2e0](https://github.com/mrauhala/ogcapi-browser/commit/862c2e0b130bb5459374075d1d4dfc164360e169))
+* a saved credential goes only with requests inside its own API, not to other hosts the API's documents link to ([#230](https://github.com/mrauhala/ogcapi-browser/issues/230)) ([1c24cdc](https://github.com/mrauhala/ogcapi-browser/commit/1c24cdc6be7ff311b33808e958b057bbc96c3c78))
+* a saved service's credentials go only to its own scheme, host, port and path, and the settings save only an http(s) URL ([#231](https://github.com/mrauhala/ogcapi-browser/issues/231)) ([1607606](https://github.com/mrauhala/ogcapi-browser/commit/1607606deefc5f46f62d88f5f6100d40fcc9d17c))
+* an SVG or other non-raster image response is shown from a data: URL, and only a raster gets a blob: URL ([#229](https://github.com/mrauhala/ogcapi-browser/issues/229)) ([91e506c](https://github.com/mrauhala/ogcapi-browser/commit/91e506c4b3ab2d217ad3fc485d988bfea0900e72))
+* Checks tab checks the loaded API's own documents sent from the request line ([#239](https://github.com/mrauhala/ogcapi-browser/issues/239)) ([df1c6d1](https://github.com/mrauhala/ogcapi-browser/commit/df1c6d1d7de347483e36f442075368ed8fb7dac4))
+* conformance classes open in a new tab; "Found 1 collection"; labels on three icon controls ([#244](https://github.com/mrauhala/ogcapi-browser/issues/244)) ([3e8c10a](https://github.com/mrauhala/ogcapi-browser/commit/3e8c10a949966e6c7c9f1d5a0c30068a9ed95236))
+* OGC API Common Part 2 is called not yet published, not a draft ([#236](https://github.com/mrauhala/ogcapi-browser/issues/236)) ([2e3f9f8](https://github.com/mrauhala/ogcapi-browser/commit/2e3f9f8bb0c26ae4be1dc71a1c66a28b484e0f98))
+* the API URL field loads on Enter, not one second after typing stops ([#241](https://github.com/mrauhala/ogcapi-browser/issues/241)) ([de6a987](https://github.com/mrauhala/ogcapi-browser/commit/de6a9877fbcb948174be355af288ff9d2dc81051))
+* the badge, the popover, the panel and the strip count findings alike, red only where one is an error ([#238](https://github.com/mrauhala/ogcapi-browser/issues/238)) ([7033332](https://github.com/mrauhala/ogcapi-browser/commit/70333324797982b269a48afa69060c5c9810a76a))
+* the collections list shows the same queries as the Request pane, map and items included ([#232](https://github.com/mrauhala/ogcapi-browser/issues/232)) ([6c31ad7](https://github.com/mrauhala/ogcapi-browser/commit/6c31ad77e27d7e42dcebf367d0a5e57bacf4ba0f))
+* the Response pane's picture of cells is painted in whole pixels, so at 150% scaling it no longer skips every other row and slants ([#226](https://github.com/mrauhala/ogcapi-browser/issues/226)) ([0e7b3cb](https://github.com/mrauhala/ogcapi-browser/commit/0e7b3cbee34dcae9a559919066f5d6fd1abf8b3d))
+* the schema download script follows $refs only on the OGC schema sources, and a $ref to a local file or another host fails the run ([#228](https://github.com/mrauhala/ogcapi-browser/issues/228)) ([c654861](https://github.com/mrauhala/ogcapi-browser/commit/c65486117f0cc9c78a6f873a77979227d30df033))
+
 ## [0.7.0](https://github.com/mrauhala/ogcapi-browser/compare/v0.6.0...v0.7.0) (2026-12-14)
 
 
