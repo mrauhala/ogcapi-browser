@@ -1,4 +1,5 @@
-import type { Citation, Collection, ValidationError } from '../../types/api';
+import type { CheckedFinding, Citation, Collection, ValidationError } from '../../types/api';
+import type { LintKeyword } from '../checks';
 import { normalizeHref } from '../../utils/href';
 import { EDR_QUERY_RULES } from '../../query/edrRules';
 import { effectiveOutputFormats, parameterIdsOf, queryTypeOf, queryVariables, unitsFor } from '../../query/queryTypes';
@@ -38,20 +39,22 @@ const UNIT_DEFINITION: Readonly<Record<string, Citation>> = {
 };
 
 // Findings keyed by rule and subject, so a problem shared by many collections (generic paths,
-// or the same flaw repeated on hundreds of per-collection paths) is reported once
+// or the same flaw repeated on hundreds of per-collection paths) is reported once. What was checked is its keyword's,
+// and the member at fault the parameter it's about, where it's about one
 class Findings {
-  private findings = new Map<string, { error: ValidationError; collections: Set<string> }>();
+  private findings = new Map<string, { error: CheckedFinding; collections: Set<string> }>();
 
-  add(key: string, severity: Severity, keyword: string, path: string, message: string, collectionId?: string, rule?: Cited) {
+  add(key: string, severity: Severity, keyword: LintKeyword, member: string | undefined, path: string, message: string, collectionId?: string, rule?: Cited) {
     let finding = this.findings.get(key);
     if (!finding) {
-      finding = { error: { message, path, keyword, severity, section: 'OpenAPI', schema: SCHEMA, type: 'schema', ...(rule ? { rule } : {}) }, collections: new Set() };
+      const check = `openapi.${keyword}` as const;
+      finding = { error: { message, path, keyword, check, ...(member ? { member } : {}), severity, section: 'OpenAPI', schema: SCHEMA, type: 'schema', ...(rule ? { rule } : {}) }, collections: new Set() };
       this.findings.set(key, finding);
     }
     if (collectionId) finding.collections.add(collectionId);
   }
 
-  list(): ValidationError[] {
+  list(): CheckedFinding[] {
     return [...this.findings.values()].map(({ error, collections }) => {
       if (collections.size === 0) return error;
       const ids = [...collections];
@@ -82,13 +85,13 @@ function lintParameterSchemas(index: OperationIndex, findings: Findings) {
       const schema = param.schema;
       if (!schema) continue;
       if (schema.items !== undefined && schema.type === undefined) {
-        findings.add(`items-without-array:${param.name}`, 'warning', 'schema-items-without-array', param.pointer,
+        findings.add(`items-without-array:${param.name}`, 'warning', 'schema-items-without-array', param.name, param.pointer,
           `Parameter ${param.name}: the schema has "items" but no "type": "array"`);
       }
       const type = schema.type;
       const types = Array.isArray(type) ? type : type === undefined ? [] : [type];
       if (UNIT_PARAMS.has(param.name) && types.length > 0 && !types.includes('string')) {
-        findings.add(`unit-type:${param.name}`, 'warning', 'unit-not-string', param.pointer,
+        findings.add(`unit-type:${param.name}`, 'warning', 'unit-not-string', param.name, param.pointer,
           `Parameter ${param.name} is typed ${types.join(' | ')}, but units are strings (e.g. km)`, undefined, UNIT_DEFINITION[param.name]);
       }
     }
@@ -116,13 +119,13 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
       const type = queryTypeOf(collection, queryKey);
       const match = matchOperation(index, href);
       if (!match) {
-        findings.add(`no-operation:${type}`, 'warning', 'missing-operation', '/paths',
+        findings.add(`no-operation:${type}`, 'warning', 'missing-operation', undefined, '/paths',
           `The API docs describe no GET operation for ${type} queries`, collection.id);
         continue;
       }
       if (match.via === 'suffix') {
         // OpenAPI 3.0.3 §4.7.8: "The path is appended to the URL from the Server Object in order to construct the full URL."
-        findings.add('servers-prefix', 'info', 'servers-mismatch', '/servers',
+        findings.add('servers-prefix', 'info', 'servers-mismatch', undefined, '/servers',
           "Operations match only when the servers URL is ignored: check the document's servers", collection.id, OAS.paths);
       }
 
@@ -135,21 +138,21 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
           const param = queryParam(name);
           if (!param) {
             // EDR's operation SHALL include it, and Common Part 1 needn't have the docs list every parameter
-            findings.add(`undeclared:${type}:${name}`, 'warning', 'edr-required-undeclared', entry.pointer,
+            findings.add(`undeclared:${type}:${name}`, 'warning', 'edr-required-undeclared', name, entry.pointer,
               `${type} queries: the API docs don't declare ${name}, which EDR requires`, collection.id, [...requiredBy(type, name), COMMON1.notEverything]);
           } else if (!param.required) {
             // The docs tell clients they may leave out what EDR's operation SHALL include: the server's to fix in its
             // docs, an issue. Not an error: the SHALL is on the operation, which the app hasn't tried. Where EDR differs
             // from itself, a note citing both: a radius operation SHALL include within-units, and its definition's
             // fragment has "required: false"
-            findings.add(`optional:${type}:${name}`, name === 'within-units' ? 'info' : 'warning', 'edr-required-optional', param.pointer,
+            findings.add(`optional:${type}:${name}`, name === 'within-units' ? 'info' : 'warning', 'edr-required-optional', name, param.pointer,
               `${type} queries: the API docs mark ${name} optional; EDR requires it`, collection.id,
               [...requiredBy(type, name), ...(name === 'within-units' ? [EDR.withinUnitsDefinition] : [])]);
           }
         }
         for (const param of entry.params) {
           if (param.in === 'query' && param.required && !rule.required.includes(param.name)) {
-            findings.add(`over-required:${type}:${param.name}`, 'warning', 'required-beyond-edr', param.pointer,
+            findings.add(`over-required:${type}:${param.name}`, 'warning', 'required-beyond-edr', param.name, param.pointer,
               `${type} queries: the API docs require ${param.name}, which EDR doesn't`, collection.id);
           }
         }
@@ -163,7 +166,7 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
         // A data query without f can't pick its format; for list requests it's only a gap in the docs
         const listsOnly = !rule || rule.geometry === 'none';
         // 1.1: each operation "SHALL support a parameter f"; 1.2: a data query "SHOULD include an f query parameter"
-        findings.add(`no-f:${type}`, listsOnly ? 'info' : 'warning', 'f-undeclared', dataEntry.pointer,
+        findings.add(`no-f:${type}`, listsOnly ? 'info' : 'warning', 'f-undeclared', 'f', dataEntry.pointer,
           `${type} queries: the API docs don't declare f, though the collection offers several output formats`, collection.id, [EDR.queryF, COMMON1.notEverything]);
       }
       if (f?.enumValues) {
@@ -171,16 +174,16 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
         // f's values are "based on an enumerated list of available options provided in the collections metadata", and
         // Common Part 1: "Parameter names and values SHALL be case sensitive." So a value in another case is another
         // value, which the docs don't allow, as for one missing: an issue
-        missing.forEach(format => findings.add(`f-enum:${type}:${format}`, 'warning', 'enum-vs-metadata', f.pointer,
+        missing.forEach(format => findings.add(`f-enum:${type}:${format}`, 'warning', 'enum-vs-metadata', 'f', f.pointer,
           `${type} queries: f doesn't allow ${format}, which the collection offers`, collection.id, [EDR.fResponseB, COMMON1.notEverything]));
-        caseOnly.forEach(format => findings.add(`f-case:${type}:${format}`, 'warning', 'enum-case', f.pointer,
+        caseOnly.forEach(format => findings.add(`f-case:${type}:${format}`, 'warning', 'enum-case', 'f', f.pointer,
           `${type} queries: f allows ${format} only in different letter case, and values are case sensitive`, collection.id, COMMON1.caseSensitive));
       }
 
       const withinUnits = queryParam('within-units');
       if (type === 'radius' && withinUnits?.enumValues) {
         notInEnum(withinUnits, unitsFor(queryVariables(collection, queryKey), 'within')).missing.forEach(unit =>
-          findings.add(`within-units-enum:${unit}`, 'warning', 'enum-vs-metadata', withinUnits.pointer,
+          findings.add(`within-units-enum:${unit}`, 'warning', 'enum-vs-metadata', 'within-units', withinUnits.pointer,
             `radius queries: within-units doesn't allow ${unit}, which the collection lists in within_units`, collection.id, [EDR.withinUnitsDefinition, COMMON1.notEverything]));
       }
 
@@ -188,7 +191,7 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
       if (parameterName?.enumValues) {
         const { missing } = notInEnum(parameterName, parameterIdsOf(collection));
         if (missing.length > 0) {
-          findings.add(`parameter-name-enum:${type}`, 'warning', 'enum-vs-metadata', parameterName.pointer,
+          findings.add(`parameter-name-enum:${type}`, 'warning', 'enum-vs-metadata', 'parameter-name', parameterName.pointer,
             `${type} queries: parameter-name doesn't allow all of the collection's parameter_names (e.g. ${missing.slice(0, MAX_LISTED).join(', ')})`,
             collection.id, [EDR.parameterNameResponseB, COMMON1.notEverything]);
         }
@@ -197,7 +200,7 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
       for (const param of entry.params) {
         const value = match.pathParams[param.name];
         if (param.in === 'path' && param.enumValues && value !== undefined && !param.enumValues.includes(value)) {
-          findings.add(`path-enum:${type}:${param.name}`, 'warning', 'enum-vs-metadata', param.pointer,
+          findings.add(`path-enum:${type}:${param.name}`, 'warning', 'enum-vs-metadata', param.name, param.pointer,
             `${type} queries: path parameter ${param.name} doesn't allow the collection's id`, collection.id);
         }
       }
@@ -206,10 +209,10 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
 }
 
 // Check an API definition against EDR and the collections it should describe
-export function lintOpenApiForEdr(index: OperationIndex, doc: unknown, collections: Collection[]): ValidationError[] {
+export function lintOpenApiForEdr(index: OperationIndex, doc: unknown, collections: Collection[]): CheckedFinding[] {
   const findings = new Findings();
   findBrokenLocalRefs(doc).forEach(({ at, ref }) =>
-    findings.add(`broken-ref:${at}`, 'error', 'broken-ref', at, `$ref ${ref} doesn't resolve`));
+    findings.add(`broken-ref:${at}`, 'error', 'broken-ref', undefined, at, `$ref ${ref} doesn't resolve`));
   lintParameterSchemas(index, findings);
   lintDataQueries(index, collections, findings);
   return findings.list();

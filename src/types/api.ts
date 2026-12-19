@@ -1,4 +1,5 @@
 import type { CapturedLoad } from '../api/capture';
+import type { CheckId } from '../validation/checks';
 
 // OGC API link relation values. A server can use the full URI, the CURIE form, or — in practice
 // for OGC API Maps/Tiles/Styles servers like pygeoapi and MeteoCore — the unqualified short name.
@@ -170,7 +171,15 @@ export interface ValidationError {
   source?: 'collection' | 'app' | 'fields' | 'listing';
   // The rule it rests on, or the rules, where two standards differ
   rule?: Citation | readonly Citation[];
+  // What was checked, as a stable id (validation/checks.ts), and the member it found at fault where the id alone doesn't
+  // tell one fault from another: the property missing, the JSON type found, the parameter. Every finding of the load, the
+  // API definition, a collection's locations and a collection's own document has one; a response's don't yet
+  check?: CheckId;
+  member?: string;
 }
+
+// A finding with what was checked, as every producer that gives one returns it
+export type CheckedFinding = ValidationError & { check: CheckId };
 
 export interface ValidationResult {
   isValid: boolean;

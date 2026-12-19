@@ -1,4 +1,5 @@
-import type { ValidationError } from '../types/api';
+import type { CheckedFinding } from '../types/api';
+import type { CheckId } from './checks';
 import { appFault } from './severity';
 
 // The app picks its schemas by the conformance classes an API declares, …/spec/{standard}/{major.minor}/conf/{class}.
@@ -43,12 +44,12 @@ function leftUnchecked(standard: CheckedStandard, name: string): string {
   return '';
 }
 
-const issue = (message: string): ValidationError => ({ title: TITLE, message, type: 'unknown', section: 'conformance', severity: 'warning' });
+const issue = (check: CheckId, message: string): CheckedFinding => ({ title: TITLE, check, message, type: 'unknown', section: 'conformance', severity: 'warning' });
 
-export function conformanceClassFindings(conformsTo: readonly unknown[], standards: CheckedStandard[]): ValidationError[] {
+export function conformanceClassFindings(conformsTo: readonly unknown[], standards: CheckedStandard[]): CheckedFinding[] {
   if (!Array.isArray(conformsTo)) return [];
   const byId = new Map(standards.map(standard => [standard.id, standard]));
-  const findings: ValidationError[] = [];
+  const findings: CheckedFinding[] = [];
   for (const uri of new Set(conformsTo)) {
     if (typeof uri !== 'string') continue;
     const at = uri.indexOf(SPEC);
@@ -63,17 +64,17 @@ export function conformanceClassFindings(conformsTo: readonly unknown[], standar
     if (kind === 'conf' && className && MAJOR_MINOR.test(version)) {
       // A version the app doesn't have may be the app's to catch up with, not the server's fault
       if (!standard.versions.includes(version)) {
-        findings.push(appFault(`"${uri}" names ${name} v${version}, which the app doesn't know: it checks ${versionList(standard.versions)}.${then}`, { title: TITLE, type: 'unknown', section: 'conformance' }));
+        findings.push(appFault(`"${uri}" names ${name} v${version}, which the app doesn't know: it checks ${versionList(standard.versions)}.${then}`, { title: TITLE, type: 'unknown', section: 'conformance', check: 'app.class-version' }));
       }
       continue;
     }
     const patch = MAJOR_MINOR_PATCH.exec(version);
     if (kind === 'conf' && className && patch) {
-      findings.push(issue(`"${uri}" names version ${version}, but conformance classes carry only the major and minor version (a corrigendum keeps its version's classes), so v${version}'s ${className} is …/${id}/${patch[1]}/conf/${className}.${then}`));
+      findings.push(issue('conformance.class-version', `"${uri}" names version ${version}, but conformance classes carry only the major and minor version (a corrigendum keeps its version's classes), so v${version}'s ${className} is …/${id}/${patch[1]}/conf/${className}.${then}`));
     } else if (kind === 'req' && className && MAJOR_MINOR.test(version)) {
-      findings.push(issue(`"${uri}" is a requirements class (/req/), not a conformance class (/conf/), which is what conformsTo lists.${then}`));
+      findings.push(issue('conformance.class-kind', `"${uri}" is a requirements class (/req/), not a conformance class (/conf/), which is what conformsTo lists.${then}`));
     } else {
-      findings.push(issue(`"${uri}" isn't a conformance class: ${name}'s are …/${id}/{version}/conf/{class}.${then}`));
+      findings.push(issue('conformance.class-uri', `"${uri}" isn't a conformance class: ${name}'s are …/${id}/{version}/conf/{class}.${then}`));
     }
   }
   return findings;

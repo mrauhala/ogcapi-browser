@@ -73,7 +73,7 @@ describe('agreementFindings', () => {
     const findings = agreementFindings(here, entry(), CONTEXT);
     expect(findings.find(finding => finding.message.startsWith('output_formats'))).toEqual({
       message: 'output_formats: the list has ["CoverageJSON"], this has ["CoverageJSON","GeoJSON"].',
-      severity: 'info', path: '/output_formats', rule: COMMON2_UNPUBLISHED.descriptionSuccessC, source: 'listing',
+      severity: 'info', path: '/output_formats', rule: COMMON2_UNPUBLISHED.descriptionSuccessC, source: 'listing', check: 'listing.field', member: 'output_formats',
     });
   });
 

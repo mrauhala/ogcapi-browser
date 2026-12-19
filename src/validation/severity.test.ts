@@ -20,7 +20,7 @@ describe('isProblem', () => {
 describe('appFault', () => {
   it('is the app’s, and a note to anything that doesn’t know the source', () => {
     const fault: ValidationError = appFault('Failed to load schema: X', { type: 'schema', section: 'Locations' });
-    expect(fault).toEqual({ message: 'Failed to load schema: X', type: 'schema', section: 'Locations', severity: 'info', source: 'app' });
+    expect(fault).toEqual({ check: 'app.fault', message: 'Failed to load schema: X', type: 'schema', section: 'Locations', severity: 'info', source: 'app' });
     expect(isAppFault(fault)).toBe(true);
     expect(isAppFault({ source: 'collection' })).toBe(false);
     // What it's given can't make it the server's
@@ -31,7 +31,7 @@ describe('appFault', () => {
 describe('notChecked', () => {
   it('says what wasn’t checked and why, as the app’s own notice in the section it’s given', () => {
     expect(notChecked('The landing page', new Error('schema blew up'), { section: 'landing page', type: 'unknown' })).toEqual({
-      message: "The landing page couldn't be checked: schema blew up", section: 'landing page', type: 'unknown', severity: 'info', source: 'app',
+      check: 'app.not-checked', message: "The landing page couldn't be checked: schema blew up", section: 'landing page', type: 'unknown', severity: 'info', source: 'app',
     });
   });
 

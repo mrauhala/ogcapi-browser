@@ -59,7 +59,7 @@ describe('collectionFieldFindings', () => {
 
   it('says what it found of each field, at the field, under its rule', () => {
     const found = findings(vedur, EDR_1_1);
-    expect(found.find(finding => finding.message.startsWith('A: ID'))).toEqual({ message: 'A: ID: Given.', severity: 'pass', source: 'fields', path: '/id', rule: EDR.collectionId });
+    expect(found.find(finding => finding.message.startsWith('A: ID'))).toEqual({ message: 'A: ID: Given.', severity: 'pass', source: 'fields', check: 'fields.id', path: '/id', rule: EDR.collectionId });
     expect(found.find(finding => finding.message.startsWith('D: KEYWORDS'))).toMatchObject({ severity: 'warning', rule: EDR.collectionKeywords });
     expect(found.find(finding => finding.message.startsWith('D: KEYWORDS'))).not.toHaveProperty('path');
     // A part of the extent, under the extent's letter, at the extent
@@ -77,14 +77,14 @@ describe('collectionFieldFindings', () => {
   it('cites nothing for a link a declared class asks for where it isn’t given, and places it at the links', () => {
     const maps = ['core', 'collection-map', 'tilesets'].map(name => `${OGC}/ogcapi-maps-1/1.0/conf/${name}`);
     const found = findings(polytope.collections[0], maps);
-    expect(found.find(finding => finding.message.startsWith('MAP TILESETS'))).toEqual({ message: 'MAP TILESETS: Not given.', severity: 'info', source: 'fields', path: '/links' });
+    expect(found.find(finding => finding.message.startsWith('MAP TILESETS'))).toEqual({ message: 'MAP TILESETS: Not given.', severity: 'info', source: 'fields', check: 'fields.map-tilesets', path: '/links' });
     expect(found.find(finding => finding.message.startsWith('MAP:'))).toMatchObject({ severity: 'pass', path: '/links' });
   });
 
   it('says it doesn’t check the fields of a collection served under none of the standards it checks', () => {
     const coverage = { id: 'c', links: [{ href: 'https://a.example/collections/c/coverage', rel: 'http://www.opengis.net/def/rel/ogc/1.0/coverage' }] };
     const found = findings(coverage, FEATURES);
-    expect(found[0]).toEqual({ message: NOT_CHECKED, severity: 'info', source: 'fields' });
+    expect(found[0]).toEqual({ message: NOT_CHECKED, severity: 'info', source: 'fields', check: 'fields.standard' });
     expect(found.slice(1).every(finding => finding.severity === 'pass' || finding.severity === 'info')).toBe(true);
   });
 });

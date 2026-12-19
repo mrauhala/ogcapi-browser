@@ -73,7 +73,7 @@ describe('validateOpenApiStructure', () => {
 
   it('says a check that couldn’t run is the app’s, which counts nothing against the server', () => {
     expect(uncheckedDefinition(new Error('OpenAPI 3.1 schema not available (404)'))).toEqual({
-      message: 'The API definition could not be checked (OpenAPI 3.1 schema not available (404))', section: 'OpenAPI', schema: 'OpenAPI', type: 'unknown', severity: 'info', source: 'app',
+      check: 'app.not-checked', message: 'The API definition could not be checked (OpenAPI 3.1 schema not available (404))', section: 'OpenAPI', schema: 'OpenAPI', type: 'unknown', severity: 'info', source: 'app',
     });
     expect(uncheckedDefinition('odd').message).toBe('The API definition could not be checked (unknown error)');
     expect(isProblem(uncheckedDefinition(new Error('x')))).toBe(false);

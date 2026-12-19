@@ -5,7 +5,7 @@
 // which a Records API keeps as it implements Features 1's core. Anything else that differs is a note: OGC API Common
 // Part 2 asks every field the list gives to be the same, but isn't published yet
 import { COMMON2_UNPUBLISHED, EDR, FEATURES1, RECORDS1 } from '../standards';
-import type { Citation, ValidationError } from '../types/api';
+import type { CheckedFinding, Citation } from '../types/api';
 import type { CollectionStandard } from './collectionStandard';
 
 type Json = Record<string, unknown>;
@@ -109,15 +109,15 @@ interface Context {
   listingUrl: string;
 }
 
-// The document against its entry in the list: each field that differs, named with what each has, and what agrees. With
-// no entry in the list, nothing to compare
-export function agreementFindings(document: unknown, entry: Json | null, { id, standard, documentUrl, listingUrl }: Context): ValidationError[] {
+// The document against its entry in the list: each field that differs, named with what each has (the field its member),
+// and what agrees. With no entry in the list, nothing to compare
+export function agreementFindings(document: unknown, entry: Json | null, { id, standard, documentUrl, listingUrl }: Context): CheckedFinding[] {
   if (!isObject(document)) return [];
-  if (!entry) return [{ message: `The list of collections has no collection ${JSON.stringify(id)}, so there's nothing to compare this with.`, severity: 'info', source: 'listing' }];
+  if (!entry) return [{ message: `The list of collections has no collection ${JSON.stringify(id)}, so there's nothing to compare this with.`, severity: 'info', source: 'listing', check: 'listing.entry' }];
   const agreement = AGREEMENT[standard];
   const mustAgree = new Set(agreement?.fields ?? []);
-  const findings: ValidationError[] = [];
-  const found = (finding: Omit<ValidationError, 'source'>) => findings.push({ ...finding, source: 'listing' });
+  const findings: CheckedFinding[] = [];
+  const found = (finding: Omit<CheckedFinding, 'source'>) => findings.push({ ...finding, source: 'listing' });
 
   const differing: string[] = [];
   const onlyHere: string[] = [];
@@ -142,6 +142,8 @@ export function agreementFindings(document: unknown, entry: Json | null, { id, s
     // The list is from when the API was loaded, and the data may have moved on since
     const later = key === 'extent' ? ' If the data changed after the API was loaded, reload it and send this again.' : '';
     found({
+      check: 'listing.field',
+      member: key,
       message: `${key}${where}: the list has ${listed}, this has ${inThis}.${later}`,
       severity: required ? 'error' : 'info',
       ...(path ? { path } : {}),
@@ -160,6 +162,7 @@ export function agreementFindings(document: unknown, entry: Json | null, { id, s
     const sameHref = own.find(each => each.href === hrefOf(link, listingUrl));
     const asHere = sameHref ? ` (this has it as ${String(sameHref.rel)})` : '';
     found({
+      check: 'listing.links',
       message: `links: the list's ${String(link.rel)} link to ${brief(link.href)} isn't here${asHere}.`,
       severity: agreement?.links ? 'error' : 'info',
       ...(has(document, 'links') ? { path: '/links' } : {}),
@@ -171,14 +174,14 @@ export function agreementFindings(document: unknown, entry: Json | null, { id, s
   // What agrees: what the standard asks, under its rule, and the rest the list gives
   const agreed = [...mustAgree, ...(agreement?.links ? ['links'] : [])].filter(key => !differing.includes(key));
   if (agreement && agreed.length > 0) {
-    found({ message: `${agreed.join(', ')}: the same as in the list.`, severity: 'pass', rule: agreement.rule });
+    found({ check: 'listing.field', message: `${agreed.join(', ')}: the same as in the list.`, severity: 'pass', rule: agreement.rule });
   }
   const othersAgreed = Object.keys(entry).filter(key => !agreed.includes(key) && !differing.includes(key));
   if (othersAgreed.length > 0) {
-    found({ message: `${othersAgreed.join(', ')}: the same as in the list${agreement ? ' too' : ''}.`, severity: 'pass' });
+    found({ check: 'listing.field', message: `${othersAgreed.join(', ')}: the same as in the list${agreement ? ' too' : ''}.`, severity: 'pass' });
   }
   if (onlyHere.length > 0) {
-    found({ message: `Only here, not in the list: ${onlyHere.join(', ')}. A collection's own document may give more than its entry in the list.`, severity: 'info' });
+    found({ check: 'listing.extra', message: `Only here, not in the list: ${onlyHere.join(', ')}. A collection's own document may give more than its entry in the list.`, severity: 'info' });
   }
   return findings;
 }

@@ -244,7 +244,7 @@ describe('getCollections when a check throws', () => {
     serve(responses);
     vi.spyOn(SchemaValidator.prototype, method).mockRejectedValue(new Error('schema blew up'));
     const { validation } = await getCollections(API);
-    expect(validation[key]?.errors).toEqual([{ message, section, type: 'unknown', severity: 'info', source: 'app' }]);
+    expect(validation[key]?.errors).toEqual([{ check: 'app.not-checked', message, section, type: 'unknown', severity: 'info', source: 'app' }]);
     // Among the findings about its document, where the popover, the strip and the panel find it, as no problem
     expect(findingsAbout(validation.errors, document).map(finding => finding.message)).toEqual([message]);
     expect(tally(validation.errors)).toEqual({ problems: 0, errors: 0 });

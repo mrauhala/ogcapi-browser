@@ -1,6 +1,6 @@
 import axios from 'axios';
 import SchemaValidator from '../SchemaValidator';
-import type { Collection, CollectionsResponse, GetCollectionsResult, LandingPage, Link, ValidationError, ValidationResult } from '../types/api';
+import type { CheckedFinding, Collection, CollectionsResponse, GetCollectionsResult, LandingPage, Link, ValidationError, ValidationResult } from '../types/api';
 import { normalizeHref, resolveCollectionHrefs, resolveHref } from '../utils/href';
 import { sanitizeUrl } from '../utils/sanitizeUrl';
 import { addApiKeyToUrl, noCredentials, type CredentialsFor } from './auth';
@@ -9,6 +9,7 @@ import { makeRoomForWireTiming } from './responseSizes';
 import { pickOpenApiLink } from '../validation/openapi/loadServiceDescription';
 import { classifyDataLinks, dataLinkUrls, hasCollectionsList } from './landingPageLinks';
 import { COMMON1, EDR, FEATURES1, MAPS1 } from '../standards';
+import type { CheckId } from '../validation/checks';
 import { isProblem, notChecked, serviceValid } from '../validation/severity';
 
 // The landing page's URL: at {root}/, as OGC API Common has it, or at the root as given; with f=json unless f is set
@@ -31,6 +32,15 @@ function unreachedSeverity(type: ValidationError['type'], title: string, afterLa
   return {};
 }
 
+// What a request that got no good answer failed, by its title as unreachedSeverity reads it
+function unreachedCheck(type: ValidationError['type'], title: string): CheckId {
+  if (type === 'cors') return 'reach.cors';
+  if (title.endsWith('Unreachable') || title === 'Connection Failed') return 'reach.unreachable';
+  if (title.endsWith('Not Found')) return 'reach.not-found';
+  if (title.endsWith('Authentication Error')) return 'reach.auth';
+  return 'reach.failed';
+}
+
 // Cross-origin requests, which EDR's Recommendation 3 and Features Part 1's /rec/core/cross-origin A ask for, and Maps'
 // cors class requires, where the API declares it
 const MAPS_CORS = '/spec/ogcapi-maps-1/1.0/conf/cors';
@@ -45,11 +55,11 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
   // Hoisted so these are available in the catch block for partial error returns
   let landingPageData: LandingPage | undefined;
   let serviceDescUrl: string | null = null;
-  let conformanceError: ValidationError | null = null;
+  let conformanceError: CheckedFinding | null = null;
   let conformsTo: string[] | undefined;
-  let dataLinkError: ValidationError | null = null;
+  let dataLinkError: CheckedFinding | null = null;
   // Problems with the landing page's links that the client worked around
-  const linkWarnings: ValidationError[] = [];
+  const linkWarnings: CheckedFinding[] = [];
   const captured: CapturedLoad = {};
 
   try {
@@ -75,6 +85,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       // server SHALL support the HTTP GET operation at the path /", and Common's, "… on the URI {root}/"
       linkWarnings.push({
         title: 'Landing Page Not at {root}/',
+        check: 'landing.root',
         message: `${atRoot} answered 404, so the landing page was read from ${asGiven}. OGC API puts it at {root}/, with the slash.`,
         type: 'unknown',
         section: 'landing page',
@@ -101,6 +112,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       if (dataLinks.collections.length === 0) {
         dataLinkError = {
           title: 'Collections Link Missing',
+          check: 'landing.data-link',
           message: 'No data/collections link (rel="data") found in landing page. Using fallback URL.',
           type: 'unknown',
           section: 'data link',
@@ -141,6 +153,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
         conformanceUrl = conformanceAsData;
         linkWarnings.push({
           title: 'Conformance Linked as Data',
+          check: 'landing.conformance-rel',
           message: `The landing page links its conformance declaration (${conformanceAsData}) as rel="data" and has no rel="conformance" link. It was used as the conformance link.`,
           type: 'unknown',
           section: 'conformance',
@@ -155,6 +168,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       collectionsUrlCandidates = [collectionsUrl];
       dataLinkError = {
         title: 'Collections Link Missing',
+        check: 'landing.data-link',
         message: 'Landing page has no links array. No data/collections link could be found.',
         type: 'unknown',
         section: 'data link',
@@ -271,12 +285,13 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       // EDR Recommendation 3: "cross-origin requests SHOULD be supported"; /req/core/conformance-success A: "A
       // successful execution of the operation SHALL be reported as a response with an HTTP status code 200."
       const rule = errorType === 'cors' ? crossOrigin() : errorTitle === 'Conformance Not Found' ? [EDR.conformanceSuccessA, FEATURES1.conformanceSuccessA] : undefined;
-      conformanceError = { title: errorTitle, message: errorMessage, type: errorType, section: 'conformance', ...unreachedSeverity(errorType, errorTitle, true), ...(rule ? { rule } : {}) };
+      conformanceError = { title: errorTitle, check: unreachedCheck(errorType, errorTitle), message: errorMessage, type: errorType, section: 'conformance', ...unreachedSeverity(errorType, errorTitle, true), ...(rule ? { rule } : {}) };
     }
 
     if (!conformanceUrl && !conformanceError) {
       conformanceError = {
         title: 'Conformance Link Missing',
+        check: 'landing.conformance-link',
         message: 'Conformance link (rel="conformance") not found in landing page.',
         type: 'unknown',
         section: 'conformance',
@@ -293,6 +308,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     if (collectionsUrlCandidates.length > 1) {
       linkWarnings.push({
         title: 'Multiple Data Links',
+        check: 'landing.data-link-count',
         message: `The landing page links ${collectionsUrlCandidates.length} different URLs as data (rel="data"): ${collectionsUrlCandidates.join(', ')}. The collections came from ${collectionsUrl}.`,
         type: 'unknown',
         section: 'data link',
@@ -303,6 +319,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     if (!hasCollectionsList(response.data)) {
       linkWarnings.push({
         title: 'No Collections List',
+        check: 'collections.list',
         message: `${collectionsUrl} answered without a "collections" array, so no collections can be listed.`,
         type: 'unknown',
         section: 'data link',
@@ -356,8 +373,9 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     for (const collection of collections) {
       repairedHrefs += resolveCollectionHrefs(collection, apiUrl, collectionsRequestUrl);
     }
-    const appendedHrefsWarning: ValidationError | null = repairedHrefs > 0 ? {
+    const appendedHrefsWarning: CheckedFinding | null = repairedHrefs > 0 ? {
       title: 'Hrefs Appended to the Request URL',
+      check: 'collections.hrefs',
       message: `${repairedHrefs} collection link and data query hrefs add their path after the query string of the collections request (${sanitizeUrl(collectionsRequestUrl ?? '')}/…), so they would request the collections list. They were repaired by moving the path in front of the query.`,
       type: 'unknown',
       section: 'data link',
@@ -563,7 +581,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       validation: {
         isValid: false,
         errors: [
-          { title: errorTitle, message: errorMessage, type: errorType, section: errorSection, ...unreachedSeverity(errorType, errorTitle, isCollections), ...(fatalRule ? { rule: fatalRule } : {}) },
+          { title: errorTitle, check: unreachedCheck(errorType, errorTitle), message: errorMessage, type: errorType, section: errorSection, ...unreachedSeverity(errorType, errorTitle, isCollections), ...(fatalRule ? { rule: fatalRule } : {}) },
           // Include any non-fatal errors already computed before the fatal error
           ...(conformanceError ? [conformanceError] : []),
           ...(dataLinkError ? [dataLinkError] : []),

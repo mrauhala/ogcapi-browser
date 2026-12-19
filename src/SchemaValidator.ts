@@ -1,10 +1,11 @@
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import addFormats from 'ajv-formats';
 import { COMMON1, EDR11, EDR12, FEATURES1, FEATURES2, MAPS1, RECORDS1 } from './standards';
-import type { Collection, ValidationError } from './types/api';
+import type { CheckedFinding, Collection, ValidationError } from './types/api';
 import { publicUrl } from './utils/publicUrl';
 import { collectionStandard, type CollectionStandard } from './validation/collectionStandard';
 import { conformanceClassFindings as findingsOfClasses, type CheckedStandard } from './validation/conformanceClasses';
+import { schemaCheck } from './validation/checks';
 import { appFault, isProblem } from './validation/severity';
 import { temporalValueForm } from './validation/temporalValues';
 
@@ -198,7 +199,7 @@ const DATE_TIME_FAULT: Partial<Record<SchemaType, string>> = {
 };
 
 // A schema's finding, with the schema it's of
-type Found = ValidationError & { schemaType?: SchemaType };
+type Found = CheckedFinding & { schemaType?: SchemaType };
 
 // A schema error as the text rates it: where EDR 1.2's collections schema asks more than its text, and where EDR 1.0.1's
 // and 1.1's contradict their own description of temporal values. By where it is within its collection (within), as a
@@ -259,7 +260,7 @@ export function entrySchemaOf(schema: unknown): Json | null {
 }
 
 // What the app says when it couldn't check at all: its own fault, not counted against the server
-const NOTHING_LOADED = () => ({ valid: true, errors: [appFault('No schemas loaded. Validation skipped.')] });
+const NOTHING_LOADED = () => ({ valid: true, errors: [appFault('No schemas loaded. Validation skipped.', { check: 'app.no-schema' })] });
 
 interface SchemaSet {
   collections?: any;
@@ -308,7 +309,7 @@ export class SchemaValidator {
 
   // A validator that threw: the app's own fault, which leaves the schema unchecked
   private couldNotCheck(displayName: string, error: unknown, extra: Pick<Found, 'schemaType'> = {}): Found {
-    return { ...extra, ...appFault(`${displayName} could not be checked: ${error instanceof Error ? error.message : 'unknown error'}`, { schema: displayName }) };
+    return { ...extra, ...appFault(`${displayName} could not be checked: ${error instanceof Error ? error.message : 'unknown error'}`, { schema: displayName, check: 'app.not-checked' }) };
   }
 
   /**
@@ -486,6 +487,7 @@ export class SchemaValidator {
             path,
             message: `${error.instancePath || error.dataPath || ''}: ${error.message}`,
             keyword: error.keyword,
+            ...schemaCheck(error.keyword, error.params, error.data),
             params: error.params,
             data: error.data,
             ...(rule ? { rule } : {}),
@@ -570,6 +572,7 @@ export class SchemaValidator {
             path,
             message: `${within}: ${error.message}`,
             keyword: error.keyword,
+            ...schemaCheck(error.keyword, error.params, error.data),
             params: error.params,
             data: error.data,
             ...(rule ? { rule } : {}),
@@ -649,6 +652,7 @@ export class SchemaValidator {
               path: error.instancePath || error.dataPath || 'root',
               message: `${error.instancePath || error.dataPath || ''}: ${error.message}`,
               keyword: error.keyword,
+              ...schemaCheck(error.keyword, error.params, error.data),
               params: error.params,
               data: error.data,
               ...(config?.rules?.landingPage ? { rule: config.rules.landingPage } : {}),
@@ -712,6 +716,7 @@ export class SchemaValidator {
               path: error.instancePath || error.dataPath || 'root',
               message: `${error.instancePath || error.dataPath || ''}: ${error.message}`,
               keyword: error.keyword,
+              ...schemaCheck(error.keyword, error.params, error.data),
               params: error.params,
               data: error.data,
               ...(config?.rules?.conformance ? { rule: config.rules.conformance } : {}),
