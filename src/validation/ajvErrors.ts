@@ -63,6 +63,7 @@ export interface ArrayItemErrors {
   genericPath: string; // the path with array indices as `*`
   array: string; // the array the items are in: the segment before the first `*`
   count: number;
+  paths: string[]; // every item's path, the first's first
 }
 
 // Errors repeated across the items of an array, once per kind: AJV reports a property missing
@@ -73,8 +74,12 @@ export function groupArrayItemErrors(errors: ErrorObject[]): ArrayItemErrors[] {
     const genericPath = error.instancePath.replace(ARRAY_INDEX, '/*');
     const key = `${genericPath}\u0000${error.keyword}\u0000${error.message}`;
     const group = groups.get(key);
-    if (group) group.count++;
-    else groups.set(key, { error, genericPath, array: genericPath.split('/*')[0].split('/').pop() ?? '', count: 1 });
+    if (group) {
+      group.count++;
+      group.paths.push(error.instancePath);
+    } else {
+      groups.set(key, { error, genericPath, array: genericPath.split('/*')[0].split('/').pop() ?? '', count: 1, paths: [error.instancePath] });
+    }
   }
   return [...groups.values()];
 }

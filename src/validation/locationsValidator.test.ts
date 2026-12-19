@@ -135,6 +135,9 @@ describe('validateLocationsResponse', () => {
     // One error per kind, not per feature; each points at the first feature, for navigation
     expect(errors.length).toBeLessThan(10);
     expect(errors.every(error => error.path === '/features/0/properties' && error.section === 'Locations')).toBe(true);
+    // And lists every feature it's found at, as its places
+    const places = Array.from({ length: 5 }, (_, i) => ({ path: `/features/${i}/properties` }));
+    expect(errors.every(error => JSON.stringify(error.places) === JSON.stringify(places))).toBe(true);
   });
 
   it('cites /req/edr-geojson/content of the version its schema is, 1.0 as 1.1 words it', async () => {
@@ -150,6 +153,8 @@ describe('validateLocationsResponse', () => {
     response.features = response.features.slice(0, 1);
     const { errors } = await validateLocationsResponse(response, edrGeojson('1.1'));
     expect(errors.map(error => error.message)).toContain("/features/0/properties: must have required property 'datetime'");
+    // Its place is its path
+    expect(errors.some(error => error.places)).toBe(false);
   });
 
   it('accepts a valid locations response', async () => {

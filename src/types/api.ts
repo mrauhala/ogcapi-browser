@@ -176,6 +176,15 @@ export interface ValidationError {
   // API definition, a collection's locations and a collection's own document has one; a response's don't yet
   check?: CheckId;
   member?: string;
+  // Each place a finding stands for, where it stands for many: the collections the API definition's lint found it for,
+  // the pointers a repeated structure finding was found at, the items of a locations list. Its path is the first
+  places?: Place[];
+}
+
+// One place in a document: a JSON pointer, and the collection it's about where it's about one
+export interface Place {
+  path?: string;
+  collectionId?: string;
 }
 
 // A finding with what was checked, as every producer that gives one returns it

@@ -52,6 +52,8 @@ describe('validateOpenApiStructure', () => {
     expect(errors.map(({ path, message }) => [path, message])).toEqual([
       ['/paths/~1a/get/parameters/0', '4 parameters (f, datetime, bbox): must have one of: schema, content'],
     ]);
+    // Each place it was found at, the first first
+    expect(errors[0].places).toEqual(['a/get/parameters/0', 'a/get/parameters/1', 'b/get/parameters/0', 'b/get/parameters/1'].map(at => ({ path: `/paths/~1${at}` })));
     // The examples weren't flagged as unevaluated properties: that only followed from the missing schema
     expect(errors.some(error => error.keyword === 'unevaluatedProperties')).toBe(false);
   });
