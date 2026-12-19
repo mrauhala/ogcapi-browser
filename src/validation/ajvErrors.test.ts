@@ -54,6 +54,8 @@ describe('groupArrayItemErrors', () => {
       ['/features/0/properties', '/features/*/properties', 'features', 3, 'datetime'],
       ['/features/0/properties', '/features/*/properties', 'features', 3, 'label'],
     ]);
+    // Every item's path, the first first
+    expect(groups.map(group => group.paths)).toEqual([0, 1].map(() => ['/features/0/properties', '/features/1/properties', '/features/2/properties']));
   });
 
   it('keeps different problems apart, and single errors as they are', () => {

@@ -109,12 +109,12 @@ export async function validateLocationsResponse(
     return { isValid: true, errors: [] };
   }
 
-  // One error per kind, with how many features have it: a large locations response would otherwise
+  // One error per kind, with how many features have it and where: a large locations response would otherwise
   // give one error per feature and property (91,888 for a Meteogate collection)
   const features = (data as { features?: unknown } | null)?.features;
   const featureCount = Array.isArray(features) ? features.length : undefined;
   const groups = groupArrayItemErrors(condenseAjvErrors(validator.errors || [], Infinity));
-  const errors: CheckedFinding[] = groups.map(({ error, genericPath, array, count }) => ({
+  const errors: CheckedFinding[] = groups.map(({ error, genericPath, array, count, paths }) => ({
     message: count > 1
       ? `${genericPath}: ${error.message} (${count.toLocaleString('en')}${array === 'features' && featureCount ? ` of ${featureCount.toLocaleString('en')}` : ''} ${array})`
       : `${error.instancePath || ''}: ${error.message}`,
@@ -125,6 +125,7 @@ export async function validateLocationsResponse(
     section: 'Locations',
     type: 'schema' as const,
     rule,
+    ...(count > 1 ? { places: paths.map(path => ({ path })) } : {}),
   }));
 
   return { isValid: false, errors };

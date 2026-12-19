@@ -53,6 +53,10 @@ describe('lintOpenApiForEdr on the real servers', () => {
     const cube = (await lint('fmi')).find(finding => finding.keyword === 'required-beyond-edr');
     expect(cube).toMatchObject({ section: 'OpenAPI', schema: 'EDR consistency', path: expect.stringMatching(/^\/paths\/~1collections~1\{collectionId\}~1cube\/get\/parameters\/\d+$/) });
     expect(cube?.params?.collections).toContain('ecmwf_painepinta');
+    // Each collection is one of its places, and the message still names them
+    expect(cube?.places?.map(place => place.collectionId)).toEqual(cube?.params?.collections);
+    expect(cube?.places?.every(place => place.path === cube.path)).toBe(true);
+    expect(cube?.message).toMatch(/ \(\d+ collections: (\w+, ){2}\w+ \+\d+ more\)$/);
   });
 });
 
@@ -81,6 +85,26 @@ describe('lintOpenApiForEdr rules', () => {
     param('f', { type: 'string', enum: ['CoverageJSON', 'GeoJSON'] }, false),
     param('parameter-name', { type: 'array', items: { enum: ['temp', 'wind'] } }, false),
   ];
+
+  it('places a finding for many collections at the path it was found at for each', () => {
+    const radius = (id: string) => ({ ...collection, id, data_queries: { radius: { link: { ...collection.data_queries.radius!.link, href: `https://x.org/edr/collections/${id}/radius` } } } }) as Collection;
+    const doc = {
+      openapi: '3.1.0', servers: [{ url: 'https://x.org/edr' }], components: { schemas: { a: { $ref: '#/nowhere' } } },
+      paths: Object.fromEntries(['c', 'd'].map(id => [`/collections/${id}/radius`, { get: { parameters: [param('coords', { type: 'string' }, false), ...complete.slice(2)] } }])),
+    };
+    const findings = lintOpenApiForEdr(buildOperationIndex({ url: 'https://x.org/edr/api', doc }), doc, [radius('c'), radius('d')]);
+    const optional = findings.find(finding => finding.keyword === 'edr-required-optional');
+    expect(optional?.places).toEqual([
+      { path: '/paths/~1collections~1c~1radius/get/parameters/0', collectionId: 'c' },
+      { path: '/paths/~1collections~1d~1radius/get/parameters/0', collectionId: 'd' },
+    ]);
+    expect(optional?.path).toBe('/paths/~1collections~1c~1radius/get/parameters/0');
+    expect(optional?.message).toBe('radius queries: the API docs mark coords optional; EDR requires it (2 collections: c, d)');
+    // One about no collection has no places
+    const broken = findings.find(finding => finding.keyword === 'broken-ref');
+    expect(broken?.path).toBe('/components/schemas/a');
+    expect(broken).not.toHaveProperty('places');
+  });
 
   it('accepts a document consistent with EDR and the metadata', () => {
     expect(run(complete)).toEqual([]);

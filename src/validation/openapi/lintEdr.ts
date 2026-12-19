@@ -40,29 +40,31 @@ const UNIT_DEFINITION: Readonly<Record<string, Citation>> = {
 
 // Findings keyed by rule and subject, so a problem shared by many collections (generic paths,
 // or the same flaw repeated on hundreds of per-collection paths) is reported once. What was checked is its keyword's,
-// and the member at fault the parameter it's about, where it's about one
+// and the member at fault the parameter it's about, where it's about one. Its places are the collections, each at the
+// path it was first found at for that collection
 class Findings {
-  private findings = new Map<string, { error: CheckedFinding; collections: Set<string> }>();
+  private findings = new Map<string, { error: CheckedFinding; collections: Map<string, string> }>();
 
   add(key: string, severity: Severity, keyword: LintKeyword, member: string | undefined, path: string, message: string, collectionId?: string, rule?: Cited) {
     let finding = this.findings.get(key);
     if (!finding) {
       const check = `openapi.${keyword}` as const;
-      finding = { error: { message, path, keyword, check, ...(member ? { member } : {}), severity, section: 'OpenAPI', schema: SCHEMA, type: 'schema', ...(rule ? { rule } : {}) }, collections: new Set() };
+      finding = { error: { message, path, keyword, check, ...(member ? { member } : {}), severity, section: 'OpenAPI', schema: SCHEMA, type: 'schema', ...(rule ? { rule } : {}) }, collections: new Map() };
       this.findings.set(key, finding);
     }
-    if (collectionId) finding.collections.add(collectionId);
+    if (collectionId && !finding.collections.has(collectionId)) finding.collections.set(collectionId, path);
   }
 
   list(): CheckedFinding[] {
     return [...this.findings.values()].map(({ error, collections }) => {
       if (collections.size === 0) return error;
-      const ids = [...collections];
+      const ids = [...collections.keys()];
       const listed = ids.slice(0, MAX_LISTED).join(', ') + (ids.length > MAX_LISTED ? ` +${ids.length - MAX_LISTED} more` : '');
       return {
         ...error,
         message: `${error.message} (${ids.length === 1 ? 'collection' : `${ids.length} collections`}: ${listed})`,
         params: { collections: ids },
+        places: [...collections].map(([collectionId, path]) => ({ path, collectionId })),
       };
     });
   }

@@ -55,8 +55,8 @@ const MAX_ERRORS = 200;
 const MAX_NAMES = 6;
 
 // The same problem in many places is reported once: Meteogate's climate observations have 153
-// parameters without a schema. Says how many and which (by name when they have one), and keeps the
-// first one's path to navigate to.
+// parameters without a schema. Says how many and which (by name when they have one), keeps the
+// first one's path to navigate to, and lists every place.
 function summarizeRepeated(errors: ErrorObject[], doc: unknown, schemaName: string, rule: ValidationError['rule']): CheckedFinding[] {
   const groups = new Map<string, { kind: string; errors: ErrorObject[] }>();
   for (const error of errors) {
@@ -79,6 +79,7 @@ function summarizeRepeated(errors: ErrorObject[], doc: unknown, schemaName: stri
     return {
       ...ajvErrorToValidationError(first, extra, data),
       message: `${group.length} ${kind}${which}: ${first.message}`,
+      places: group.map(error => ({ path: error.instancePath })),
     };
   });
 }
