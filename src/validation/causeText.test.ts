@@ -129,6 +129,9 @@ describe('causePlaces', () => {
     const under = (index: number, id: string, type: string) => entry(index, id, `/data_queries/${type}/link/variables`);
     expect(causePlaces(causeOf(under(0, 'a', 'position'), under(0, 'a', 'area'), under(1, 'b', 'position')))).toBe('3 places: 2 query types in 2 collections');
     expect(causePlaces(causeOf(under(0, 'a', 'position'), under(0, 'a', 'position'), under(1, 'b', 'position')))).toBe('2 collections');
+    // More places than collections, all under one query type, say no query types
+    const crs = (index: number, id: string, at: number) => entry(index, id, `/data_queries/position/link/variables/crs_details/${at}`);
+    expect(causePlaces(causeOf(crs(0, 'a', 0), crs(0, 'a', 1), crs(1, 'b', 0)))).toBe('3 places in 2 collections');
   });
 
   it('gives the pointer of one place outside the collections, nothing for the document itself, and a count of more', () => {
