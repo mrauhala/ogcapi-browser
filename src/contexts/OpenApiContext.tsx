@@ -3,7 +3,7 @@ import type { CapturedResponse } from '../api/capture';
 import { useService } from './ServiceContext';
 import { useCollection } from './CollectionContext';
 import { useValidation } from './ValidationContext';
-import { capturedOfFailure, loadServiceDescription, unavailable, type ServiceDescription } from '../validation/openapi/loadServiceDescription';
+import { capturedOfFailure, loadFirstServiceDescription, passedOverFinding, unavailable, withPassedOver, type ServiceDescription } from '../validation/openapi/loadServiceDescription';
 import { buildOperationIndex, type OperationIndex } from '../validation/openapi/operationIndex';
 import { uncheckedDefinition, validateOpenApiStructure, withOpenApiValidation } from '../validation/openapi/validateStructure';
 import { lintOpenApiForEdr } from '../validation/openapi/lintEdr';
@@ -11,9 +11,11 @@ import { isProblem } from '../validation/severity';
 import type { ValidationResult } from '../types/api';
 
 // The service's API definition (service-desc): loaded and indexed for checking requests, then
-// validated (OpenAPI schema + EDR consistency) into the "API definition" validation section
+// validated (OpenAPI schema + EDR consistency) into the "API definition" validation section. Of the landing page's
+// links, the first that loads
 export interface OpenApiState {
   status: 'none' | 'loading' | 'ready' | 'error';
+  // The link read from, or tried first while loading and where none loaded
   url: string | null;
   description: ServiceDescription | null;
   index: OperationIndex | null;
@@ -42,34 +44,38 @@ const whenIdle = (callback: () => void): (() => void) => {
 };
 
 export function OpenApiProvider({ children }: { children: ReactNode }) {
-  const { serviceDescUrl, getAuthCredentials } = useService();
+  const { serviceDescLinks, getAuthCredentials } = useService();
   const { collections } = useCollection();
   const { setValidationResult, setEndpointUrls, setRawResponses } = useValidation();
   const [state, setState] = useState<OpenApiState>(NONE);
 
-  // Load and index the description whenever the service's service-desc URL changes
+  // Load and index the description whenever the service's service-desc links change: the first that loads, and each
+  // passed over before it said as the landing page's. Where none loads, the first one's failure
   useEffect(() => {
-    if (!serviceDescUrl) {
+    if (serviceDescLinks.length === 0) {
       setState(NONE);
       return;
     }
     let cancelled = false;
-    setState({ ...NONE, status: 'loading', url: serviceDescUrl });
-    loadServiceDescription(serviceDescUrl, getAuthCredentials(serviceDescUrl))
-      .then(description => {
+    const first = serviceDescLinks[0].href;
+    setState({ ...NONE, status: 'loading', url: first });
+    loadFirstServiceDescription(serviceDescLinks, getAuthCredentials)
+      .then(({ link, description, passedOver }) => {
         if (cancelled) return;
-        setState({ status: 'ready', url: serviceDescUrl, description, index: buildOperationIndex(description), error: null, captured: description.captured });
+        setState({ status: 'ready', url: link.href, description, index: buildOperationIndex(description), error: null, captured: description.captured });
+        const passed = passedOver.flatMap(skipped => passedOverFinding(skipped, link, serviceDescLinks.length) ?? []);
+        setValidationResult(prev => withPassedOver(prev, passed));
       })
       .catch(error => {
         if (cancelled) return;
-        setState({ ...NONE, status: 'error', url: serviceDescUrl, error: error instanceof Error ? error.message : String(error), captured: capturedOfFailure(error) });
+        setState({ ...NONE, status: 'error', url: first, error: error instanceof Error ? error.message : String(error), captured: capturedOfFailure(error) });
         const problem = unavailable(error);
         mergeSection(setValidationResult, { isValid: !isProblem(problem), errors: [problem], schemaResults: [] });
       });
     return () => {
       cancelled = true;
     };
-  }, [serviceDescUrl, getAuthCredentials, setValidationResult]);
+  }, [serviceDescLinks, getAuthCredentials, setValidationResult]);
 
   // Validate it once the collections it should describe are loaded, without blocking the UI
   useEffect(() => {

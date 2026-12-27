@@ -43,6 +43,9 @@ export interface Link {
     variables?: QueryVariables;
 }
 
+// A link whose href is resolved to one URL
+export type ResolvedLink = Omit<Link, 'href'> & { href: string };
+
 export interface Spatial {
     bbox?: number[][] | number[]; // EDR standard: array of bbox arrays, or legacy flat array - now optional
     crs?: string; // Also optional since some extents might be empty
@@ -243,7 +246,8 @@ export interface GetCollectionsResult {
   conformanceUrl?: string;
   landingPageTitle?: string;
   landingPageDescription?: string;
-  serviceDescUrl?: string;
+  // The landing page's links to its OpenAPI definition, best first, their hrefs resolved
+  serviceDescLinks?: ResolvedLink[];
   conformsTo?: string[]; // OGC API conformance classes
   landingPageLinks?: Link[]; // Links from the landing page
   landingPageKeywords?: string[]; // Keywords from the landing page

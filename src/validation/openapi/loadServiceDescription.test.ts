@@ -1,14 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
-import { capturedOfFailure, forgetServiceDescription, loadServiceDescription, NotADocumentError, parseServiceDescription, pickOpenApiLink, unavailable, WebPageError } from './loadServiceDescription';
+import {
+  capturedOfFailure, forgetServiceDescription, loadFirstServiceDescription, loadServiceDescription, NotADocumentError, openApiLinks, parseServiceDescription,
+  passedOverFinding, unavailable, WebPageError, withPassedOver,
+} from './loadServiceDescription';
+import { causesOf } from '../causes';
+import { documentChecks } from '../../overview/apiResources';
 import { EDR, FEATURES1 } from '../../standards';
 import { fixtureText } from './__fixtures__/servers';
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), isAxiosError: (error: unknown) => typeof error === 'object' && error !== null && 'isAxiosError' in error } }));
 const get = vi.mocked(axios.get);
 
-describe('pickOpenApiLink', () => {
+describe('openApiLinks', () => {
   const desc = (type?: string) => ({ rel: 'service-desc', href: `https://x.org/${type ?? 'untyped'}`, type });
+  // The first, the one read unless it doesn't load
+  const pickOpenApiLink = (links: Parameters<typeof openApiLinks>[0]) => openApiLinks(links)[0] ?? null;
+
+  it('gives every candidate, best first, and of two alike the one listed first', () => {
+    const links = [desc(), desc('application/json'), desc('application/vnd.aai.asyncapi+yaml;version=2.0.0'), desc('application/openapi+yaml'), { ...desc('application/json'), href: 'https://x.org/second.json' }];
+    expect(openApiLinks(links).map(link => link.href))
+      .toEqual(['https://x.org/application/openapi+yaml', 'https://x.org/application/json', 'https://x.org/second.json', 'https://x.org/untyped']);
+    // Vedur's: a web page typed as OpenAPI JSON, then the document, typed as plain JSON
+    const vedur = [
+      { rel: 'service-desc', type: 'application/vnd.oai.openapi+json;version=3.1.0', href: 'https://api.vedur.is/weather/rodeo/docs', title: 'API description in HTML' },
+      { rel: 'service-desc', type: 'application/json', href: 'https://api.vedur.is/weather/openapi.json', title: 'API description in JSON' },
+    ];
+    expect(openApiLinks(vedur).map(link => link.href)).toEqual(['https://api.vedur.is/weather/rodeo/docs', 'https://api.vedur.is/weather/openapi.json']);
+  });
 
   it('skips AsyncAPI and prefers OpenAPI JSON (Met Office lists both)', () => {
     const links = [desc('application/vnd.aai.asyncapi+yaml;version=2.0.0'), desc('application/vnd.oai.openapi+json;version=3.0')];
@@ -141,6 +160,126 @@ describe('loadServiceDescription', () => {
     await loadServiceDescription('https://c.org/api', { apiKey: 'k', apiKeyParam: 'key', bearerToken: 't' });
     expect(get.mock.calls[0][0]).toBe('https://c.org/api?key=k');
     expect(get.mock.calls[0][1]).toMatchObject({ headers: { Authorization: 'Bearer t' } });
+  });
+});
+
+// Vedur's landing page links its Swagger UI page first, typed as OpenAPI JSON, and its document second
+const VEDUR = 'https://api.vedur.is/weather';
+const PAGE = { rel: 'service-desc', type: 'application/vnd.oai.openapi+json;version=3.1.0', href: `${VEDUR}/rodeo/docs`, title: 'API description in HTML' };
+const DOCUMENT = { rel: 'service-desc', type: 'application/json', href: `${VEDUR}/openapi.json`, title: 'API description in JSON' };
+const answered = (status: number) => Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status } });
+const noAnswer = () => Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' });
+const html = { data: '<!DOCTYPE html><html><head><title>Swagger UI</title></head></html>', headers: { 'content-type': 'text/html' } };
+const openapi = { data: '{"openapi":"3.1.0","paths":{}}', headers: { 'content-type': 'application/json' } };
+const noCredentials = () => undefined;
+
+describe('loadFirstServiceDescription', () => {
+  beforeEach(() => {
+    get.mockReset();
+    [PAGE, DOCUMENT].forEach(link => forgetServiceDescription(link.href));
+  });
+  const answers = (...results: unknown[]) => results.forEach(result => (result instanceof Error ? get.mockRejectedValueOnce(result) : get.mockResolvedValueOnce(result)));
+
+  it('reads the next link where the first answers with a web page, and says which it passed over and why', async () => {
+    answers(html, openapi);
+    const { link, description, passedOver } = await loadFirstServiceDescription([PAGE, DOCUMENT], noCredentials);
+    expect(link).toBe(DOCUMENT);
+    expect(description).toMatchObject({ url: DOCUMENT.href, version: '3.1.0' });
+    expect(passedOver).toHaveLength(1);
+    expect(passedOver[0].link).toBe(PAGE);
+    expect(passedOver[0].error).toBeInstanceOf(WebPageError);
+  });
+
+  it('reads the next link after a 404, and after no answer', async () => {
+    answers(answered(404), openapi);
+    expect((await loadFirstServiceDescription([PAGE, DOCUMENT], noCredentials)).link).toBe(DOCUMENT);
+    forgetServiceDescription(DOCUMENT.href);
+    answers(noAnswer(), openapi);
+    const { link, passedOver } = await loadFirstServiceDescription([PAGE, DOCUMENT], noCredentials);
+    expect(link).toBe(DOCUMENT);
+    expect(unavailable(passedOver[0].error).check).toBe('reach.unreachable');
+  });
+
+  it('asks only for the first where it loads: two that work are allowed', async () => {
+    answers(openapi);
+    const { link, passedOver } = await loadFirstServiceDescription([DOCUMENT, PAGE], noCredentials);
+    expect(link).toBe(DOCUMENT);
+    expect(passedOver).toEqual([]);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails as the first link failed where none loads', async () => {
+    answers(html, answered(404));
+    const failure = await loadFirstServiceDescription([PAGE, DOCUMENT], noCredentials).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(WebPageError);
+    expect(unavailable(failure)).toMatchObject({ check: 'openapi.document', severity: 'warning' });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks each link with its own credentials', async () => {
+    answers(html, openapi);
+    await loadFirstServiceDescription([PAGE, DOCUMENT], url => (url === DOCUMENT.href ? { bearerToken: 't' } : undefined));
+    expect(get.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
+    expect(get.mock.calls[1][1]).toMatchObject({ headers: { Authorization: 'Bearer t' } });
+  });
+});
+
+describe('passedOverFinding', () => {
+  it('says the landing page links a web page as its API definition, and where it was read from instead (Vedur)', () => {
+    expect(passedOverFinding({ link: PAGE, error: new WebPageError(`${PAGE.href} is a web page, not an OpenAPI document`) }, DOCUMENT, 2)).toEqual({
+      message: 'The landing page links 2 API definitions (service-desc). /weather/rodeo/docs, typed application/vnd.oai.openapi+json;version=3.1.0, answers with a web page, '
+        + 'so the definition was read from /weather/openapi.json. A page for people is linked as service-doc, typed text/html.',
+      section: 'landing page',
+      check: 'landing.service-desc',
+      severity: 'warning',
+      type: 'unknown',
+      rule: EDR.apiDefinitionSuccessB,
+    });
+  });
+
+  it('rates each failure as it would be on its own: a 404 or a 500 an error, no answer an issue, credentials a note', () => {
+    const of = (error: unknown) => passedOverFinding({ link: PAGE, error }, DOCUMENT, 2)!;
+    expect(of(answered(404))).toMatchObject({ severity: 'error', check: 'landing.service-desc', rule: [EDR.apiDefinitionSuccessA, FEATURES1.apiDefinitionOp] });
+    expect(of(answered(404)).message).toContain('/weather/rodeo/docs, typed application/vnd.oai.openapi+json;version=3.1.0, answers with HTTP 404, so the definition was read from /weather/openapi.json.');
+    expect(of(answered(500))).toMatchObject({ severity: 'error', rule: EDR.apiDefinitionSuccessA });
+    expect(of(noAnswer())).toMatchObject({ severity: 'warning', rule: [EDR.crossOrigin, FEATURES1.crossOrigin] });
+    expect(of(noAnswer()).message).toContain('gives the browser no answer it may read, most likely for want of CORS headers (Access-Control-Allow-Origin)');
+    expect(of(answered(401))).toMatchObject({ severity: 'info', message: expect.stringContaining('asks for credentials (HTTP 401)') });
+    expect(of(new NotADocumentError('The API definition is neither JSON nor YAML')).message).toContain('answers with neither JSON nor YAML');
+    // Anything else is the app's own, and says nothing of the link
+    expect(of(new Error('boom'))).toBeNull();
+  });
+
+  it('names a link on another host whole, and leaves out a type it lacks', () => {
+    const elsewhere = { rel: 'service-desc', href: 'https://docs.example/openapi.yaml' };
+    expect(passedOverFinding({ link: { rel: 'service-desc', href: `${VEDUR}/api` }, error: answered(404) }, elsewhere, 3)!.message)
+      .toBe(`The landing page links 3 API definitions (service-desc). ${VEDUR}/api answers with HTTP 404, so the definition was read from https://docs.example/openapi.yaml.`);
+  });
+
+  // Where the fix goes: the landing page, which links it. The API definition read is checked as any other
+  it('counts on the landing page, and leaves the API definition checked', () => {
+    const finding = passedOverFinding({ link: PAGE, error: new WebPageError('a web page') }, DOCUMENT, 2)!;
+    const causes = causesOf([finding]);
+    expect(causes.map(cause => cause.document)).toEqual(['landingPage']);
+    expect(documentChecks(causes, 'landingPage')).toMatchObject({ counts: { problems: 1, errors: 0 }, checked: true });
+    expect(documentChecks(causes, 'openApi')).toMatchObject({ counts: { problems: 0 }, checked: true });
+  });
+});
+
+describe('withPassedOver', () => {
+  const finding = passedOverFinding({ link: PAGE, error: new WebPageError('a web page') }, DOCUMENT, 2)!;
+
+  it('adds the findings, in place of any before, and says the service is no longer valid', () => {
+    const result = { isValid: true, errors: [{ message: 'fyi', severity: 'info' as const }] };
+    const once = withPassedOver(result, [finding]);
+    expect(once).toMatchObject({ isValid: false, errors: [{ message: 'fyi' }, finding] });
+    expect(withPassedOver(once, [finding]).errors).toHaveLength(2);
+    expect(withPassedOver(once, [])).toMatchObject({ isValid: true, errors: [{ message: 'fyi' }] });
+  });
+
+  it('leaves the result as it was where there are none, before or now', () => {
+    const result = { isValid: false, errors: null };
+    expect(withPassedOver(result, [])).toBe(result);
   });
 });
 

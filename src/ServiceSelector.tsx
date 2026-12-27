@@ -13,6 +13,7 @@ import Lock from '@mui/icons-material/Lock';
 import SwaggerUIViewer from './SwaggerUIViewer';
 import { useApi } from './contexts/ApiContext';
 import { useService } from './contexts/ServiceContext';
+import { useOpenApi } from './contexts/OpenApiContext';
 import systemServices from './config/services.json';
 import { ServiceType, ServiceDefinition } from './types/ServiceType';
 import { SERVICE_TYPE_CONFIG, SERVICE_TYPE_ORDER } from './config/serviceTypeConfig';
@@ -28,7 +29,9 @@ interface ServiceItem {
 }
 
 const ServiceSelector = () => {
-  const { customServices, serviceDescUrl } = useService();
+  const { customServices } = useService();
+  // The API definition read, of those the landing page links
+  const { url: serviceDescUrl } = useOpenApi();
   const { apiUrl, status, title, loadApi, reloadApi } = useApi();
   const isLoading = status === 'loading';
   const [inputUrl, setInputUrl] = useState(apiUrl);

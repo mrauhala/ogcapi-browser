@@ -1,12 +1,12 @@
 import axios from 'axios';
 import SchemaValidator from '../SchemaValidator';
-import type { CheckedFinding, Collection, CollectionsResponse, GetCollectionsResult, LandingPage, Link, ValidationError, ValidationResult } from '../types/api';
+import type { CheckedFinding, Collection, CollectionsResponse, GetCollectionsResult, LandingPage, Link, ResolvedLink, ValidationError, ValidationResult } from '../types/api';
 import { normalizeHref, resolveCollectionHrefs, resolveHref } from '../utils/href';
 import { sanitizeUrl } from '../utils/sanitizeUrl';
 import { addApiKeyToUrl, noCredentials, type CredentialsFor } from './auth';
 import { capturedGet, type CapturedLoad, type CapturedResponse } from './capture';
 import { makeRoomForWireTiming } from './responseSizes';
-import { pickOpenApiLink } from '../validation/openapi/loadServiceDescription';
+import { openApiLinks } from '../validation/openapi/loadServiceDescription';
 import { classifyDataLinks, dataLinkUrls, hasCollectionsList } from './landingPageLinks';
 import { COMMON1, crossOrigin, EDR, FEATURES1 } from '../standards';
 import type { CheckId } from '../validation/checks';
@@ -47,7 +47,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
   const validator = SchemaValidator.getInstance();
   // Hoisted so these are available in the catch block for partial error returns
   let landingPageData: LandingPage | undefined;
-  let serviceDescUrl: string | null = null;
+  let serviceDescLinks: ResolvedLink[] = [];
   let conformanceError: CheckedFinding | null = null;
   let conformsTo: string[] | undefined;
   let dataLinkError: CheckedFinding | null = null;
@@ -120,22 +120,18 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
         collectionsUrl = collectionsUrlCandidates[0];
       }
 
-      // The OpenAPI service description (service-desc), chosen by media type: servers may also
-      // list e.g. an AsyncAPI description under the same rel
-      const serviceDescLink = pickOpenApiLink(landingPageData.links);
+      // The OpenAPI service descriptions (service-desc), best first by media type, each to try if the one before doesn't
+      // load: servers may also list e.g. an AsyncAPI description, or a web page, under the same rel
+      serviceDescLinks = openApiLinks(landingPageData.links).flatMap(link => {
+        const href = normalizeHref(link.href, apiUrl);
+        return href ? [{ ...link, href }] : [];
+      });
 
       // Look for conformance link
       const conformanceLink = landingPageData.links.find(
         (link: Link) => link.rel === 'conformance' ||
                        link.rel === 'http://www.opengis.net/def/rel/ogc/1.0/conformance'
       );
-
-      if (serviceDescLink) {
-        const normalizedHref = normalizeHref(serviceDescLink.href, apiUrl);
-        if (normalizedHref) {
-          serviceDescUrl = normalizedHref;
-        }
-      }
 
       if (conformanceLink) {
         const normalizedHref = normalizeHref(conformanceLink.href, apiUrl);
@@ -477,7 +473,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       conformanceUrl: conformanceUrl || undefined,
       landingPageTitle: landingPageData?.title,
       landingPageDescription: landingPageData?.description,
-      serviceDescUrl: serviceDescUrl || undefined,
+      serviceDescLinks,
       conformsTo: conformsTo,
       landingPageLinks: landingPageData?.links,
       landingPageKeywords: landingPageData?.keywords,
@@ -588,7 +584,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       landingPageDescription: landingPageData?.description,
       landingPageLinks: landingPageData?.links,
       landingPageKeywords: landingPageData?.keywords,
-      serviceDescUrl: serviceDescUrl || undefined,
+      serviceDescLinks,
       conformsTo,
       captured,
     };

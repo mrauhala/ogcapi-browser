@@ -44,9 +44,10 @@ export type FieldName = keyof typeof FIELD_CHECKS;
 const OWN_CHECKS = [
   // A schema keyword AJV may add that isn't listed above, and a schema of false, which AJV names "false schema"
   'schema.other', 'schema.false-schema',
-  // The landing page: at {root}/, linking its collections as data, one URL as data, its conformance declaration, and that
-  // as conformance rather than data
+  // The landing page: at {root}/, linking its collections as data, one URL as data, its conformance declaration, that
+  // as conformance rather than data, and no API definition (service-desc) that doesn't load where another does
   'landing.root', 'landing.data-link', 'landing.data-link-count', 'landing.conformance-link', 'landing.conformance-rel',
+  'landing.service-desc',
   // The collections: a "collections" array where the data link leads, and hrefs that don't add their path after the
   // collections request's query
   'collections.list', 'collections.hrefs',

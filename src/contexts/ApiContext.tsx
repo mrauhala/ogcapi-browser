@@ -4,6 +4,7 @@ import type { LicenseInfo } from '../CollectionInfo';
 import systemServices from '../config/services.json';
 import { getCollections } from '../DataRetrievalAPI';
 import { ServiceType, type ServiceDefinition } from '../types/ServiceType';
+import type { ResolvedLink } from '../types/api';
 import { forgetServiceDescription } from '../validation/openapi/loadServiceDescription';
 import { useCollection } from './CollectionContext';
 import { useGeoJsonLayers } from './GeoJsonLayerContext';
@@ -13,6 +14,9 @@ import { useService } from './ServiceContext';
 import { useValidation } from './ValidationContext';
 
 const typedSystemServices = systemServices as ServiceDefinition[];
+
+// No links to an API definition, the same every time, so that clearing them again changes nothing
+const NO_SERVICE_DESC: readonly ResolvedLink[] = [];
 
 const DEFAULT_API_URL = typedSystemServices.find(service => service.type === ServiceType.EDR && service.label === 'FMI Open Data')?.url
   ?? typedSystemServices[0]?.url
@@ -34,7 +38,7 @@ const ApiContext = createContext<ApiContextValue | null>(null);
 // The API being looked at, for everything that can change it: the form, a link, the palette, settings
 export function ApiProvider({ children }: { children: ReactNode }) {
   const { setCollections, setSelectedCollection, setSelectedFeature, setCollectionUrl, setSelectedCollectionExtents, setLocationFeatures } = useCollection();
-  const { customServices, getAuthCredentials, serviceDescUrl, setServiceDescUrl } = useService();
+  const { customServices, getAuthCredentials, serviceDescLinks, setServiceDescLinks } = useService();
   const { setGeoJsonLayers } = useGeoJsonLayers();
   const { setClickedCoords, setDataQuery } = useMapInteraction();
   const { setValidationResult, setEndpointUrls, setRawResponses } = useValidation();
@@ -53,7 +57,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   const clearApi = useCallback(() => {
     setStatus('loading');
     setLoaded(NOTHING_LOADED);
-    setServiceDescUrl(null);
+    setServiceDescLinks(NO_SERVICE_DESC);
     setCollections([]);
     setSelectedCollection(null);
     setSelectedFeature(null);
@@ -67,7 +71,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     setLocationFeatures(null);
     setClickedCoords([]);
     setDataQuery('');
-  }, [setServiceDescUrl, setCollections, setSelectedCollection, setSelectedFeature, resetQueryState, setCollectionUrl, setGeoJsonLayers, setValidationResult, setEndpointUrls, setRawResponses, setSelectedCollectionExtents, setLocationFeatures, setClickedCoords, setDataQuery]);
+  }, [setServiceDescLinks, setCollections, setSelectedCollection, setSelectedFeature, resetQueryState, setCollectionUrl, setGeoJsonLayers, setValidationResult, setEndpointUrls, setRawResponses, setSelectedCollectionExtents, setLocationFeatures, setClickedCoords, setDataQuery]);
 
   const loadApi = useCallback((url: string) => {
     if (url === request.url) return;
@@ -79,10 +83,10 @@ export function ApiProvider({ children }: { children: ReactNode }) {
 
   const reloadApi = useCallback(() => {
     // Or it would check the document as it was, however it's changed since
-    if (serviceDescUrl) forgetServiceDescription(serviceDescUrl);
+    serviceDescLinks.forEach(link => forgetServiceDescription(link.href));
     clearApi();
     setRequest({ url: request.url });
-  }, [request.url, clearApi, serviceDescUrl]);
+  }, [request.url, clearApi, serviceDescLinks]);
 
   // In an effect, not in loadApi, for the credentials: settings add a service and select it in one go
   useEffect(() => {
@@ -101,7 +105,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
           conformance: result.conformanceUrl,
         });
         setRawResponses(result.rawResponses || {});
-        setServiceDescUrl(result.serviceDescUrl || null);
+        setServiceDescLinks(result.serviceDescLinks?.length ? result.serviceDescLinks : NO_SERVICE_DESC);
         setLoaded(loadedApiOf(result));
       } catch (error) {
         if (controller.signal.aborted) return;

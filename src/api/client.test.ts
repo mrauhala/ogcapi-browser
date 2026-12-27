@@ -53,6 +53,13 @@ describe('getCollections', () => {
     expect(result.validation.conformanceValidation?.isValid).toBe(true);
   });
 
+  // OpenApiProvider tries each in turn, and reads the first that loads
+  it('gives every link to an API definition, best first: Meteogate’s document before its web page', async () => {
+    serve(atRoot(meteogate as Responses, MG));
+    const { serviceDescLinks } = await getCollections(MG);
+    expect(serviceDescLinks?.map(link => link.href)).toEqual([`${MG}/openapi.json`, `${MG}/docs`]);
+  });
+
   it('counts a link the load worked around toward the service’s verdict where it’s a problem, and a note not', async () => {
     serve(atRoot(meteogate as Responses, MG));
     const { validation } = await getCollections(MG);

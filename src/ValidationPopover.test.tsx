@@ -7,7 +7,7 @@ import { UNDECLARED } from './SchemaValidator';
 import { causesOf } from './validation/causes';
 import { appFault, notChecked } from './validation/severity';
 import { harvestedResult } from './validation/__fixtures__/findings';
-import { unavailable } from './validation/openapi/loadServiceDescription';
+import { passedOverFinding, unavailable, WebPageError } from './validation/openapi/loadServiceDescription';
 
 const state = vi.hoisted(() => ({
   validation: {} as Record<string, unknown>,
@@ -278,6 +278,22 @@ describe('ValidationPopover', () => {
         expect(html).toContain('GppMaybe');
         expect(html).not.toContain('VerifiedUser');
       });
+    });
+
+    // Vedur links a web page first as its API definition, and the document second: the document is read and checked,
+    // and the link to the page is the landing page's to fix
+    it('a second API definition link read where the first is a web page: the landing page’s issue, the definition checked', () => {
+      state.openApi = { status: 'ready' };
+      state.collections = [{ id: 'a' }];
+      const page = { rel: 'service-desc', type: 'application/vnd.oai.openapi+json;version=3.1.0', href: 'https://api.vedur.is/weather/rodeo/docs' };
+      const document = { rel: 'service-desc', type: 'application/json', href: 'https://api.vedur.is/weather/openapi.json' };
+      const passed = passedOverFinding({ link: page, error: new WebPageError('a web page') }, document, 2)!;
+      const html = render({ isValid: false, errors: [passed], schemaCount: 1, ...SECTIONS, openApiValidation: section(true, 'OpenAPI 3.1 schema') });
+      expect(badgeOf(html)).toEqual([expect.stringContaining('MuiBadge-colorWarning'), '1']);
+      expect(words(html)).toContain('1 cause from 1 finding Landing page');
+      expect(words(html)).not.toContain('not checked');
+      expect(documentsOf(html)).toMatch(/^Landing page 1 issue Conformance no faults found API definition no faults found Collections no faults found /);
+      expect(words(html)).toContain('The landing page links 2 API definitions (service-desc). /weather/rodeo/docs, typed application/vnd.oai.openapi+json;version=3.1.0, answers with a web page, so the definition was read from /weather/openapi.json.');
     });
 
     it('counts a collection’s locations, once open, on a row of their own and in the badge', () => {

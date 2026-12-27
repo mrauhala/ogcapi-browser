@@ -167,6 +167,17 @@ describe('ApiResourceStrip', () => {
     expect(words(html)).not.toMatch(/no response|note/);
   });
 
+  // Vedur links a web page first as its API definition, and the document second
+  it('shows the API definition read from a later link, checked, and counts the link passed over on the landing page', () => {
+    const passed = { message: 'The landing page links 2 API definitions (service-desc).', section: 'landing page', check: 'landing.service-desc', type: 'unknown', severity: 'warning' };
+    state.validation = { isValid: false, errors: [passed], openApiValidation: { isValid: true, errors: null, schemaResults: [{ schema: 'OpenAPI 3.1', isValid: true }] } };
+    state.openApi = { status: 'ready', url: `${API}/openapi.json`, description: { doc: { paths: { '/a': {} } } }, captured: answer('/openapi.json') };
+    const text = words(render());
+    expect(text).toContain('Landing page / 200 · 76 ms · 1.1 KB · 1 issue');
+    expect(text).toContain('API definition /openapi.json 200 · 76 ms · 1.1 KB · 1 path Collections');
+    expect(text).not.toContain('not checked');
+  });
+
   it('has nothing to press while loading', () => {
     state.status = 'loading';
     state.captured = {};

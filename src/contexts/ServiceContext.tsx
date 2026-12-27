@@ -1,16 +1,20 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { CustomService } from '../types/CustomService';
 import { AuthCredentials } from '../DataRetrievalAPI';
+import type { ResolvedLink } from '../types/api';
 import { inCredentialScope } from './credentialScope';
 
 interface ServiceContextValue {
   customServices: CustomService[];
   getAuthCredentials: (url: string) => AuthCredentials | undefined;
-  // The loaded API's OpenAPI document (service-desc). Here rather than in ApiContext because of the order
-  // of the providers: loading resets the query builder, which uses the document through OpenApiProvider.
-  serviceDescUrl: string | null;
-  setServiceDescUrl: (url: string | null) => void;
+  // The loaded API's links to its OpenAPI document (service-desc), best first: OpenApiProvider reads the first that
+  // loads. Here rather than in ApiContext because of the order of the providers: loading resets the query builder,
+  // which uses the document through OpenApiProvider.
+  serviceDescLinks: readonly ResolvedLink[];
+  setServiceDescLinks: (links: readonly ResolvedLink[]) => void;
 }
+
+const NO_LINKS: readonly ResolvedLink[] = [];
 
 const ServiceContext = createContext<ServiceContextValue | null>(null);
 
@@ -20,7 +24,7 @@ interface ServiceProviderProps {
 }
 
 export function ServiceProvider({ children, customServices }: ServiceProviderProps) {
-  const [serviceDescUrl, setServiceDescUrl] = useState<string | null>(null);
+  const [serviceDescLinks, setServiceDescLinks] = useState<readonly ResolvedLink[]>(NO_LINKS);
   const getAuthCredentials = useMemo(() => {
     return (url: string): AuthCredentials | undefined => {
       const service = customServices.find(s => inCredentialScope(url, s.url));
@@ -42,9 +46,9 @@ export function ServiceProvider({ children, customServices }: ServiceProviderPro
   const value = useMemo(() => ({
     customServices,
     getAuthCredentials,
-    serviceDescUrl,
-    setServiceDescUrl,
-  }), [customServices, getAuthCredentials, serviceDescUrl]);
+    serviceDescLinks,
+    setServiceDescLinks,
+  }), [customServices, getAuthCredentials, serviceDescLinks]);
 
   return (
     <ServiceContext.Provider value={value}>

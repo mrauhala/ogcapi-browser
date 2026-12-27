@@ -6,9 +6,11 @@ import ServiceSelector from './ServiceSelector';
 const state = vi.hoisted(() => ({
   api: {} as Record<string, unknown>,
   service: {} as Record<string, unknown>,
+  openApi: {} as Record<string, unknown>,
 }));
 vi.mock('./contexts/ApiContext', () => ({ useApi: () => state.api }));
 vi.mock('./contexts/ServiceContext', () => ({ useService: () => state.service }));
+vi.mock('./contexts/OpenApiContext', () => ({ useOpenApi: () => state.openApi }));
 // The server renderer skips effects: collect them to run after, so that a load one set off would show
 const effects = vi.hoisted(() => [] as (() => void)[]);
 vi.mock('react', async importOriginal => ({
@@ -61,7 +63,8 @@ describe('ServiceSelector', () => {
     effects.length = 0;
     Object.values(loads).forEach(load => load.mockClear());
     state.api = { apiUrl: FMI, status: 'done', title: null, ...loads };
-    state.service = { customServices: [], serviceDescUrl: null };
+    state.service = { customServices: [], serviceDescLinks: [] };
+    state.openApi = { status: 'none', url: null };
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -98,9 +101,10 @@ describe('ServiceSelector', () => {
     expect(loading).toContain('disabled');
   });
 
+  // Of the landing page's links, the one the API definition was read from
   it('offers the API docs only if there are any', () => {
     expect(render()).not.toContain('View API docs');
-    state.service.serviceDescUrl = `${FMI}/api`;
+    state.openApi = { status: 'ready', url: `${FMI}/api` };
     expect(render()).toContain('View API docs');
   });
 

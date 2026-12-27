@@ -1,8 +1,8 @@
 import axios from 'axios';
 import { capturedGet, type CapturedResponse } from '../../api/capture';
 import { crossOrigin, EDR, FEATURES1 } from '../../standards';
-import type { AuthCredentials, CheckedFinding, Link } from '../../types/api';
-import { appFault } from '../severity';
+import type { AuthCredentials, CheckedFinding, Link, ResolvedLink, ValidationError, ValidationResult } from '../../types/api';
+import { appFault, serviceValid } from '../severity';
 
 // The server's API definition (service-desc), parsed
 export interface ServiceDescription {
@@ -77,9 +77,77 @@ export function unavailable(error: unknown): CheckedFinding {
   return { ...failed, check: 'reach.failed', severity: 'error', rule: EDR.apiDefinitionSuccessA };
 }
 
-export function pickOpenApiLink(links: Link[] | undefined): Link | null {
-  const candidates = (links ?? []).filter(link => SERVICE_DESC_RELS.includes(link.rel ?? '') && linkRank(link) > 0);
-  return candidates.reduce<Link | null>((best, link) => (!best || linkRank(link) > linkRank(best) ? link : best), null);
+// The service-desc links to try for the API definition, best first by linkRank, and of two alike the one listed first
+export function openApiLinks(links: readonly Link[] | undefined): Link[] {
+  return (links ?? []).filter(link => SERVICE_DESC_RELS.includes(link.rel ?? '') && linkRank(link) > 0)
+    .sort((a, b) => linkRank(b) - linkRank(a));
+}
+
+// A link to the API definition that didn't load, where a later one did, and why
+export interface PassedOver {
+  link: ResolvedLink;
+  error: unknown;
+}
+
+// The first API definition that loads, trying the landing page's links in turn, and the links passed over before it.
+// Where none loads, the first link's failure
+export async function loadFirstServiceDescription(
+  links: readonly ResolvedLink[],
+  credentialsFor: (url: string) => AuthCredentials | undefined,
+): Promise<{ link: ResolvedLink; description: ServiceDescription; passedOver: PassedOver[] }> {
+  const passedOver: PassedOver[] = [];
+  for (const link of links) {
+    try {
+      return { link, description: await loadServiceDescription(link.href, credentialsFor(link.href)), passedOver };
+    } catch (error) {
+      passedOver.push({ link, error });
+    }
+  }
+  throw passedOver.length > 0 ? passedOver[0].error : new Error('The landing page links no API definition');
+}
+
+// A URL beside another: its path where they share a host, else whole
+function besides(url: string, other: string): string {
+  try {
+    const a = new URL(url);
+    return a.origin === new URL(other).origin ? `${a.pathname}${a.search}` : url;
+  } catch {
+    return url;
+  }
+}
+
+// A link the definition wasn't read from, where a later one was. The fix goes in the landing page, which links it, so
+// it's the landing page's, rated as unavailable() rates its failure, and it leaves the API definition checked. Two links
+// that both load are allowed, and only the first is asked for. Null where the failure is the app's own
+export function passedOverFinding({ link, error }: PassedOver, readFrom: ResolvedLink, linked: number): CheckedFinding | null {
+  const rated = unavailable(error);
+  if (rated.source === 'app') return null;
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  const webPage = error instanceof WebPageError;
+  const answer = webPage ? 'answers with a web page'
+    : error instanceof NotADocumentError ? 'answers with neither JSON nor YAML'
+      : status === 401 || status === 403 ? `asks for credentials (HTTP ${status})`
+        : status ? `answers with HTTP ${status}`
+          : 'gives the browser no answer it may read, most likely for want of CORS headers (Access-Control-Allow-Origin)';
+  return {
+    message: `The landing page links ${linked} API definitions (service-desc). ${besides(link.href, readFrom.href)}${link.type ? `, typed ${link.type},` : ''} ${answer}, `
+      + `so the definition was read from ${besides(readFrom.href, link.href)}.${webPage ? ' A page for people is linked as service-doc, typed text/html.' : ''}`,
+    section: 'landing page',
+    check: 'landing.service-desc',
+    severity: rated.severity,
+    type: rated.type,
+    ...(rated.rule ? { rule: rated.rule } : {}),
+  };
+}
+
+// A result with these findings about the landing page's API definition links in place of any before, and the service's
+// verdict as it then stands. The same result where there are none, before or now
+export function withPassedOver(result: ValidationResult, findings: readonly ValidationError[]): ValidationResult {
+  const before = (result.errors ?? []).filter(error => error.check === 'landing.service-desc');
+  if (before.length === 0 && findings.length === 0) return result;
+  const errors = [...(result.errors ?? []).filter(error => error.check !== 'landing.service-desc'), ...findings];
+  const next = { ...result, errors: errors.length > 0 ? errors : null };
+  return { ...next, isValid: serviceValid(next) };
 }
 
 // Parse a fetched description: JSON first, then YAML (CORE_SCHEMA keeps dates as strings)
