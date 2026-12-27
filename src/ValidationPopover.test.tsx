@@ -11,10 +11,12 @@ import { harvestedResult } from './validation/__fixtures__/findings';
 const state = vi.hoisted(() => ({
   validation: {} as Record<string, unknown>,
   title: null as string | null,
+  apiUrl: '',
   openApi: { status: 'none' } as Record<string, unknown>,
   collections: [] as unknown[],
 }));
-vi.mock('./contexts/ApiContext', () => ({ useApi: () => ({ conformsTo: null, title: state.title }) }));
+vi.mock('./contexts/ApiContext', () => ({ useApi: () => ({ conformsTo: null, apiUrl: state.apiUrl, title: state.title }) }));
+vi.mock('./contexts/ServiceContext', () => ({ useService: () => ({ customServices: [] }) }));
 vi.mock('./contexts/ValidationContext', () => ({ useValidation: () => state.validation }));
 vi.mock('./contexts/OpenApiContext', () => ({ useOpenApi: () => state.openApi }));
 vi.mock('./contexts/CollectionContext', () => ({ useCollection: () => ({ collections: state.collections }) }));
@@ -94,13 +96,16 @@ describe('CauseRow', () => {
 describe('ValidationPopover', () => {
   beforeEach(() => {
     state.title = null;
+    state.apiUrl = '';
     state.openApi = { status: 'none' };
     state.collections = [];
   });
 
   describe('FMI, by cause', () => {
     beforeEach(() => {
-      state.title = 'FMI Open Data';
+      // As the top bar names it, from the app's list of services, and not by its landing page's title
+      state.apiUrl = 'https://opendata.fmi.fi/edr';
+      state.title = 'SmartMet EDR Server';
       state.openApi = { status: 'ready' };
       state.collections = Array.from({ length: 47 }, (_, i) => ({ id: `c${i}` }));
     });

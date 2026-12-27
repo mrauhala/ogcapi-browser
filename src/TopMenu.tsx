@@ -14,16 +14,11 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import CommandPalette from './CommandPalette';
 import LayerManager from './LayerManager';
 import ValidationPopover from './ValidationPopover';
-import { useApi } from './contexts/ApiContext';
-import { useService } from './contexts/ServiceContext';
 import { useCollection } from './contexts/CollectionContext';
 import { usePanes } from './contexts/PanesContext';
 import PaneToggles from './PaneToggles';
 import { leftPaneOpen } from './panes';
-import systemServices from './config/services.json';
-import { ServiceDefinition } from './types/ServiceType';
-
-const typedSystemServices: ServiceDefinition[] = systemServices as ServiceDefinition[];
+import { useApiName } from './hooks/useApiName';
 
 // MUI's default for an AppBar
 const BAR_ELEVATION = 4;
@@ -48,14 +43,10 @@ interface TopMenuProps {
 const TopMenu: React.FC<TopMenuProps> = ({ onSettingsClick }) => {
   const theme = useTheme();
   const showBreadcrumb = useMediaQuery(theme.breakpoints.up('md'));
-  const { customServices } = useService();
-  const { apiUrl: activeServiceUrl, title: landingPageTitle } = useApi();
+  const serviceName = useApiName();
   const { selectedCollection } = useCollection();
   const { isOpen, isMobile, togglePane } = usePanes();
 
-  const systemService = typedSystemServices.find(s => s.url === activeServiceUrl);
-  const customService = customServices.find(s => s.url === activeServiceUrl);
-  const serviceName = systemService?.label ?? customService?.name ?? landingPageTitle;
   const collectionName = selectedCollection?.title ?? selectedCollection?.id;
 
   return (

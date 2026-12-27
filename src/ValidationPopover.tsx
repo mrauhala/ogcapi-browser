@@ -19,10 +19,10 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import { useApi } from './contexts/ApiContext';
 import { useCollection } from './contexts/CollectionContext';
 import { useValidation } from './contexts/ValidationContext';
 import { useOpenApi } from './contexts/OpenApiContext';
+import { useApiName } from './hooks/useApiName';
 import type { ValidationResult } from './DataRetrievalAPI';
 import { UNDECLARED } from './SchemaValidator';
 import { counted, tallyCauses, tallyText, toneOf, type Tally } from './validation/severity';
@@ -123,8 +123,11 @@ export function CauseRow({ cause }: { cause: Cause }) {
       <Typography variant="body2" component="span" sx={{ fontWeight: 500, overflowWrap: 'anywhere', color: cause.severity === 'app' ? 'text.secondary' : undefined }}>
         {causeTitle(cause)}
       </Typography>
-      <Typography variant="caption" component="span" sx={{ color: 'text.secondary', textAlign: 'right', maxWidth: 220, overflowWrap: 'anywhere', ...(pointer && MONOSPACE) }}>
-        {places}
+      {/* A pointer breaks where it must; the words only after their colon */}
+      <Typography variant="caption" component="span" sx={{ color: 'text.secondary', textAlign: 'right', maxWidth: '50%', justifySelf: 'end', ...(pointer ? { ...MONOSPACE, overflowWrap: 'anywhere' } : {}) }}>
+        {pointer ? places : places.split(/(?<=:) /).map((part, index) => (
+          <React.Fragment key={part}>{index > 0 && ' '}<Box component="span" sx={{ whiteSpace: 'nowrap' }}>{part}</Box></React.Fragment>
+        ))}
       </Typography>
       <Typography variant="caption" component="span" sx={{ gridColumn: '2 / 4', color: 'text.secondary', overflowWrap: 'anywhere' }}>
         {parts.flatMap((part, index) => (index > 0 ? [' · ', part] : [part]))}
@@ -184,7 +187,7 @@ function summaryOf(server: readonly Cause[], counts: Tally, checking: boolean, c
 
 const ValidationPopover: React.FC = () => {
   const { validationResult, endpointUrls } = useValidation();
-  const { title } = useApi();
+  const name = useApiName();
   const { collections } = useCollection();
   const openApi = useOpenApi();
   const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
@@ -289,7 +292,7 @@ const ValidationPopover: React.FC = () => {
         <Box sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
             <Typography variant="subtitle2" component="h2" sx={{ mr: 'auto', overflowWrap: 'anywhere' }}>
-              Checks of {title || 'this API'}
+              Checks of {name || 'this API'}
             </Typography>
             {counts.errors > 0 && <CountChip count={counts.errors} word="error" colour="error" />}
             {counts.problems - counts.errors > 0 && <CountChip count={counts.problems - counts.errors} word="issue" colour="warning" />}
