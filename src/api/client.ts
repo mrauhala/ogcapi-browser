@@ -8,7 +8,7 @@ import { capturedGet, type CapturedLoad, type CapturedResponse } from './capture
 import { makeRoomForWireTiming } from './responseSizes';
 import { pickOpenApiLink } from '../validation/openapi/loadServiceDescription';
 import { classifyDataLinks, dataLinkUrls, hasCollectionsList } from './landingPageLinks';
-import { COMMON1, EDR, FEATURES1, MAPS1 } from '../standards';
+import { COMMON1, crossOrigin, EDR, FEATURES1 } from '../standards';
 import type { CheckId } from '../validation/checks';
 import { isProblem, notChecked, serviceValid } from '../validation/severity';
 
@@ -40,13 +40,6 @@ function unreachedCheck(type: ValidationError['type'], title: string): CheckId {
   if (title.endsWith('Authentication Error')) return 'reach.auth';
   return 'reach.failed';
 }
-
-// Cross-origin requests, which EDR's Recommendation 3 and Features Part 1's /rec/core/cross-origin A ask for, and Maps'
-// cors class requires, where the API declares it
-const MAPS_CORS = '/spec/ogcapi-maps-1/1.0/conf/cors';
-const crossOrigin = (conformsTo?: string[]): ValidationError['rule'] => [
-  EDR.crossOrigin, FEATURES1.crossOrigin, ...(conformsTo?.some(uri => uri.endsWith(MAPS_CORS)) ? [MAPS1.cors] : []),
-];
 
 // Each request with the credential for its own URL: the landing page's links may lead to another host
 export async function getCollections(apiUrl: string, credentialsFor: CredentialsFor = noCredentials, signal?: AbortSignal): Promise<GetCollectionsResult> {

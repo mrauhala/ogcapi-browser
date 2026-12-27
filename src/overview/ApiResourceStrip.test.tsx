@@ -144,16 +144,27 @@ describe('ApiResourceStrip', () => {
     expect(html).not.toContain('issue');
   });
 
-  it('counts what went wrong where no response came, or nothing was asked for, as the badge counts it', () => {
+  it('counts what went wrong where no response came, or nothing was asked for, as the badge counts it, and says it was not checked', () => {
     const none = (path: string) => ({ url: `${API}${path}`, response: null, text: null, failure: 'Network error.' });
     state.captured = { landingPage: answer(''), collections: none('/collections') };
     state.validation = { isValid: false, errors: [
-      { message: 'unreachable', section: 'collections endpoint', type: 'network', severity: 'warning' },
+      { message: 'unreachable', section: 'collections endpoint', type: 'network', severity: 'warning', check: 'reach.unreachable' },
       { message: 'Conformance link missing', section: 'conformance' },
     ] };
     const flat = [...render().matchAll(/>([^<>]+)</g)].map(match => match[1]).filter(text => !text.includes('{')).join('');
-    expect(flat).toContain('Conformance1 error · not requested');
-    expect(flat).toContain('Collections/collections1 issue · no response');
+    expect(flat).toContain('Conformance1 error · not checked');
+    expect(flat).toContain('Collections/collections1 issue · not checked');
+  });
+
+  // DMI's forecast EDR: its API definition answers, but sends no CORS headers, so the browser may not read it
+  it('counts an API definition the browser may not read as an issue, in orange, and says it was not checked', () => {
+    const blocked = { message: 'The browser got no answer it may read from the API definition\'s URL.', section: 'OpenAPI', check: 'reach.unreachable', type: 'network', severity: 'warning' };
+    state.validation = { isValid: false, errors: [blocked], openApiValidation: { isValid: false, errors: [blocked], schemaResults: [] } };
+    state.openApi = { status: 'error', url: `${API}/api`, description: null, captured: { url: `${API}/api`, response: null, text: null, failure: 'Network error.' } };
+    const html = render();
+    expect(words(html)).toContain('API definition /api 1 issue · not checked');
+    expect(colourOf(html, '1 issue')).toBe('#ed6c02');
+    expect(words(html)).not.toMatch(/no response|note/);
   });
 
   it('has nothing to press while loading', () => {
@@ -164,10 +175,10 @@ describe('ApiResourceStrip', () => {
     expect(html).toContain('loading');
   });
 
-  it('has nothing to press for what was not asked for', () => {
+  it('has nothing to press for what was not asked for, and says it was not checked', () => {
     state.captured = { landingPage: answer('', 404) };
     const html = render();
-    expect(html.match(/not requested/g)).toHaveLength(3);
+    expect(html.match(/not checked/g)).toHaveLength(3);
     expect(html.match(/disabled=""/g)).toHaveLength(3);
   });
 

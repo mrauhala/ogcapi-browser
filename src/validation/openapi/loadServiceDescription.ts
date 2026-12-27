@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { capturedGet, type CapturedResponse } from '../../api/capture';
-import { EDR, FEATURES1 } from '../../standards';
+import { crossOrigin, EDR, FEATURES1 } from '../../standards';
 import type { AuthCredentials, CheckedFinding, Link } from '../../types/api';
+import { appFault } from '../severity';
 
 // The server's API definition (service-desc), parsed
 export interface ServiceDescription {
@@ -43,28 +44,37 @@ export class WebPageError extends Error {}
 // A description that parses as neither JSON nor YAML's object
 export class NotADocumentError extends Error {}
 
-// A description that can't be loaded is reported, but isn't a flaw in the document. A 404 breaks EDR's
-// /req/core/api-definition-op A, "The server SHALL support the HTTP GET operation on all links from the landing page
-// which have the relation type service-desc", and its success A, a 200. A web page, or a text that's neither JSON nor
-// YAML, is the server's to fix, but no SHALL says so: EDR leaves the API definition's language to the server
+// Why the API definition couldn't be loaded, and how much that counts against the server. A description that can't be
+// loaded isn't a flaw in the document, but its link is the landing page's, which has answered by then: as for the load's
+// other links, a request the browser gets no answer to that it may read is the server's to fix, an issue, most likely a
+// URL that sends no CORS headers, which EDR's Recommendation 3 and Features Part 1's /rec/core/cross-origin A ask for.
+// A 404 breaks EDR's /req/core/api-definition-op A, "The server SHALL support the HTTP GET operation on all links from
+// the landing page which have the relation type service-desc", and its success A, a 200: an error, as any other HTTP
+// failure breaks success A. Credentials asked for are the user's to give, a note. A web page, or a text that's neither
+// JSON nor YAML, is the server's to fix, but no SHALL says so: EDR leaves the API definition's language to the server
 // ("Other API definition languages may be used along with, or instead of OpenAPI"), so its B, "The content of that
-// response SHALL be an API Definition document", isn't shown broken. Anything else, a network error or a 401, may not
-// be the server's at all. What was checked is a request's, as for the landing page, but for a document that isn't one
+// response SHALL be an API Definition document", isn't shown broken: an issue. Anything else that failed is the app's
+// own. What was checked is a request's, as for the landing page, but for a document that isn't one
 export function unavailable(error: unknown): CheckedFinding {
-  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-  const notADocument = error instanceof WebPageError || error instanceof NotADocumentError;
-  return {
-    message: status
-      ? `The API definition could not be loaded (HTTP ${status})`
-      : `The API definition could not be loaded (${error instanceof Error ? error.message : 'network or CORS error'})`,
-    section: 'OpenAPI',
-    schema: 'OpenAPI',
-    keyword: 'unavailable',
-    check: status === 404 ? 'reach.not-found' : notADocument ? 'openapi.document' : status === 401 || status === 403 ? 'reach.auth' : status ? 'reach.failed' : 'reach.unreachable',
-    severity: status === 404 ? 'error' : notADocument ? 'warning' : 'info',
-    type: status || notADocument ? 'unknown' : 'network',
-    ...(status === 404 ? { rule: [EDR.apiDefinitionSuccessA, FEATURES1.apiDefinitionOp] } : notADocument ? { rule: EDR.apiDefinitionSuccessB } : {}),
-  };
+  const about = { section: 'OpenAPI', schema: 'OpenAPI', keyword: 'unavailable' };
+  if (error instanceof WebPageError || error instanceof NotADocumentError) {
+    return { ...about, message: `The API definition could not be loaded (${error.message})`, check: 'openapi.document', severity: 'warning', type: 'unknown', rule: EDR.apiDefinitionSuccessB };
+  }
+  if (!axios.isAxiosError(error)) {
+    return appFault(`The API definition could not be loaded (${error instanceof Error ? error.message : 'unknown error'})`, { ...about, type: 'unknown', check: 'app.not-checked' });
+  }
+  const status = error.response?.status;
+  if (!status) {
+    return {
+      ...about,
+      message: 'The browser got no answer it may read from the API definition\'s URL. The landing page did answer, so that URL most likely sends no CORS headers (Access-Control-Allow-Origin).',
+      check: 'reach.unreachable', severity: 'warning', type: 'network', rule: crossOrigin(),
+    };
+  }
+  const failed = { ...about, message: `The API definition could not be loaded (HTTP ${status})`, type: 'unknown' as const };
+  if (status === 404) return { ...failed, check: 'reach.not-found', severity: 'error', rule: [EDR.apiDefinitionSuccessA, FEATURES1.apiDefinitionOp] };
+  if (status === 401 || status === 403) return { ...failed, check: 'reach.auth', severity: 'info' };
+  return { ...failed, check: 'reach.failed', severity: 'error', rule: EDR.apiDefinitionSuccessA };
 }
 
 export function pickOpenApiLink(links: Link[] | undefined): Link | null {
@@ -82,8 +92,14 @@ export async function parseServiceDescription(text: string, hint?: string): Prom
     }
   }
   const yaml = await import('js-yaml');
-  const doc = yaml.load(text, { schema: yaml.CORE_SCHEMA });
-  if (!doc || typeof doc !== 'object') throw new NotADocumentError('The API definition is neither JSON nor YAML');
+  const neither = () => new NotADocumentError('The API definition is neither JSON nor YAML');
+  let doc: unknown;
+  try {
+    doc = yaml.load(text, { schema: yaml.CORE_SCHEMA });
+  } catch {
+    throw neither();
+  }
+  if (!doc || typeof doc !== 'object') throw neither();
   return { doc: doc as Record<string, unknown>, format: 'yaml' };
 }
 

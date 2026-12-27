@@ -268,8 +268,9 @@ describe('the API definition', () => {
   it('says why it couldn’t be loaded', () => {
     const answered = (status: number) => Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status } });
     expect(checks([404, 401, 403, 500].map(status => unavailable(answered(status))))).toEqual(['reach.not-found', 'reach.auth', 'reach.auth', 'reach.failed']);
-    expect(checks([unavailable(new WebPageError('a web page')), unavailable(new NotADocumentError('neither')), unavailable(new Error('Network Error'))]))
-      .toEqual(['openapi.document', 'openapi.document', 'reach.unreachable']);
+    const noAnswer = Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' });
+    expect(checks([unavailable(new WebPageError('a web page')), unavailable(new NotADocumentError('neither')), unavailable(noAnswer), unavailable(new Error('boom'))]))
+      .toEqual(['openapi.document', 'openapi.document', 'reach.unreachable', 'app.not-checked']);
   });
 
   it('gives the lint’s own checks, the parameter the member: FMI’s and the Met Office’s', async () => {

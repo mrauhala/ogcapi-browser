@@ -55,30 +55,55 @@ describe('parseServiceDescription', () => {
 
   it('rejects text that is neither', async () => {
     await expect(parseServiceDescription('just text')).rejects.toThrow(NotADocumentError);
+    // Also JSON cut short, which YAML can't read either
+    await expect(parseServiceDescription('{"openapi": "3.1.0", "paths": {')).rejects.toThrow(NotADocumentError);
   });
 });
 
 describe('unavailable', () => {
   const answered = (status: number) => Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status } });
+  // What axios throws where the browser gets no answer it may read: a missing CORS header, or no server at all
+  const noAnswer = () => Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' });
 
   // The server SHALL support GET on its service-desc link, with a 200: a 404 is an error
   it('makes an error of a 404, citing the 200 EDR’s /req/core/api-definition-success asks for, and Features’ GET', () => {
     expect(unavailable(answered(404))).toMatchObject({
-      severity: 'error', message: 'The API definition could not be loaded (HTTP 404)', rule: [EDR.apiDefinitionSuccessA, FEATURES1.apiDefinitionOp],
+      severity: 'error', check: 'reach.not-found', message: 'The API definition could not be loaded (HTTP 404)', rule: [EDR.apiDefinitionSuccessA, FEATURES1.apiDefinitionOp],
     });
-    expect(unavailable(answered(500)).rule).toBeUndefined();
-    expect(unavailable(answered(401)).severity).toBe('info');
+  });
+
+  // Any other status than a 200 breaks success A as well
+  it('makes an error of any other failure, a 400 or a 500, citing the 200 it should have been', () => {
+    for (const status of [400, 500, 503]) {
+      expect(unavailable(answered(status))).toMatchObject({ severity: 'error', check: 'reach.failed', message: `The API definition could not be loaded (HTTP ${status})`, rule: EDR.apiDefinitionSuccessA });
+    }
+  });
+
+  // Credentials are the user's to give
+  it('notes a 401 or a 403, citing nothing', () => {
+    for (const status of [401, 403]) {
+      expect(unavailable(answered(status))).toMatchObject({ severity: 'info', check: 'reach.auth' });
+      expect(unavailable(answered(status)).rule).toBeUndefined();
+    }
   });
 
   // EDR leaves the API definition's language to the server, so its B isn't shown broken: the server's to fix, an issue
   it('makes an issue of a web page or text that is no document, citing its content being "an API Definition document"', () => {
-    expect(unavailable(new WebPageError('https://x.org/api is a web page, not an OpenAPI document'))).toMatchObject({ severity: 'warning', type: 'unknown', rule: EDR.apiDefinitionSuccessB });
-    expect(unavailable(new NotADocumentError('The API definition is neither JSON nor YAML'))).toMatchObject({ severity: 'warning', type: 'unknown', rule: EDR.apiDefinitionSuccessB });
+    expect(unavailable(new WebPageError('https://x.org/api is a web page, not an OpenAPI document'))).toMatchObject({ severity: 'warning', check: 'openapi.document', type: 'unknown', rule: EDR.apiDefinitionSuccessB });
+    expect(unavailable(new NotADocumentError('The API definition is neither JSON nor YAML'))).toMatchObject({ severity: 'warning', check: 'openapi.document', type: 'unknown', rule: EDR.apiDefinitionSuccessB });
   });
 
-  it('cites nothing for a request that got no answer, which may not be the server’s, and notes it', () => {
-    expect(unavailable(new Error('Network Error'))).toMatchObject({ severity: 'info', type: 'network' });
-    expect(unavailable(new Error('Network Error')).rule).toBeUndefined();
+  // The landing page that links it has answered: as for the load's other links, the server's to fix. DMI's forecast EDR
+  // sends its API definition with no Access-Control-Allow-Origin, though its landing page and collections have one
+  it('makes an issue of a request the browser got no answer to that it may read, citing cross-origin requests', () => {
+    const finding = unavailable(noAnswer());
+    expect(finding).toMatchObject({ severity: 'warning', check: 'reach.unreachable', type: 'network', section: 'OpenAPI', rule: [EDR.crossOrigin, FEATURES1.crossOrigin] });
+    expect(finding.message).toBe('The browser got no answer it may read from the API definition\'s URL. '
+      + 'The landing page did answer, so that URL most likely sends no CORS headers (Access-Control-Allow-Origin).');
+  });
+
+  it('keeps anything else that failed, which isn’t the server’s, as the app’s own', () => {
+    expect(unavailable(new Error('Failed to fetch dynamically imported module'))).toMatchObject({ check: 'app.not-checked', source: 'app', severity: 'info', section: 'OpenAPI' });
   });
 });
 

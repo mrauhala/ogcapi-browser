@@ -11,6 +11,7 @@ import Collapse from '@mui/material/Collapse';
 import { alpha } from '@mui/material/styles';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import GppBadIcon from '@mui/icons-material/GppBad';
+import GppMaybeIcon from '@mui/icons-material/GppMaybe';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutlined';
@@ -80,19 +81,24 @@ function CountWords({ counts }: { counts: Tally }) {
   return <>{parts.flatMap((part, index) => (index > 0 ? [' · ', part] : [part]))}</>;
 }
 
-// How a document stands in the popover: still being checked, not checked, or its causes counted
-export type DocumentState = 'checking' | 'not checked' | Tally;
+// How a document stands in the popover: still being checked, or its causes counted and whether it was checked. One
+// not checked counts only its errors and issues: a request of its own that failed
+export type DocumentState = 'checking' | { counts: Tally; checked: boolean };
 
 export function DocumentRow({ label, state }: { label: string; state: DocumentState }) {
-  const icon = typeof state === 'string' ? <RemoveCircleOutlineIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
-    : state.problems > 0 ? <ErrorIcon sx={{ fontSize: 18, color: `${toneOf(state)}.main` }} />
+  const counts = state === 'checking' ? null : state.counts;
+  const icon = counts && counts.problems > 0 ? <ErrorIcon sx={{ fontSize: 18, color: `${toneOf(counts)}.main` }} />
+    : state === 'checking' || !state.checked ? <RemoveCircleOutlineIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
       : <CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />;
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       {icon}
       <Typography variant="body2" sx={{ flex: 1 }}>{label}</Typography>
       <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'right' }}>
-        {typeof state === 'string' ? (state === 'checking' ? 'checking…' : state) : <CountWords counts={state} />}
+        {state === 'checking' ? 'checking…'
+          : state.checked ? <CountWords counts={state.counts} />
+            : state.counts.problems > 0 ? <><Box component="span" sx={{ color: `${toneOf(state.counts)}.main` }}>{tallyText(state.counts)}</Box> · not checked</>
+              : 'not checked'}
       </Typography>
     </Box>
   );
@@ -174,16 +180,19 @@ function Folded({ heading, children }: { heading: ReactNode; children: ReactNode
   );
 }
 
-// The sentence under the title: how many causes from how many findings, or what was found where there's none to count
-function summaryOf(server: readonly Cause[], counts: Tally, checking: boolean, checked: readonly string[]): string {
+const listed = (names: readonly string[]) => (names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+// The sentence under the title: how many causes from how many findings, or what was found where there's none to count,
+// and what wasn't checked. Never that no faults were found while a document wasn't checked
+function summaryOf(server: readonly Cause[], counts: Tally, checking: boolean, checked: readonly string[], unchecked: readonly string[]): string {
   const findings = server.reduce((sum, cause) => sum + cause.findings.length, 0);
   const said = counts.problems > 0 ? `${counted(server.length, 'cause')} from ${counted(findings, 'finding')}`
-    : counts.notes > 0 ? `No errors or issues · ${counted(counts.notes, 'note')}`
-      : checking ? ''
-        : checked.length > 0 ? `No faults found in what was checked: ${checked.length === 1 ? checked[0] : `${checked.slice(0, -1).join(', ')} and ${checked[checked.length - 1]}`}`
-          : '';
-  if (!checking) return said;
-  return said ? `${said} · checking…` : 'Checking…';
+    : unchecked.length > 0 ? (checking || checked.length === 0 ? '' : `No errors or issues in what was checked: ${listed(checked)}`)
+      : counts.notes > 0 ? `No errors or issues · ${counted(counts.notes, 'note')}`
+        : checking || checked.length === 0 ? ''
+          : `No faults found in what was checked: ${listed(checked)}`;
+  const parts = [said, unchecked.length > 0 ? `${listed(unchecked)} not checked` : '', checking ? 'checking…' : ''].filter(Boolean).join(' · ');
+  return parts.charAt(0).toUpperCase() + parts.slice(1);
 }
 
 const ValidationPopover: React.FC = () => {
@@ -213,25 +222,28 @@ const ValidationPopover: React.FC = () => {
   // Counted once per cause: errors and issues, and the notes listed beside them. The app's own are never counted
   const causes = causesOf(validationResult.errors);
   const counts = tallyCauses(causes);
-  const isValid = validationResult.isValid && counts.problems === 0;
   const said = counts.problems > 0 ? `Checks of this API: ${tallyText(counts)}` : 'Checks of this API';
 
   // The API definition is checked last, against the collections, and with none it never is
   const openApiShown = !!validationResult.openApiValidation || openApi.status === 'loading' || openApi.status === 'ready';
   const checking = openApi.status === 'loading' || (openApi.status === 'ready' && collections.length > 0 && !validationResult.openApiValidation);
   const stateOf = (key: FindingDocument, section: keyof ValidationResult): DocumentState => {
-    const checks = documentChecks(causes, key);
-    if (checks.counts.problems > 0) return checks.counts;
-    if (key === 'openApi' && checking) return 'checking';
-    // A document the load didn't ask for, or didn't come to, wasn't checked, whatever its section says
+    const { counts: about, checked } = documentChecks(causes, key);
+    if (key === 'openApi' && checking && about.problems === 0) return 'checking';
+    // A document the load didn't ask for, or didn't come to, wasn't checked, whatever its section says, unless something
+    // was found in it. One whose own request failed wasn't, whatever was found
     const asked = key === 'openApi' || key === 'locations' || endpointUrls?.[key] !== undefined;
-    return !validationResult[section] || !asked || !checks.checked ? 'not checked' : checks.counts;
+    return { counts: about, checked: checked && (about.problems > 0 || (!!validationResult[section] && asked)) };
   };
   const rows = DOCUMENTS
     .filter(({ key, section }) => (key === 'openApi' ? openApiShown : key === 'locations' ? !!validationResult[section] : true))
-    .map(({ key, label, section, said }) => ({ key, label, state: stateOf(key, section), said: key === 'collections' ? counted(collections.length, 'collection') : said }));
-  // What was checked, for a sentence where nothing was found
-  const checked = rows.filter(row => typeof row.state !== 'string').map(row => row.said);
+    .map(({ key, label, section, said }) => ({ key, label, state: stateOf(key, section), said }));
+  // What was checked, and what wasn't, for the sentence under the title
+  const checked = rows.filter(row => row.state !== 'checking' && row.state.checked)
+    .map(row => (row.key === 'collections' ? counted(collections.length, 'collection') : row.said));
+  const unchecked = rows.filter(row => row.state !== 'checking' && !row.state.checked).map(row => row.said);
+  // The verified look only where nothing was found against the server and every document was checked
+  const shield = counts.problems > 0 || !validationResult.isValid ? <GppBadIcon /> : unchecked.length > 0 ? <GppMaybeIcon /> : <VerifiedUserIcon />;
 
   const problems = causes.filter(cause => cause.severity === 'error').concat(causes.filter(cause => cause.severity === 'warning'));
   const notes = causes.filter(cause => cause.severity === 'info');
@@ -273,7 +285,7 @@ const ValidationPopover: React.FC = () => {
             color={toneOf(counts)}
             invisible={counts.problems === 0}
           >
-            {isValid ? <VerifiedUserIcon /> : <GppBadIcon />}
+            {shield}
           </Badge>
         </IconButton>
       </Tooltip>
@@ -300,7 +312,7 @@ const ValidationPopover: React.FC = () => {
             {counts.notes > 0 && <CountChip count={counts.notes} word="note" colour="info" />}
           </Box>
           {(() => {
-            const summary = summaryOf(server, counts, checking, checked);
+            const summary = summaryOf(server, counts, checking, checked, unchecked);
             return summary && <Typography variant="caption" component="p" sx={{ color: 'text.secondary', m: 0, mt: 0.25 }}>{summary}</Typography>;
           })()}
         </Box>

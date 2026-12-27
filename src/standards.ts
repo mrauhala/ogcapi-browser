@@ -1001,6 +1001,13 @@ export const MAPS1 = {
   cors: maps1('/req/cors/cors A', '_91402b86-f309-ced6-6c70-119bcb71060b'),
 };
 
+// Cross-origin requests, which EDR's Recommendation 3 and Features Part 1's /rec/core/cross-origin A ask for, and Maps'
+// cors class requires, where the API declares it
+const MAPS_CORS = '/spec/ogcapi-maps-1/1.0/conf/cors';
+export const crossOrigin = (conformsTo?: readonly string[]): Citation[] => [
+  EDR.crossOrigin, FEATURES1.crossOrigin, ...(conformsTo?.some(uri => uri.endsWith(MAPS_CORS)) ? [MAPS1.cors] : []),
+];
+
 // ---- OGC API – Common Part 2: Geospatial Data (OGC 20-024), not yet published: cited only in notes ----
 const COMMON_2_UNPUBLISHED = 'https://docs.ogc.org/DRAFTS/20-024.html';
 const common2Unpublished = (requirement: string, anchor: string): Rule => ({ label: `Common 2 (not yet published) ${requirement}`, url: `${COMMON_2_UNPUBLISHED}#${anchor}`, ...statementOf(requirement) });

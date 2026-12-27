@@ -70,8 +70,8 @@ export const documentOf = (cause: Cause): FindingDocument | null => COUNTED_ON[c
 export interface DocumentChecks {
   causes: Cause[];
   counts: Tally;
-  // Whether something ran: not where the only thing said of it is the app's own, such as a check that threw, and
-  // nothing was found against the server
+  // Whether something ran: not where its own request failed or got no document back, whatever else is said of it, nor
+  // where the only thing said of it is the app's own, such as a check that threw, and nothing was found against the server
   checked: boolean;
 }
 
@@ -79,12 +79,14 @@ export interface DocumentChecks {
 // documents unchecked
 const LOAD_DOCUMENTS: readonly FindingDocument[] = ['landingPage', 'conformance', 'collections'];
 const noSchemaForTheLoad = (cause: Cause) => cause.check === 'app.no-schema' && cause.findings.every(finding => !finding.section);
+// A request of the document's own that failed, or that got something other than a document back
+const requestFailed = (cause: Cause) => !!cause.check && (cause.check.startsWith('reach.') || cause.check === 'openapi.document');
 
 export function documentChecks(causes: readonly Cause[], document: FindingDocument): DocumentChecks {
   const about = causes.filter(cause => documentOf(cause) === document);
   const counts = tallyCauses(about);
   const appOnly = about.some(cause => cause.severity === 'app') || (LOAD_DOCUMENTS.includes(document) && causes.some(noSchemaForTheLoad));
-  return { causes: about, counts, checked: counts.problems > 0 || !appOnly };
+  return { causes: about, counts, checked: !about.some(requestFailed) && (counts.problems > 0 || !appOnly) };
 }
 
 // The findings of a document's causes, in the order they were found, for its Checks to list and Raw to mark
@@ -105,9 +107,10 @@ function answerFacts(capture: CapturedResponse | null | undefined, withSize: boo
 
 const answered = (capture: CapturedResponse | null | undefined) => capture?.response != null && capture.response.status >= 200 && capture.response.status < 300;
 
+// A document the load didn't come to wasn't checked
 const noteOf = (capture: CapturedResponse | null | undefined, inputs: ApiResourceInputs): string | null => {
   if (inputs.loading) return 'loading';
-  if (!capture) return 'not requested';
+  if (!capture) return 'not checked';
   return capture.response ? null : 'no response';
 };
 
@@ -119,10 +122,15 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
   const checksOf = (key: ApiResourceKey) => known.get(key) ?? known.set(key, documentChecks(causes, key)).get(key)!;
   const findingsOf = (key: ApiResourceKey) => findingsOfCauses(validation.errors, checksOf(key).causes);
   // Also where no response came or nothing was asked for: a request that failed, or a link the landing page lacks, is
-  // a cause like any other, which the badge counts. A check that couldn't run, the app's own fault, with nothing found
-  // against the server: not checked, as the popover says, rather than nothing found
-  const issuesOf = (key: ApiResourceKey) => (inputs.loading || !checksOf(key).checked ? null : checksOf(key).counts);
-  const notedOf = (key: ApiResourceKey, note: string | null) => note ?? (inputs.loading || checksOf(key).checked ? null : 'not checked');
+  // a cause like any other, which the badge counts, also where it leaves its document not checked. A check that
+  // couldn't run, the app's own fault, with nothing found against the server: not checked, as the popover says, rather
+  // than nothing found
+  const issuesOf = (key: ApiResourceKey) => {
+    const { checked, counts } = checksOf(key);
+    return inputs.loading || (!checked && counts.problems === 0) ? null : counts;
+  };
+  // Not checked, rather than why, which its cause says: no response, or not a document
+  const notedOf = (key: ApiResourceKey, note: string | null) => (note === 'loading' || note === 'checking' || checksOf(key).checked ? note : 'not checked');
   const pathOf = (capture: CapturedResponse | null | undefined) => (capture ? resourcePath(capture.url, apiUrl) : null);
 
   const landing = captured.landingPage;
@@ -136,7 +144,7 @@ export function apiResources(inputs: ApiResourceInputs): ApiResource[] {
   const checking = openApi.status === 'ready' && collectionCount > 0 && !validation.openApiValidation;
   const openApiNote = inputs.loading || openApi.status === 'loading' ? 'loading'
     // Whether it links one is only known from a landing page
-    : openApi.status === 'none' ? (answered(landing) ? 'not linked' : 'not requested')
+    : openApi.status === 'none' ? (answered(landing) ? 'not linked' : 'not checked')
       : checking ? 'checking'
         : openApiCapture && !openApiCapture.response ? 'no response'
           : openApi.status === 'error' && answered(openApiCapture) ? 'not a document'

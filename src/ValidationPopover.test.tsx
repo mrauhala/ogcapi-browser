@@ -7,6 +7,7 @@ import { UNDECLARED } from './SchemaValidator';
 import { causesOf } from './validation/causes';
 import { appFault, notChecked } from './validation/severity';
 import { harvestedResult } from './validation/__fixtures__/findings';
+import { unavailable } from './validation/openapi/loadServiceDescription';
 
 const state = vi.hoisted(() => ({
   validation: {} as Record<string, unknown>,
@@ -47,25 +48,38 @@ const documentsOf = (html: string) => {
 
 describe('DocumentRow', () => {
   const row = (state: Parameters<typeof DocumentRow>[0]['state']) => renderToStaticMarkup(<DocumentRow label="Collections" state={state} />);
+  const checked = (problems: number, errors: number, notes: number) => ({ counts: { problems, errors, notes }, checked: true });
+  const unchecked = (problems: number, errors: number, notes: number) => ({ counts: { problems, errors, notes }, checked: false });
 
   it('says whether it’s being checked, or wasn’t, with no colour', () => {
     expect(words(row('checking'))).toBe('Collections checking…');
-    expect(words(row('not checked'))).toBe('Collections not checked');
-    expect(row('not checked')).not.toContain('CheckCircle');
+    expect(words(row(unchecked(0, 0, 0)))).toBe('Collections not checked');
+    expect(row(unchecked(0, 0, 0))).not.toContain('CheckCircle');
+    expect(row(unchecked(0, 0, 0))).not.toContain(ORANGE);
+  });
+
+  // A request of its own that failed is a cause the badge counts, and the document wasn't checked all the same
+  it('counts the errors and issues of one not checked beside saying so, and never its notes', () => {
+    const html = row(unchecked(1, 0, 2));
+    expect(words(html)).toBe('Collections 1 issue · not checked');
+    expect(html).toContain(ORANGE);
+    expect(html).not.toContain('CheckCircle');
+    expect(words(row(unchecked(1, 1, 0)))).toBe('Collections 1 error · not checked');
+    expect(words(row(unchecked(0, 0, 1)))).toBe('Collections not checked');
   });
 
   it('counts its causes, each kind in its colour, red where one is an error', () => {
-    const html = row({ problems: 3, errors: 2, notes: 5 });
+    const html = row(checked(3, 2, 5));
     expect(words(html)).toBe('Collections 2 errors · 1 issue · 5 notes');
     expect(html).toContain(RED);
-    expect(words(row({ problems: 2, errors: 0, notes: 0 }))).toBe('Collections 2 issues');
-    expect(row({ problems: 2, errors: 0, notes: 0 })).not.toContain(RED);
+    expect(words(row(checked(2, 0, 0)))).toBe('Collections 2 issues');
+    expect(row(checked(2, 0, 0))).not.toContain(RED);
   });
 
   it('says no faults were found, with any notes', () => {
-    expect(words(row({ problems: 0, errors: 0, notes: 0 }))).toBe('Collections no faults found');
-    expect(words(row({ problems: 0, errors: 0, notes: 2 }))).toBe('Collections no faults found · 2 notes');
-    expect(row({ problems: 0, errors: 0, notes: 0 })).toContain('CheckCircle');
+    expect(words(row(checked(0, 0, 0)))).toBe('Collections no faults found');
+    expect(words(row(checked(0, 0, 2)))).toBe('Collections no faults found · 2 notes');
+    expect(row(checked(0, 0, 0))).toContain('CheckCircle');
   });
 });
 
@@ -204,11 +218,66 @@ describe('ValidationPopover', () => {
       expect(words(html)).toContain('Show 37 more causes');
     });
 
-    it('a load that failed: its cause, as rated, and every other document unchecked', () => {
+    it('a load that failed: its cause, as rated, and every document unchecked, the landing page too', () => {
       const notFound: ValidationError = { title: 'Not Found', check: 'reach.not-found', message: `landing page returned 404. URL: ${API}`, type: 'network', section: 'landing page' };
       const html = render({ isValid: false, errors: [notFound], schemaCount: 0 }, { landingPage: API });
       expect(badgeOf(html)).toEqual([expect.stringContaining('MuiBadge-colorError'), '1']);
-      expect(documentsOf(html)).toBe(`Landing page 1 error Conformance not checked Collections not checked Not Found Landing page · Landing page returned 404. URL: ${API}`);
+      expect(words(html)).toContain('1 cause from 1 finding · the landing page, conformance and the list of collections not checked');
+      expect(documentsOf(html)).toBe(`Landing page 1 error · not checked Conformance not checked Collections not checked Not Found Landing page · Landing page returned 404. URL: ${API}`);
+    });
+
+    it('a landing page with no answer, a note: nothing counted, nothing checked, and no verified shield', () => {
+      const unreachable: ValidationError = { title: 'Connection Failed', check: 'reach.unreachable', message: 'Unable to connect to landing page.', type: 'network', section: 'landing page', severity: 'info' };
+      const html = render({ isValid: false, errors: [unreachable], schemaCount: 0 }, { landingPage: API });
+      expect(badgeOf(html)[0]).toContain('MuiBadge-invisible');
+      expect(words(html)).toContain('1 note The landing page, conformance and the list of collections not checked Landing page not checked');
+      expect(words(html)).not.toMatch(/no faults found/i);
+      expect(html).not.toContain('VerifiedUser');
+    });
+
+    // DMI's forecast EDR: its API definition answers, but with no Access-Control-Allow-Origin, so the browser may not
+    // read it, though the landing page and the collections have one
+    describe('an API definition the browser may not read', () => {
+      const blocked = unavailable(Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' }));
+      const dmi = (finding: ValidationError): ValidationResult => ({
+        isValid: false, errors: [finding], schemaCount: 1, ...SECTIONS, openApiValidation: { isValid: false, errors: [finding], schemaResults: [] },
+      });
+      beforeEach(() => {
+        state.openApi = { status: 'error' };
+        state.collections = [{ id: 'a' }, { id: 'b' }];
+      });
+
+      it('counts it on the badge, an issue in orange, with no verified shield', () => {
+        const html = render(dmi(blocked));
+        expect(badgeOf(html)).toEqual([expect.stringContaining('MuiBadge-colorWarning'), '1']);
+        expect(html).toContain('aria-label="Checks of this API: 1 issue"');
+        expect(html).not.toContain('VerifiedUser');
+      });
+
+      it('says what was checked, and that the API definition was not', () => {
+        const html = render(dmi(blocked));
+        expect(words(html)).toMatch(/^1 Checks of this API 1 issue 1 cause from 1 finding · the API definition not checked Landing page/);
+        expect(documentsOf(html)).toMatch(/^Landing page no faults found Conformance no faults found API definition 1 issue · not checked Collections no faults found /);
+      });
+
+      it('lists its cause in its own words, citing cross-origin requests', () => {
+        const html = render(dmi(blocked));
+        expect(rowsOf(html)).toEqual(['warning']);
+        expect(words(html)).toContain('The browser got no answer it may read from the API definition\'s URL. The landing page did answer, so that URL most likely sends no CORS headers (Access-Control-Allow-Origin). API definition');
+        expect(html).toContain('Recommendation 3');
+        expect(html).toContain('cross-origin');
+      });
+
+      // Credentials are the user's to give: a note, which still leaves the document unchecked
+      it('never says no faults were found where it asked for credentials, nor shows the verified shield', () => {
+        const html = render({ ...dmi(unavailable(Object.assign(new Error('401'), { isAxiosError: true, response: { status: 401 } }))), isValid: true });
+        expect(badgeOf(html)[0]).toContain('MuiBadge-invisible');
+        expect(words(html)).toContain('No errors or issues in what was checked: the landing page, conformance and 2 collections · the API definition not checked');
+        expect(words(html)).not.toMatch(/no faults found in/i);
+        expect(documentsOf(html)).toContain('API definition not checked');
+        expect(html).toContain('GppMaybe');
+        expect(html).not.toContain('VerifiedUser');
+      });
     });
 
     it('counts a collection’s locations, once open, on a row of their own and in the badge', () => {

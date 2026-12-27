@@ -7,6 +7,7 @@ import { formatBytes, formatDuration } from '../utils/formatResponse';
 import { causesOf } from '../validation/causes';
 import { appFault, tally } from '../validation/severity';
 import { HARVESTS, harvestedResult, type HarvestName } from '../validation/__fixtures__/findings';
+import { unavailable, WebPageError } from '../validation/openapi/loadServiceDescription';
 
 const API = 'https://a.example/edr';
 
@@ -189,18 +190,18 @@ describe('apiResources', () => {
       expect(resource.captured?.failure).toBe('Network error.');
     });
 
-    it('says what was not asked for, with nothing to open', () => {
+    it('says what was not asked for was not checked, with nothing to open', () => {
       const resource = pick({ captured: { landingPage: answer('', 404) } }, 'collections');
-      expect(resource).toMatchObject({ note: 'not requested', captured: null, path: null, issues: { problems: 0, errors: 0 } });
+      expect(resource).toMatchObject({ note: 'not checked', captured: null, path: null, issues: { problems: 0, errors: 0 } });
     });
 
     it('says an API links no OpenAPI document', () => {
       expect(pick({}, 'openApi')).toMatchObject({ note: 'not linked', captured: null, path: null });
     });
 
-    it('does not say so when there was no landing page to tell', () => {
-      expect(pick({ captured: { landingPage: answer('', 404) } }, 'openApi').note).toBe('not requested');
-      expect(pick({ captured: { landingPage: noAnswer('') } }, 'openApi').note).toBe('not requested');
+    it('does not say so when there was no landing page to tell, only that it was not checked', () => {
+      expect(pick({ captured: { landingPage: answer('', 404) } }, 'openApi').note).toBe('not checked');
+      expect(pick({ captured: { landingPage: noAnswer('') } }, 'openApi').note).toBe('not checked');
     });
 
     it('says a 200 was not a document, and it can be opened', () => {
@@ -262,18 +263,36 @@ describe('apiResources', () => {
       expect(total).toBe(tally(validation.errors).problems - 1);
     });
 
-    // A failed request or a missing link is a finding about a resource that has no response, or none at all
-    it('count also where no response came or nothing was asked for, as the badge does', () => {
+    // A failed request or a missing link is a finding about a resource that has no response, or none at all. One whose
+    // own request failed wasn't checked, whatever was found
+    it('count also where no response came or nothing was asked for, as the badge does, and say what was not checked', () => {
       const failed = { isValid: false, errors: [
-        { message: 'conformance blocked by CORS', section: 'conformance', type: 'cors' as const, severity: 'warning' as const },
-        { message: 'collections unreachable', section: 'collections endpoint', type: 'network' as const, severity: 'warning' as const },
+        { message: 'conformance blocked by CORS', section: 'conformance', type: 'cors' as const, severity: 'warning' as const, check: 'reach.cors' as const },
+        { message: 'collections unreachable', section: 'collections endpoint', type: 'network' as const, severity: 'warning' as const, check: 'reach.unreachable' as const },
       ] };
       const captured = { landingPage: answer(''), conformance: noAnswer('/conformance'), collections: noAnswer('/collections') };
-      expect(pick({ validation: failed, captured }, 'conformance')).toMatchObject({ note: 'no response', issues: { problems: 1, errors: 0 } });
-      expect(pick({ validation: failed, captured }, 'collections')).toMatchObject({ note: 'no response', issues: { problems: 1, errors: 0 } });
+      expect(pick({ validation: failed, captured }, 'conformance')).toMatchObject({ note: 'not checked', issues: { problems: 1, errors: 0 } });
+      expect(pick({ validation: failed, captured }, 'collections')).toMatchObject({ note: 'not checked', issues: { problems: 1, errors: 0 } });
+      expect(pick({ validation: failed, captured }, 'landingPage')).toMatchObject({ note: null, issues: { problems: 0, errors: 0 } });
+      // A link the landing page lacks is the landing page's, and the document it would lead to wasn't asked for
       const missing = { isValid: false, errors: [{ message: 'Conformance link missing', section: 'conformance' }] };
       expect(pick({ validation: missing, captured: { landingPage: answer(''), collections: answer('/collections') } }, 'conformance'))
-        .toMatchObject({ note: 'not requested', captured: null, issues: { problems: 1, errors: 1 } });
+        .toMatchObject({ note: 'not checked', captured: null, issues: { problems: 1, errors: 1 } });
+    });
+
+    // DMI's forecast EDR: its API definition answers, but sends no CORS headers, so the browser may not read it
+    it('count an API definition the browser may not read, and say it was not checked', () => {
+      const blocked = unavailable(Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' }));
+      const validation = { isValid: false, errors: [blocked], openApiValidation: { isValid: false, errors: [blocked], schemaResults: [] } };
+      const openApi = { status: 'error' as const, url: `${API}/api`, description: null, captured: noAnswer('/api') };
+      expect(pick({ validation, openApi }, 'openApi')).toMatchObject({ status: null, note: 'not checked', issues: { problems: 1, errors: 0, notes: 0 } });
+      // As is one that answered with a web page, and one whose request failed but only for want of credentials, uncounted
+      const page = unavailable(new WebPageError(`${API}/docs is a web page, not an OpenAPI document`));
+      expect(pick({ validation: { isValid: false, errors: [page] }, openApi: { ...openApi, captured: answer('/docs') } }, 'openApi'))
+        .toMatchObject({ status: 200, note: 'not checked', issues: { problems: 1, errors: 0 } });
+      const auth = unavailable(Object.assign(new Error('Request failed with status code 401'), { isAxiosError: true, response: { status: 401 } }));
+      expect(pick({ validation: { isValid: true, errors: [auth] }, openApi: { ...openApi, captured: answer('/api', 401) } }, 'openApi'))
+        .toMatchObject({ status: 401, note: 'not checked', issues: null });
     });
 
     // A check that threw, or a schema the app couldn't load, is the app's own fault: as the popover has it
@@ -292,8 +311,8 @@ describe('apiResources', () => {
       expect(pick({ validation: note }, 'collections')).toMatchObject({ note: null, issues: { problems: 0, errors: 0 } });
       // While loading, it says that
       expect(pick({ validation, loading: true }, 'collections')).toMatchObject({ note: 'loading', issues: null });
-      // No response still says so
-      expect(pick({ validation, captured: { landingPage: answer(''), conformance: answer('/conformance'), collections: noAnswer('/collections') } }, 'collections').note).toBe('no response');
+      // Where no response came as well, it says what that leaves it: not checked
+      expect(pick({ validation, captured: { landingPage: answer(''), conformance: answer('/conformance'), collections: noAnswer('/collections') } }, 'collections').note).toBe('not checked');
     });
 
     it('count a link the landing page lacks on the landing page, and give it to its Checks', () => {
