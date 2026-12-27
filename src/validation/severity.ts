@@ -1,4 +1,5 @@
 import type { CheckedFinding, ValidationError, ValidationResult } from '../types/api';
+import { causesOf, type Cause } from './causes';
 
 // A fault in the app itself, such as a schema it couldn't load or a list it cut short: the app's own notice, which
 // says nothing of the server
@@ -33,37 +34,68 @@ export function serviceValid(result: ValidationResult): boolean {
   ].every(section => section?.isValid ?? true) && !(result.errors ?? []).some(isProblem);
 }
 
-// Findings as every place that counts them counts them: the problems, of which so many are errors
+// Causes as every place that counts them counts them: the problems, errors and issues, of which so many are errors, and
+// the notes beside them, which no badge or chip counts. A cause is counted once however many findings it has, and the
+// app's own are never counted
 export interface Tally {
   problems: number;
   errors: number;
+  notes: number;
 }
 
-export function tally(findings: readonly ValidationError[] | null | undefined): Tally {
-  const problems = (findings ?? []).filter(isProblem);
-  return { problems: problems.length, errors: problems.filter(problem => (problem.severity ?? 'error') === 'error').length };
+export function tallyCauses(causes: readonly Cause[]): Tally {
+  let errors = 0;
+  let issues = 0;
+  let notes = 0;
+  for (const cause of causes) {
+    if (cause.severity === 'error') errors++;
+    else if (cause.severity === 'warning') issues++;
+    else if (cause.severity === 'info') notes++;
+  }
+  return { problems: errors + issues, errors, notes };
 }
+
+export const tally = (findings: readonly ValidationError[] | null | undefined): Tally => tallyCauses(causesOf(findings));
+
+// What a count's colour and words go by
+type Counted = Pick<Tally, 'problems' | 'errors'>;
 
 // The colour of a count, as MUI names it: red where one of them is an error, orange where they're only issues, and
 // green with none
 export type Tone = 'error' | 'warning' | 'success';
 
-export const toneOf = ({ problems, errors }: Tally): Tone => (errors > 0 ? 'error' : problems > 0 ? 'warning' : 'success');
+export const toneOf = ({ problems, errors }: Counted): Tone => (errors > 0 ? 'error' : problems > 0 ? 'warning' : 'success');
 
-const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+export const counted = (count: number, word: string) => `${count.toLocaleString('en')} ${word}${count === 1 ? '' : 's'}`;
 
 // A count in words, which follow its colour: errors where there are, issues where there are only issues, and each
 // number where there are both, errors first
-export function tallyText({ problems, errors }: Tally): string {
+export function tallyText({ problems, errors }: Counted): string {
   if (errors === 0) return counted(problems, 'issue');
   return errors === problems ? counted(errors, 'error') : `${counted(errors, 'error')} · ${counted(problems - errors, 'issue')}`;
 }
 
-// A collection's findings as its line sums them up: the problems if there are any, else valid, with any notes. A note
-// isn't counted as an issue, as the shield's counts don't
-export function findingsSummary(findings: readonly ValidationError[]): { text: string; tone: Tone } {
-  const counts = tally(findings);
-  if (counts.problems > 0) return { text: `⚠ ${tallyText(counts)}`, tone: toneOf(counts) };
-  const notes = findings.filter(finding => finding.severity !== 'pass').length;
-  return { text: notes > 0 ? `✓ Valid · ${counted(notes, 'note')}` : '✓ Valid', tone: 'success' };
+// What a collection's row, its map panel and the Request pane count: the findings in its entry in /collections. Its
+// own document, /collections/{id}, is another request, checked only when it's sent. Not checked where the list's check
+// couldn't run, and null where there's nothing to say: no list checked yet, or no schema the app could check it with
+export type EntryChecks = readonly ValidationError[] | 'not checked' | null;
+
+const NOTHING_FOUND: readonly ValidationError[] = [];
+
+export function entryChecks(result: ValidationResult, collectionId: string): EntryChecks {
+  const list = result.collectionsValidation;
+  if (!list) return null;
+  // No schema ran: there was none to run, or each one threw
+  if (!list.schemaResults?.length) return list.errors?.some(finding => finding.check === 'app.not-checked') ? 'not checked' : null;
+  return result.collectionErrors?.[collectionId] ?? NOTHING_FOUND;
+}
+
+// An entry's checks as its line sums them up: its causes' errors and issues, or no faults found, with any notes. Tone
+// null where it wasn't checked
+export function entrySummary(checks: EntryChecks): { text: string; tone: Tone | null } | null {
+  if (checks === null) return null;
+  if (checks === 'not checked') return { text: 'not checked', tone: null };
+  const counts = tally(checks);
+  if (counts.problems > 0) return { text: tallyText(counts), tone: toneOf(counts) };
+  return { text: counts.notes > 0 ? `No faults found · ${counted(counts.notes, 'note')}` : 'No faults found', tone: 'success' };
 }

@@ -225,7 +225,7 @@ function asTheTextSays(error: Found, schemaType: SchemaType, within: string | nu
 // A schema the API doesn't declare, used because it declares none the app has: its findings rest on a standard the
 // server doesn't claim, so none is an error. Each is an issue, for the server to declare its classes or fix, and the
 // schema's name says so
-const UNDECLARED = ' (not declared: assumed)';
+export const UNDECLARED = ' (not declared: assumed)';
 const asUndeclared = (error: Found): Found => (isProblem(error) ? { ...error, severity: 'warning' } : error);
 
 // Where in a collections list one collection's own content is: /collections/0/…, by its place in the list

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionInfo, { CollectionAbout, CollectionDescription, aboutCollection, aboutSummary, parseLicense } from './CollectionInfo';
 import type { Collection } from './types/api';
+import { words } from './coverage/cellsTestData';
 
 const collection = (fields: object = {}) => ({ id: 'one', title: 'First', links: [], ...fields }) as unknown as Collection;
 const CC_BY = { label: 'CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' };
@@ -123,16 +124,20 @@ describe('CollectionInfo', () => {
     expect(render({}, { title: undefined })).toContain('>one<');
   });
 
-  it('shows the validation footer as asked', () => {
-    expect(render({})).not.toContain('Valid');
-    expect(render({ validationErrors: [] })).toContain('✓ Valid');
-    expect(render({ validationErrors: [{ message: 'x', severity: 'warning' }] })).toContain('⚠ 1 issue');
-    expect(render({ validationErrors: [{ message: 'x', severity: 'warning' }, { message: 'y', severity: 'warning' }] })).toContain('⚠ 2 issues');
+  it('shows its checks’ status line as asked', () => {
+    expect(words(render({}))).not.toMatch(/fault|issue|error|checked/);
+    expect(words(render({ checks: null }))).not.toMatch(/fault|issue|error|checked/);
+    expect(render({ checks: [] })).toContain('No faults found');
+    expect(render({ checks: [{ message: 'x', severity: 'warning' }] })).toContain('>1 issue<');
+    expect(render({ checks: [{ message: 'x', severity: 'warning' }, { message: 'y', severity: 'warning' }] })).toContain('>2 issues<');
+    // A cause is counted once, however many findings it has
+    expect(render({ checks: [{ message: 'x', severity: 'warning' }, { message: 'x', severity: 'warning' }] })).toContain('>1 issue<');
     // An error says so, in red, as the validation badge has it
-    expect(render({ validationErrors: [{ message: 'x' }] })).toContain('⚠ 1 error');
-    const mixed = render({ validationErrors: [{ message: 'x' }, { message: 'y', severity: 'warning' }] });
-    const at = mixed.indexOf('⚠ 1 error · 1 issue');
+    expect(render({ checks: [{ message: 'x' }] })).toContain('>1 error<');
+    const mixed = render({ checks: [{ message: 'x' }, { message: 'y', severity: 'warning' }] });
+    const at = mixed.indexOf('1 error · 1 issue');
     expect(mixed.slice(mixed.lastIndexOf('<style', at), at)).toContain(';color:#d32f2f;');
+    expect(render({ checks: 'not checked' })).toContain('>not checked<');
   });
 
   it('badges the extents it has', () => {

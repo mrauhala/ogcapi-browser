@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionPane from './CollectionPane';
 import type { Collection, ValidationResult } from './types/api';
+import { harvestedResult } from './validation/__fixtures__/findings';
 import { words } from './coverage/cellsTestData';
 
 const state = vi.hoisted(() => ({
@@ -168,21 +169,28 @@ describe('CollectionPane', () => {
     });
   });
 
+  // The list checked against a schema, as a load reports it
+  const LIST = { isValid: true, errors: null, schemaResults: [{ schema: 'EDR 1.2', isValid: true }] };
+
   it('counts a collection’s errors and issues on its line, and its notes as no issue', () => {
-    const line = (findings: ValidationResult['collectionErrors']) => words(render(edr, { isValid: true, errors: null, collectionErrors: findings }));
-    expect(line({ one: [{ message: 'a note', severity: 'info' }] })).toContain('✓ Valid · 1 note');
-    expect(line({ one: [{ message: 'an issue', severity: 'warning' }, { message: 'a note', severity: 'info' }] })).toContain('⚠ 1 issue');
-    expect(line({ one: [{ message: 'an error' }, { message: 'a note', severity: 'info' }] })).toContain('⚠ 1 error');
-    expect(line({ other: [{ message: 'an error' }] })).toContain('✓ Valid');
+    const line = (findings: ValidationResult['collectionErrors']) => words(render(edr, { isValid: true, errors: null, collectionsValidation: LIST, collectionErrors: findings }));
+    expect(line({ one: [{ message: 'a note', severity: 'info' }] })).toContain('No faults found · 1 note');
+    expect(line({ one: [{ message: 'an issue', severity: 'warning' }, { message: 'a note', severity: 'info' }] })).toContain('1 issue First collection');
+    expect(line({ one: [{ message: 'an error' }, { message: 'a note', severity: 'info' }] })).toContain('1 error First collection');
+    expect(line({ other: [{ message: 'an error' }] })).toContain('No faults found First collection');
     expect(line({ other: [{ message: 'an error' }] })).not.toContain('note');
     // The line's own colour, in the style just before it: green with notes only, orange with an issue, red with an error
     const styleOf = (findings: ValidationResult['collectionErrors'], text: string) => {
-      const html = render(edr, { isValid: true, errors: null, collectionErrors: findings });
+      const html = render(edr, { isValid: true, errors: null, collectionsValidation: LIST, collectionErrors: findings });
       return html.slice(html.lastIndexOf('<style', html.indexOf(text)), html.indexOf(text));
     };
-    expect(styleOf({ one: [{ message: 'a note', severity: 'info' }] }, '✓ Valid · 1 note')).toContain(';color:#2e7d32;');
-    expect(styleOf({ one: [{ message: 'an issue', severity: 'warning' }] }, '⚠ 1 issue')).toContain(';color:#ed6c02;');
-    expect(styleOf({ one: [{ message: 'an error' }] }, '⚠ 1 error')).toContain(';color:#d32f2f;');
+    expect(styleOf({ one: [{ message: 'a note', severity: 'info' }] }, 'No faults found · 1 note')).toContain(';color:#2e7d32;');
+    expect(styleOf({ one: [{ message: 'an issue', severity: 'warning' }] }, '1 issue<')).toContain(';color:#ed6c02;');
+    expect(styleOf({ one: [{ message: 'an error' }] }, '1 error<')).toContain(';color:#d32f2f;');
+  });
+
+  it('counts FMI’s ecmwf by cause, as its row does', () => {
+    expect(words(render({ ...edr, id: 'ecmwf', title: 'ECMWF' }, harvestedResult('fmi')))).toContain('2 errors · 1 issue ECMWF');
   });
 
   it('heads it with name, ID and description, and a way back', () => {
@@ -224,12 +232,12 @@ describe('CollectionPane', () => {
   });
 
   it('marks the issues the validation found', () => {
-    expect(render(edr)).not.toContain('Valid<');
-    expect(render(edr, { isValid: true, errors: null, collectionErrors: {} })).toContain('✓ Valid');
-    const one = { isValid: false, errors: null, collectionErrors: { one: [{ message: 'x', severity: 'warning' as const }] } };
-    expect(render(edr, one)).toContain('⚠ 1 issue<');
-    expect(render(edr, { ...one, collectionErrors: { one: [{ message: 'x', severity: 'warning' }, { message: 'y', severity: 'warning' }] } })).toContain('⚠ 2 issues');
-    expect(render(edr, { ...one, collectionErrors: { one: [{ message: 'x' }, { message: 'y', severity: 'warning' }] } })).toContain('⚠ 1 error · 1 issue<');
+    expect(words(render(edr))).not.toMatch(/fault|issue|error/);
+    expect(render(edr, { isValid: true, errors: null, collectionsValidation: LIST, collectionErrors: {} })).toContain('No faults found');
+    const one = { isValid: false, errors: null, collectionsValidation: LIST, collectionErrors: { one: [{ message: 'x', severity: 'warning' as const }] } };
+    expect(render(edr, one)).toContain('>1 issue<');
+    expect(render(edr, { ...one, collectionErrors: { one: [{ message: 'x', severity: 'warning' }, { message: 'y', severity: 'warning' }] } })).toContain('>2 issues<');
+    expect(render(edr, { ...one, collectionErrors: { one: [{ message: 'x' }, { message: 'y', severity: 'warning' }] } })).toContain('>1 error · 1 issue<');
   });
 
   it('sums up what About holds, closed at first', () => {

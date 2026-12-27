@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { alertSeverity, appFault, findingsSummary, isAppFault, isProblem, notChecked, serviceValid, tally, tallyText, toneOf } from './severity';
+import { alertSeverity, appFault, entryChecks, entrySummary, isAppFault, isProblem, notChecked, serviceValid, tally, tallyText, toneOf } from './severity';
+import { harvestedFindings, harvestedResult } from './__fixtures__/findings';
 import type { ValidationError, ValidationResult } from '../types/api';
 
 describe('isProblem', () => {
@@ -77,14 +78,29 @@ describe('tally', () => {
     { message: 'an app fault rated an error', source: 'app', severity: 'error' },
   ];
 
-  it('counts the errors and warnings of every section, not notes, passes or the app’s own faults, as the badge does', () => {
-    expect(tally(findings)).toEqual({ problems: 4, errors: 2 });
+  it('counts the errors and issues of every document, and the notes beside them, not passes or the app’s own faults', () => {
+    expect(tally(findings)).toEqual({ problems: 4, errors: 2, notes: 1 });
+  });
+
+  it('counts a cause once, however many findings it has', () => {
+    const at = (index: number, extra: Partial<ValidationError> = {}): ValidationError => ({
+      message: `/collections/${index}/extent/custom/0/values/0: must be string,null`, path: `/collections/${index}/extent/custom/0/values/0`,
+      collectionId: `c${index}`, section: 'Collections', keyword: 'type', check: 'schema.type', member: 'number', ...extra,
+    });
+    expect(tally([at(0), at(1), at(2)])).toEqual({ problems: 1, errors: 1, notes: 0 });
+    // Another member at fault, or another rating, is another cause
+    expect(tally([at(0), at(1, { member: 'object' }), at(2, { severity: 'warning' })])).toEqual({ problems: 3, errors: 2, notes: 0 });
+  });
+
+  it('counts FMI’s 1,922 findings as 2 errors, 3 issues and 5 notes', () => {
+    expect(harvestedFindings('fmi')).toHaveLength(1922);
+    expect(tally(harvestedFindings('fmi'))).toEqual({ problems: 5, errors: 2, notes: 5 });
   });
 
   it('counts nothing in nothing', () => {
-    expect(tally(null)).toEqual({ problems: 0, errors: 0 });
-    expect(tally(undefined)).toEqual({ problems: 0, errors: 0 });
-    expect(tally([])).toEqual({ problems: 0, errors: 0 });
+    expect(tally(null)).toEqual({ problems: 0, errors: 0, notes: 0 });
+    expect(tally(undefined)).toEqual({ problems: 0, errors: 0, notes: 0 });
+    expect(tally([])).toEqual({ problems: 0, errors: 0, notes: 0 });
   });
 });
 
@@ -111,6 +127,7 @@ describe('tallyText', () => {
   });
   it('names each number where there are both, errors first, each word as its number has it', () => {
     expect(tallyText({ problems: 506, errors: 175 })).toBe('175 errors · 331 issues');
+    expect(tallyText({ problems: 2_500, errors: 1_200 })).toBe('1,200 errors · 1,300 issues');
     expect(tallyText({ problems: 3, errors: 1 })).toBe('1 error · 2 issues');
     expect(tallyText({ problems: 3, errors: 2 })).toBe('2 errors · 1 issue');
     expect(tallyText({ problems: 2, errors: 1 })).toBe('1 error · 1 issue');
@@ -126,21 +143,56 @@ describe('alertSeverity', () => {
   });
 });
 
-describe('findingsSummary', () => {
+describe('entryChecks', () => {
+  const checked = { isValid: true, errors: null, schemaResults: [{ schema: 'EDR 1.2', isValid: true }] };
+  const finding: ValidationError = { message: 'x', collectionId: 'one', section: 'Collections' };
+
+  it('gives a collection’s findings in its entry in /collections, and none where it has none', () => {
+    const result: ValidationResult = { isValid: false, errors: [finding], collectionsValidation: checked, collectionErrors: { one: [finding] } };
+    expect(entryChecks(result, 'one')).toEqual([finding]);
+    expect(entryChecks(result, 'two')).toEqual([]);
+    // An API with no findings at all has no collectionErrors
+    expect(entryChecks({ isValid: true, errors: null, collectionsValidation: checked }, 'one')).toEqual([]);
+  });
+
+  it('has nothing to say before the list is checked, or with no schema to check it with', () => {
+    expect(entryChecks({ isValid: true, errors: null }, 'one')).toBeNull();
+    const noSchema = { isValid: true, errors: [appFault('No schemas loaded. Validation skipped.', { check: 'app.no-schema' })] };
+    expect(entryChecks({ isValid: true, errors: null, collectionsValidation: noSchema }, 'one')).toBeNull();
+  });
+
+  it('says the list wasn’t checked where its check threw', () => {
+    const threw = { isValid: true, errors: [notChecked('The list of collections', new Error('boom'), { section: 'collections' })] };
+    expect(entryChecks({ isValid: true, errors: null, collectionsValidation: threw }, 'one')).toBe('not checked');
+  });
+});
+
+describe('entrySummary', () => {
   const note: ValidationError = { message: 'n', severity: 'info' };
-  it('counts errors and issues, not notes', () => {
-    expect(findingsSummary([])).toEqual({ text: '✓ Valid', tone: 'success' });
-    expect(findingsSummary([note])).toEqual({ text: '✓ Valid · 1 note', tone: 'success' });
-    expect(findingsSummary([note, note])).toEqual({ text: '✓ Valid · 2 notes', tone: 'success' });
-    expect(findingsSummary([{ message: 'w', severity: 'warning' }, note])).toEqual({ text: '⚠ 1 issue', tone: 'warning' });
-    expect(findingsSummary([{ message: 'w', severity: 'warning' }, { message: 'v', severity: 'warning' }])).toEqual({ text: '⚠ 2 issues', tone: 'warning' });
+  it('counts the causes that are errors and issues, not notes', () => {
+    expect(entrySummary([])).toEqual({ text: 'No faults found', tone: 'success' });
+    expect(entrySummary([note])).toEqual({ text: 'No faults found · 1 note', tone: 'success' });
+    expect(entrySummary([note, { message: 'm', severity: 'info' }])).toEqual({ text: 'No faults found · 2 notes', tone: 'success' });
+    expect(entrySummary([{ message: 'w', severity: 'warning' }, note])).toEqual({ text: '1 issue', tone: 'warning' });
+    expect(entrySummary([{ message: 'w', severity: 'warning' }, { message: 'v', severity: 'warning' }])).toEqual({ text: '2 issues', tone: 'warning' });
   });
   it('is red where one is an error, and says so', () => {
-    expect(findingsSummary([{ message: 'e' }, note])).toEqual({ text: '⚠ 1 error', tone: 'error' });
-    expect(findingsSummary([{ message: 'e', severity: 'error' }, { message: 'w', severity: 'warning' }])).toEqual({ text: '⚠ 1 error · 1 issue', tone: 'error' });
+    expect(entrySummary([{ message: 'e' }, note])).toEqual({ text: '1 error', tone: 'error' });
+    expect(entrySummary([{ message: 'e', severity: 'error' }, { message: 'w', severity: 'warning' }])).toEqual({ text: '1 error · 1 issue', tone: 'error' });
   });
-  it('counts neither passes nor, as issues, the app’s own notices', () => {
-    expect(findingsSummary([{ message: 'p', severity: 'pass' }])).toEqual({ text: '✓ Valid', tone: 'success' });
-    expect(findingsSummary([appFault('not checked')])).toEqual({ text: '✓ Valid · 1 note', tone: 'success' });
+  it('counts neither passes nor the app’s own notices', () => {
+    expect(entrySummary([{ message: 'p', severity: 'pass' }])).toEqual({ text: 'No faults found', tone: 'success' });
+    expect(entrySummary([appFault('not checked')])).toEqual({ text: 'No faults found', tone: 'success' });
+  });
+  it('says nothing, or not checked, as its checks have it', () => {
+    expect(entrySummary(null)).toBeNull();
+    expect(entrySummary('not checked')).toEqual({ text: 'not checked', tone: null });
+  });
+  it('counts FMI’s ecmwf as 2 errors and 1 issue, and opendata as 1 issue, from their many findings', () => {
+    const fmi = harvestedResult('fmi');
+    const ecmwf = entryChecks(fmi, 'ecmwf');
+    expect(Array.isArray(ecmwf) && ecmwf.length).toBeGreaterThan(3);
+    expect(entrySummary(ecmwf)).toEqual({ text: '2 errors · 1 issue', tone: 'error' });
+    expect(entrySummary(entryChecks(fmi, 'opendata'))).toEqual({ text: '1 issue', tone: 'warning' });
   });
 });

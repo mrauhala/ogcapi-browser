@@ -4,6 +4,7 @@ import ServiceInfoPanel from './ServiceInfoPanel';
 import { NOTHING_LOADED, type LoadedApi } from './api/loadedApi';
 import type { ValidationError, ValidationResult } from './types/api';
 import { words } from './coverage/cellsTestData';
+import { harvestedResult } from './validation/__fixtures__/findings';
 
 const state = vi.hoisted(() => ({
   api: {} as unknown,
@@ -57,6 +58,10 @@ describe('ServiceInfoPanel', () => {
       expect(head(html)).toBe('');
       expect(html).toContain('CheckCircle');
       expect(html).toContain(GREEN);
+    });
+
+    it('counts FMI’s causes as the badge does, not its findings', () => {
+      expect(head(render({}, harvestedResult('fmi')))).toBe('2 errors · 3 issues');
     });
 
     it('counts as the badge does: errors and issues, not notes', () => {

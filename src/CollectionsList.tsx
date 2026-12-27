@@ -15,14 +15,14 @@ import { useCollection } from './contexts/CollectionContext';
 import { useOpenCollection } from './contexts/OpenCollectionContext';
 import { usePanes } from './contexts/PanesContext';
 import { useValidation } from './contexts/ValidationContext';
-import { alertSeverity, tally, toneOf } from './validation/severity';
+import { alertSeverity, entryChecks, entrySummary, type EntryChecks } from './validation/severity';
 import RuleLinks from './RuleLinks';
 
 interface CollectionListItemHeaderProps {
   collection: Collection;
   isOpen: boolean;
   onOpen: (collection: Collection) => void;
-  validationErrors?: import('./DataRetrievalAPI').ValidationError[];
+  checks: EntryChecks;
   fallbackLicense: LicenseInfo | null;
 }
 
@@ -30,9 +30,10 @@ const CollectionListItemHeader = memo(function CollectionListItemHeader({
   collection,
   isOpen,
   onOpen,
-  validationErrors,
+  checks,
   fallbackLicense,
 }: CollectionListItemHeaderProps) {
+  const tone = entrySummary(checks)?.tone;
   return (
     <ListItemButton
       selected={isOpen}
@@ -40,7 +41,7 @@ const CollectionListItemHeader = memo(function CollectionListItemHeader({
       sx={{
         borderLeft: '3px solid',
         // As its status line has it: notes aren't issues, and red is for an error
-        borderColor: validationErrors === undefined ? 'transparent' : `${toneOf(tally(validationErrors))}.main`,
+        borderColor: tone ? `${tone}.main` : 'transparent',
         pl: '10px',
         py: 0.5,
       }}
@@ -51,7 +52,7 @@ const CollectionListItemHeader = memo(function CollectionListItemHeader({
             collection={collection}
             fallbackLicense={fallbackLicense}
             clampDescription
-            validationErrors={validationErrors}
+            checks={checks}
           />
         }
         slotProps={{
@@ -165,11 +166,7 @@ const CollectionsList = () => {
             collection={collection}
             isOpen={openIndex === index}
             onOpen={handleOpen}
-            validationErrors={
-              validationResult.collectionErrors
-                ? (validationResult.collectionErrors[collection.id] ?? [])
-                : undefined
-            }
+            checks={entryChecks(validationResult, collection.id)}
             fallbackLicense={license}
           />
           {/* Below the row's button rather than in it, since a button can't hold a button, and clear of a long title */}

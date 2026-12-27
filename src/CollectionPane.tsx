@@ -27,7 +27,7 @@ import { usePanes } from './contexts/PanesContext';
 import { useQueryBuilder } from './contexts/QueryBuilderContext';
 import { useValidation } from './contexts/ValidationContext';
 import { withLinkQueries } from './query/mapQuery';
-import { findingsSummary } from './validation/severity';
+import { entryChecks, entrySummary } from './validation/severity';
 
 function StepButton({ label, keyName, hint, Icon, target }: {
   label: string;
@@ -168,8 +168,8 @@ function OpenCollection({ collection }: { collection: Collection }) {
 
   const about = aboutCollection(collection, license);
   const summary = aboutSummary(about);
-  // Its findings, of which notes aren't issues
-  const checks = findingsSummary(validationResult.collectionErrors?.[collection.id] ?? []);
+  // Its entry's causes in /collections, of which notes aren't issues
+  const checks = entrySummary(entryChecks(validationResult, collection.id));
   // A Features or Records collection's items link is its items query, and a Maps collection's map link its map query
   const queried = withLinkQueries(collection);
 
@@ -177,8 +177,8 @@ function OpenCollection({ collection }: { collection: Collection }) {
     // Its own stacking context, so that nothing in it, like the time slider's label, can draw over the row pinned above
     <Box sx={{ isolation: 'isolate' }}>
       <Box sx={{ px: 2, pb: 2 }}>
-        {validationResult.collectionErrors && (
-          <Box sx={{ fontSize: '0.7rem', fontWeight: 500, mb: 0.5, color: `${checks.tone}.main` }}>
+        {checks && (
+          <Box sx={{ fontSize: '0.7rem', fontWeight: 500, mb: 0.5, color: checks.tone ? `${checks.tone}.main` : 'text.secondary' }}>
             {checks.text}
           </Box>
         )}

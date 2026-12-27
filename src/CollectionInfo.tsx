@@ -12,7 +12,6 @@ import Balance from '@mui/icons-material/Balance';
 import KeywordChips from './KeywordChips';
 import {
   Collection,
-  ValidationError,
   getSupportedDataQueries,
   normalizeTemporal,
   formatTemporalInterval,
@@ -22,7 +21,7 @@ import {
   getOverallVerticalExtent,
   getVerticalUnit,
 } from './DataRetrievalAPI';
-import { findingsSummary } from './validation/severity';
+import { entrySummary, type EntryChecks } from './validation/severity';
 import { withLinkQueries } from './query/mapQuery';
 
 /** Parsed license info: a human-readable label and a URL. */
@@ -38,12 +37,10 @@ interface CollectionInfoProps {
   /** Top-level service license to show when the collection has no license link of its own. */
   fallbackLicense?: LicenseInfo | null;
   /**
-   * Validation errors for this collection (Option C footer).
-   * undefined = don't show footer (map overlay / validation not yet run).
-   * []         = show "✓ Valid".
-   * [...]      = show "⚠ N issues".
+   * The checks of its entry in /collections, as entryChecks gives them, for its status line: its causes counted, "No
+   * faults found", or "not checked". Undefined or null for no line
    */
-  validationErrors?: ValidationError[] | null;
+  checks?: EntryChecks;
   /** Clamp the description to a max number of lines. Default: false (show full). */
   clampDescription?: boolean;
   /** Show only title, ID, and extent badges. Default: false. */
@@ -274,7 +271,7 @@ export default function CollectionInfo({
   collection,
   dark = false,
   fallbackLicense = null,
-  validationErrors,
+  checks = null,
   clampDescription = false,
   compact = false,
 }: CollectionInfoProps) {
@@ -320,12 +317,12 @@ export default function CollectionInfo({
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <Box>
-      {/* 0. Validation status — before title, no separator. Notes aren't issues */}
-      {validationErrors != null && (() => {
-        const summary = findingsSummary(validationErrors);
-        return (
+      {/* 0. Its checks' status, before the title, with no separator. Notes aren't issues */}
+      {(() => {
+        const summary = entrySummary(checks);
+        return summary && (
           <Box sx={{ mb: 0.5 }}>
-            <Box sx={{ fontSize: '0.7rem', fontWeight: 500, color: `${summary.tone}.main` }}>
+            <Box sx={{ fontSize: '0.7rem', fontWeight: 500, color: summary.tone ? `${summary.tone}.main` : dark ? 'rgba(255,255,255,0.7)' : 'text.secondary' }}>
               {summary.text}
             </Box>
           </Box>

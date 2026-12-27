@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ApiResourceStrip from './ApiResourceStrip';
 import type { CapturedResponse } from '../api/capture';
+import { words } from '../coverage/cellsTestData';
+import { harvestedResult } from '../validation/__fixtures__/findings';
 
 const API = 'https://a.example/edr';
 const answer = (path: string, status = 200): CapturedResponse => ({
@@ -16,10 +18,11 @@ const state = vi.hoisted(() => ({
   captured: {} as Record<string, unknown>,
   validation: { isValid: true, errors: null } as Record<string, unknown>,
   clicks: {} as Record<string, () => void>,
+  openApi: { status: 'none', url: null, description: null, captured: null } as Record<string, unknown>,
 }));
 vi.mock('../contexts/ApiContext', () => ({ useApi: () => ({ apiUrl: 'https://a.example/edr', status: state.status, captured: state.captured, conformsTo: ['a', 'b'] }) }));
 vi.mock('../contexts/CollectionContext', () => ({ useCollection: () => ({ collections: [{}, {}, {}] }) }));
-vi.mock('../contexts/OpenApiContext', () => ({ useOpenApi: () => ({ status: 'none', url: null, description: null, captured: null }) }));
+vi.mock('../contexts/OpenApiContext', () => ({ useOpenApi: () => state.openApi }));
 vi.mock('../contexts/ValidationContext', () => ({ useValidation: () => ({ validationResult: state.validation }) }));
 // As it is, but keeping what pressing it does, which the server renderer leaves out
 vi.mock('@mui/material/ButtonBase', async importOriginal => {
@@ -27,7 +30,7 @@ vi.mock('@mui/material/ButtonBase', async importOriginal => {
   return {
     default: (props: { onClick: () => void; children: unknown }) => {
       const flat = JSON.stringify(props.children, (key, value) => (key === '_owner' ? undefined : value)) ?? '';
-      const name = ['Landing page', 'Conformance', 'OpenAPI', 'Collections'].find(candidate => flat.includes(candidate));
+      const name = ['Landing page', 'Conformance', 'API definition', 'Collections'].find(candidate => flat.includes(candidate));
       if (name) state.clicks[name] = props.onClick;
       return <ButtonBase {...(props as object)} />;
     },
@@ -41,6 +44,7 @@ describe('ApiResourceStrip', () => {
     state.captured = { landingPage: answer(''), conformance: answer('/conformance'), collections: answer('/collections') };
     state.validation = { isValid: true, errors: null };
     state.clicks = {};
+    state.openApi = { status: 'none', url: null, description: null, captured: null };
     sent.length = 0;
     vi.stubGlobal('document', { dispatchEvent: (event: CustomEvent) => { sent.push(event); return true; } });
     vi.stubGlobal('CustomEvent', class { type: string; detail: unknown; constructor(type: string, init: { detail: unknown }) { this.type = type; this.detail = init.detail; } });
@@ -64,7 +68,8 @@ describe('ApiResourceStrip', () => {
     const flat = [...html.matchAll(/>([^<>]+)</g)].map(match => match[1]).filter(text => !text.includes('{')).join('');
     expect(flat).toContain('200 · 76 ms · 1.1 KB');
     expect(flat).toContain('200 · 76 ms · 2 classes');
-    expect(flat).toContain('200 · 76 ms · 3 · 0 issues');
+    expect(flat).toContain('200 · 76 ms · 3');
+    expect(flat).not.toContain('issue');
   });
 
   it('keeps each figure whole when the line wraps', () => {
@@ -77,20 +82,43 @@ describe('ApiResourceStrip', () => {
     expect(render()).toContain('>500<');
   });
 
-  it('says how the list stands even with no issues, and the others only with some', () => {
-    expect(render().match(/0 issues/g)).toHaveLength(1);
-    state.validation = { isValid: false, errors: [{ message: 'x', section: 'Landing Page', severity: 'warning' }, { message: 'y', section: 'Conformance', severity: 'warning' }, { message: 'z', section: 'Conformance', severity: 'warning' }] };
-    const html = render();
-    expect(html).toContain('1 issue<');
-    expect(html).toContain('2 issues<');
-    expect(html).toContain('0 issues<');
-  });
-
   // The colour of the count, by its class's rule
   const colourOf = (html: string, text: string) => {
     const name = html.match(new RegExp(`class="MuiBox-root (css-[a-z0-9]+)">${text}<`))?.[1];
     return name ? html.match(new RegExp(`\\.${name}\\{(?:[^}]*;)?color:(#[0-9a-f]+)`))?.[1] ?? null : null;
   };
+
+  it('says a document’s causes only where it has some, the list’s too', () => {
+    expect(words(render())).not.toMatch(/issue|error|note|fault/);
+    state.validation = { isValid: false, errors: [{ message: 'x', section: 'Landing Page', severity: 'warning' }, { message: 'y', section: 'Conformance', severity: 'warning' }, { message: 'z', section: 'Conformance', severity: 'warning' }] };
+    const html = render();
+    expect(html).toContain('1 issue<');
+    expect(html).toContain('2 issues<');
+    expect(html).not.toContain('0 issues');
+  });
+
+  it('counts a cause once, however many findings it has', () => {
+    const at = (index: number) => ({ message: `/collections/${index}/extent: must be string`, path: `/collections/${index}/extent`, collectionId: `c${index}`, section: 'Collections', keyword: 'type', check: 'schema.type', member: 'number' });
+    state.validation = { isValid: false, errors: [at(0), at(1), at(2)] };
+    expect(render()).toContain('>1 error<');
+  });
+
+  it('counts FMI by cause, its cells adding up to the badge’s 2 errors and 3 issues', () => {
+    state.validation = { ...harvestedResult('fmi') };
+    state.openApi = { status: 'ready', url: `${API}/api`, description: { doc: { paths: {} } }, captured: answer('/api') };
+    const flat = [...render().matchAll(/>([^<>]+)</g)].map(match => match[1]).filter(text => !text.includes('{')).join('');
+    expect(flat).toContain('API definition/api200 · 76 ms · 1.1 KB · 0 paths · 2 issues');
+    expect(flat).toContain('Collections/collections200 · 76 ms · 3 · 2 errors · 1 issue');
+    expect(flat.match(/error|issue/g)).toHaveLength(3);
+  });
+
+  it('says the notes, in blue, where a document has nothing else', () => {
+    state.validation = { isValid: true, errors: [{ message: 'n', section: 'Collections', severity: 'info' }, { message: 'm', section: 'Conformance', severity: 'info' }, { message: 'w', section: 'Conformance', severity: 'warning' }] };
+    const html = render();
+    expect(colourOf(html, '1 note')).toBe('#0288d1');
+    expect(html.match(/1 note</g)).toHaveLength(1);
+    expect(colourOf(html, '1 issue')).toBe('#ed6c02');
+  });
 
   it('counts in the badge’s words and colours: red where one is an error, orange for issues alone', () => {
     state.validation = { isValid: false, errors: [
@@ -169,7 +197,7 @@ describe('ApiResourceStrip', () => {
   it('opens nothing where there is nothing', () => {
     state.captured = { landingPage: answer('') };
     render();
-    state.clicks.OpenAPI();
+    state.clicks['API definition']();
     expect(sent).toHaveLength(0);
   });
 });

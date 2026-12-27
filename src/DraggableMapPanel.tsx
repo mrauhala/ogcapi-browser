@@ -7,6 +7,7 @@ import ExpandLess from '@mui/icons-material/ExpandLess';
 import CollectionInfo, { LicenseInfo } from './CollectionInfo';
 import { Collection } from './DataRetrievalAPI';
 import { useValidation } from './contexts/ValidationContext';
+import { entryChecks } from './validation/severity';
 
 interface DraggableMapPanelProps {
   collection: Collection;
@@ -15,9 +16,7 @@ interface DraggableMapPanelProps {
 
 export default function DraggableMapPanel({ collection, fallbackLicense }: DraggableMapPanelProps) {
   const { validationResult } = useValidation();
-  const validationErrors = validationResult.collectionErrors
-    ? (validationResult.collectionErrors[collection.id] ?? [])
-    : undefined;
+  const checks = entryChecks(validationResult, collection.id);
 
   const [pos, setPos] = useState({ x: 10, y: 10 });
   const [collapsed, setCollapsed] = useState(true);
@@ -141,9 +140,9 @@ export default function DraggableMapPanel({ collection, fallbackLicense }: Dragg
         </Tooltip>
 
         {collapsed ? (
-          <CollectionInfo collection={collection} dark compact fallbackLicense={fallbackLicense} validationErrors={validationErrors} />
+          <CollectionInfo collection={collection} dark compact fallbackLicense={fallbackLicense} checks={checks} />
         ) : (
-          <CollectionInfo collection={collection} dark clampDescription fallbackLicense={fallbackLicense} validationErrors={validationErrors} />
+          <CollectionInfo collection={collection} dark clampDescription fallbackLicense={fallbackLicense} checks={checks} />
         )}
       </Box>
     </Box>

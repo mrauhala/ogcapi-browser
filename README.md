@@ -147,7 +147,7 @@ The key ends up in the browser, so it is public: restrict it to your sites in Ca
 | `R` | Toggle the Response pane |
 | `S` | Toggle settings |
 | `L` | Toggle layers |
-| `V` | Toggle validation results |
+| `V` | Open or close the API's checks |
 | `I` | Toggle collection info |
 | `/` | Search |
 | `?` | Show keyboard shortcuts |

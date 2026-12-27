@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { CapturedResponse } from '../api/capture';
 import type { ApiResourceInputs } from './apiResources';
-import { apiResources, documentOf, findingsAbout, resourcePath } from './apiResources';
+import type { ValidationError } from '../types/api';
+import { apiResources, documentChecks, documentOf, resourcePath } from './apiResources';
 import { formatBytes, formatDuration } from '../utils/formatResponse';
-import { tally } from '../validation/severity';
+import { causesOf } from '../validation/causes';
+import { appFault, tally } from '../validation/severity';
+import { HARVESTS, harvestedResult, type HarvestName } from '../validation/__fixtures__/findings';
 
 const API = 'https://a.example/edr';
 
@@ -66,33 +69,55 @@ describe('resourcePath', () => {
 });
 
 describe('documentOf', () => {
+  const documentOfOne = (finding: ValidationError) => documentOf(causesOf([finding])[0]);
+
   it('finds the document a section names, in whatever case it is written', () => {
-    for (const section of ['Landing Page', 'landing page', 'LANDING PAGE', 'unknown endpoint']) expect(documentOf(section)).toBe('landingPage');
-    for (const section of ['Conformance', 'conformance']) expect(documentOf(section)).toBe('conformance');
-    for (const section of ['Collections', 'collections']) expect(documentOf(section)).toBe('collections');
-    for (const section of ['OpenAPI', 'openapi']) expect(documentOf(section)).toBe('openApi');
-    for (const section of ['Locations', 'locations']) expect(documentOf(section)).toBe('locations');
+    for (const section of ['Landing Page', 'landing page', 'LANDING PAGE', 'unknown endpoint']) expect(documentOfOne({ message: 'x', section })).toBe('landingPage');
+    for (const section of ['Conformance', 'conformance']) expect(documentOfOne({ message: 'x', section })).toBe('conformance');
+    for (const section of ['Collections', 'collections']) expect(documentOfOne({ message: 'x', section })).toBe('collections');
+    for (const section of ['OpenAPI', 'openapi']) expect(documentOfOne({ message: 'x', section })).toBe('openApi');
+    for (const section of ['Locations', 'locations']) expect(documentOfOne({ message: 'x', section })).toBe('locations');
   });
 
-  it('takes links to the data, and a finding that does not say, as about the list of collections', () => {
-    expect(documentOf('data link')).toBe('collections');
-    expect(documentOf('collections endpoint')).toBe('collections');
-    expect(documentOf(undefined)).toBe('collections');
-    expect(documentOf('')).toBe('collections');
+  it('counts a collection’s entry on the list, and a link the landing page lacks on the landing page, where its fix goes', () => {
+    expect(documentOfOne({ message: 'x', section: 'Collections', path: '/collections/0/extent', collectionId: 'a' })).toBe('collections');
+    expect(documentOfOne({ message: 'no data link', section: 'data link', check: 'landing.data-link' })).toBe('landingPage');
+    expect(documentOfOne({ message: 'collections unreachable', section: 'collections endpoint' })).toBe('collections');
+    expect(documentOfOne({ message: 'x' })).toBe('collections');
   });
 
-  it('gives the findings about one document, by the same grouping, locations apart', () => {
-    const findings = [{ message: 'a', section: 'Landing Page' }, { message: 'b', section: 'landing page' }, { message: 'c', section: 'data link' }, { message: 'd', section: 'Locations' }];
-    expect(findingsAbout(findings, 'landingPage').map(finding => finding.message)).toEqual(['a', 'b']);
-    expect(findingsAbout(findings, 'collections').map(finding => finding.message)).toEqual(['c']);
-    expect(findingsAbout(findings, 'locations').map(finding => finding.message)).toEqual(['d']);
-    expect(findingsAbout(null, 'openApi')).toEqual([]);
+  it('counts a collection’s own document and a response on none of the API’s', () => {
+    expect(documentOfOne({ message: 'x', source: 'fields', check: 'fields.id' })).toBeNull();
+    expect(documentOfOne({ message: 'x', section: 'query result' })).toBeNull();
+  });
+});
+
+describe('documentChecks', () => {
+  it('counts one document’s causes, and says it wasn’t checked where only the app’s own was said of it', () => {
+    const causes = causesOf([
+      { message: 'a', section: 'Landing Page' },
+      { message: 'b', section: 'Landing Page', severity: 'info' },
+      appFault('The conformance declaration couldn\u2019t be checked: boom', { section: 'conformance', check: 'app.not-checked' }),
+    ]);
+    expect(documentChecks(causes, 'landingPage')).toMatchObject({ counts: { problems: 1, errors: 1, notes: 1 }, checked: true });
+    expect(documentChecks(causes, 'conformance')).toMatchObject({ counts: { problems: 0, errors: 0, notes: 0 }, checked: false });
+    expect(documentChecks(causes, 'openApi')).toMatchObject({ causes: [], checked: true });
+  });
+
+  it('leaves each of the load’s documents unchecked where no schema could be loaded for it, and not the API definition', () => {
+    const causes = causesOf([appFault('No schemas loaded. Validation skipped.', { check: 'app.no-schema' })]);
+    for (const document of ['landingPage', 'conformance', 'collections'] as const) expect(documentChecks(causes, document).checked, document).toBe(false);
+    expect(documentChecks(causes, 'openApi').checked).toBe(true);
+    // A locations schema the app couldn't load is the locations' alone
+    const locations = causesOf([appFault('Failed to load schema: X', { check: 'app.no-schema', section: 'Locations' })]);
+    expect(documentChecks(locations, 'locations').checked).toBe(false);
+    expect(documentChecks(locations, 'landingPage').checked).toBe(true);
   });
 });
 
 describe('apiResources', () => {
   it('lists the four, in the order they are in the sketch', () => {
-    expect(apiResources(inputs()).map(resource => resource.name)).toEqual(['Landing page', 'Conformance', 'OpenAPI', 'Collections']);
+    expect(apiResources(inputs()).map(resource => resource.name)).toEqual(['Landing page', 'Conformance', 'API definition', 'Collections']);
   });
 
   describe('the figures', () => {
@@ -144,7 +169,7 @@ describe('apiResources', () => {
     it('ends when it has reported', () => {
       const done = pick({ openApi: readyOpenApi(), validation: { isValid: true, errors: null, openApiValidation: { isValid: true, errors: null } } }, 'openApi');
       expect(done.note).toBeNull();
-      expect(done.issues).toEqual({ problems: 0, errors: 0 });
+      expect(done.issues).toEqual({ problems: 0, errors: 0, notes: 0 });
     });
 
     it('ends with no collections, for which the check never comes', () => {
@@ -220,8 +245,15 @@ describe('apiResources', () => {
     });
 
     it('count problems and not notes, and which of them are errors', () => {
-      expect(pick({ validation, openApi: readyOpenApi() }, 'landingPage').issues).toEqual({ problems: 3, errors: 3 });
-      expect(pick({ validation, openApi: readyOpenApi() }, 'conformance').issues).toEqual({ problems: 2, errors: 1 });
+      expect(pick({ validation, openApi: readyOpenApi() }, 'landingPage').issues).toEqual({ problems: 3, errors: 3, notes: 1 });
+      expect(pick({ validation, openApi: readyOpenApi() }, 'conformance').issues).toEqual({ problems: 2, errors: 1, notes: 0 });
+    });
+
+    it('count a cause once, however many findings it has', () => {
+      const twice = { isValid: false, errors: [{ message: 'a', section: 'Landing Page' }, { message: 'a', section: 'Landing Page' }] };
+      expect(pick({ validation: twice }, 'landingPage').issues).toEqual({ problems: 1, errors: 1, notes: 0 });
+      // Its Checks still list each finding
+      expect(pick({ validation: twice }, 'landingPage').findings).toHaveLength(2);
     });
 
     it('add up to what the validation badge says, apart from a collection locations', () => {
@@ -262,6 +294,32 @@ describe('apiResources', () => {
       expect(pick({ validation, loading: true }, 'collections')).toMatchObject({ note: 'loading', issues: null });
       // No response still says so
       expect(pick({ validation, captured: { landingPage: answer(''), conformance: answer('/conformance'), collections: noAnswer('/collections') } }, 'collections').note).toBe('no response');
+    });
+
+    it('count a link the landing page lacks on the landing page, and give it to its Checks', () => {
+      const missing = { isValid: false, errors: [{ message: 'No data link', section: 'data link', check: 'landing.data-link' as const }] };
+      expect(pick({ validation: missing }, 'landingPage')).toMatchObject({ issues: { problems: 1, errors: 1 }, findings: [{ message: 'No data link' }] });
+      expect(pick({ validation: missing }, 'collections')).toMatchObject({ issues: { problems: 0 }, findings: [] });
+    });
+
+    it('count FMI’s list as 2 errors and 1 issue, and its API definition as 2 issues', () => {
+      const fmi = apiResources(inputs({ validation: harvestedResult('fmi'), openApi: readyOpenApi() }));
+      const issues = Object.fromEntries(fmi.map(resource => [resource.key, resource.issues]));
+      expect(issues).toEqual({
+        landingPage: { problems: 0, errors: 0, notes: 0 },
+        conformance: { problems: 0, errors: 0, notes: 0 },
+        openApi: { problems: 2, errors: 0, notes: 0 },
+        collections: { problems: 3, errors: 2, notes: 5 },
+      });
+      // Its Checks list every finding of the list's causes
+      expect(fmi.find(resource => resource.key === 'collections')!.findings).toHaveLength(1920);
+    });
+
+    it.each(Object.keys(HARVESTS) as HarvestName[])('add up to the badge on %s', name => {
+      const validation = harvestedResult(name);
+      const resources = apiResources(inputs({ validation, openApi: readyOpenApi() }));
+      const sum = (key: 'problems' | 'errors') => resources.reduce((total, resource) => total + (resource.issues?.[key] ?? 0), 0);
+      expect([sum('problems'), sum('errors')]).toEqual([tally(validation.errors).problems, tally(validation.errors).errors]);
     });
 
     it('come with the schema that found them', () => {

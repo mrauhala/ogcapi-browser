@@ -16,7 +16,7 @@ const shortcuts = [
   { key: 'R', description: 'Toggle the Response pane' },
   { key: 'S', description: 'Toggle settings drawer' },
   { key: 'L', description: 'Toggle layers popover' },
-  { key: 'V', description: 'Toggle validation popover' },
+  { key: 'V', description: "Open or close the API's checks" },
   { key: 'I', description: 'Toggle collection info' },
   { key: '/', description: 'Toggle search' },
   { key: '?', description: 'Show this help' },

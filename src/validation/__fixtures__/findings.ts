@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { gunzipSync } from 'zlib';
-import type { ValidationError } from '../../types/api';
+import type { ValidationError, ValidationResult } from '../../types/api';
+import { isProblem, serviceValid } from '../severity';
 
 // What the app found loading five real APIs on 2026-12-19, as the badge counts it: getCollections, then the API
 // definition's structure and its lint, merged as OpenApiContext merges them. Trimmed to the fields grouping by cause
@@ -17,4 +18,41 @@ export type HarvestName = keyof typeof HARVESTS;
 
 export function harvestedFindings(name: HarvestName): ValidationError[] {
   return JSON.parse(gunzipSync(readFileSync(new URL(`./${name}-findings.json.gz`, import.meta.url))).toString('utf8')).findings;
+}
+
+const harvestedResults = new Map<HarvestName, ValidationResult>();
+
+// The result a load of the API gave, rebuilt from its findings as getCollections and OpenApiContext build it: every
+// finding, each collection's in its entry in /collections, and each document's section, checked against the schemas
+// its findings name. Once per API, so that what counts its causes counts the same arrays
+export function harvestedResult(name: HarvestName): ValidationResult {
+  const known = harvestedResults.get(name);
+  if (known) return known;
+  const findings = harvestedFindings(name);
+  const collectionErrors: Record<string, ValidationError[]> = {};
+  for (const finding of findings) {
+    if (finding.collectionId !== undefined && finding.section === 'Collections') (collectionErrors[finding.collectionId] ??= []).push(finding);
+  }
+  const section = (named: string, schema: string) => {
+    const errors = findings.filter(finding => (finding.section ?? '').toLowerCase() === named);
+    const schemas = [...new Set(errors.map(finding => finding.schema).filter((each): each is string => typeof each === 'string'))];
+    return {
+      isValid: !errors.some(isProblem),
+      errors: errors.length > 0 ? errors : null,
+      schemaResults: (schemas.length > 0 ? schemas : [schema]).map(each => ({ schema: each, isValid: !errors.some(finding => finding.schema === each && isProblem(finding)) })),
+    };
+  };
+  const result: ValidationResult = {
+    isValid: false,
+    errors: findings.length > 0 ? findings : null,
+    schemaCount: 1,
+    ...(Object.keys(collectionErrors).length > 0 ? { collectionErrors } : {}),
+    landingPageValidation: section('landing page', 'Landing page schema'),
+    collectionsValidation: section('collections', 'Collections schema'),
+    conformanceValidation: section('conformance', 'Conformance schema'),
+    openApiValidation: section('openapi', 'OpenAPI schema'),
+  };
+  result.isValid = serviceValid(result);
+  harvestedResults.set(name, result);
+  return result;
 }

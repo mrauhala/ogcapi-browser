@@ -5,7 +5,7 @@ import { useApi } from '../contexts/ApiContext';
 import { useCollection } from '../contexts/CollectionContext';
 import { useOpenApi } from '../contexts/OpenApiContext';
 import { useValidation } from '../contexts/ValidationContext';
-import { tallyText, toneOf } from '../validation/severity';
+import { counted, tallyText, toneOf } from '../validation/severity';
 import { apiResources, type ApiResource } from './apiResources';
 
 const MONOSPACE = { fontFamily: 'monospace', fontSize: '0.75rem' };
@@ -20,9 +20,11 @@ function openResource({ captured, findings, schemaName }: ApiResource) {
 
 function Resource({ resource }: { resource: ApiResource }) {
   const { name, path, status, facts, issues, note, captured } = resource;
-  // The list always says how it stands once it has answered, and the others only if something's wrong, also where no
-  // response came, so that the strip counts what the badge counts
-  const showIssues = issues !== null && (issues.problems > 0 || (resource.key === 'collections' && !!captured?.response));
+  // Its causes as a chip says them: the errors and issues, or else the notes, in blue, and nothing where none was found
+  const count = issues === null ? null
+    : issues.problems > 0 ? { text: tallyText(issues), color: `${toneOf(issues)}.main` }
+      : issues.notes > 0 ? { text: counted(issues.notes, 'note'), color: 'info.main' }
+        : null;
   const before = status !== null || facts.length > 0;
   return (
     <ButtonBase
@@ -53,15 +55,15 @@ function Resource({ resource }: { resource: ApiResource }) {
           <Box component="span" sx={{ color: isSuccessStatus(status) ? 'success.main' : 'error.main', fontWeight: 'bold' }}>{status}</Box>
         )}
         {facts.map(fact => <span key={fact}>{status !== null || fact !== facts[0] ? ' · ' : ''}<Box component="span" sx={{ whiteSpace: 'nowrap' }}>{fact}</Box></span>)}
-        {showIssues && (
+        {count && (
           <>
             {before ? ' · ' : ''}
-            <Box component="span" sx={{ whiteSpace: 'nowrap', ...(issues.problems > 0 && { color: `${toneOf(issues)}.main`, fontWeight: 500 }) }}>
-              {tallyText(issues)}
+            <Box component="span" sx={{ whiteSpace: 'nowrap', color: count.color, fontWeight: 500 }}>
+              {count.text}
             </Box>
           </>
         )}
-        {note && <span>{before || showIssues ? ' · ' : ''}{note}</span>}
+        {note && <span>{before || count ? ' · ' : ''}{note}</span>}
       </Box>
     </ButtonBase>
   );

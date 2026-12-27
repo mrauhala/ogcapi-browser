@@ -6,7 +6,8 @@ import { getCollections, landingUrlOf } from './client';
 import SchemaValidator from '../SchemaValidator';
 import type { AuthCredentials } from '../types/api';
 import { tally } from '../validation/severity';
-import { findingsAbout } from '../overview/apiResources';
+import { documentChecks } from '../overview/apiResources';
+import { causesOf } from '../validation/causes';
 import { COMMON1, EDR, EDR11, EDR12, FEATURES1, MAPS1 } from '../standards';
 import meteogate from './__fixtures__/meteogate-climate.json';
 
@@ -245,9 +246,11 @@ describe('getCollections when a check throws', () => {
     vi.spyOn(SchemaValidator.prototype, method).mockRejectedValue(new Error('schema blew up'));
     const { validation } = await getCollections(API);
     expect(validation[key]?.errors).toEqual([{ check: 'app.not-checked', message, section, type: 'unknown', severity: 'info', source: 'app' }]);
-    // Among the findings about its document, where the popover, the strip and the panel find it, as no problem
-    expect(findingsAbout(validation.errors, document).map(finding => finding.message)).toEqual([message]);
-    expect(tally(validation.errors)).toEqual({ problems: 0, errors: 0 });
+    // Among the causes of its document, where the popover, the strip and the panel find it, as no problem: not checked
+    const checks = documentChecks(causesOf(validation.errors), document);
+    expect(checks.causes.flatMap(cause => cause.findings).map(finding => finding.message)).toEqual([message]);
+    expect(checks.checked).toBe(false);
+    expect(tally(validation.errors)).toEqual({ problems: 0, errors: 0, notes: 0 });
     // The service's verdict and every other section are as they were
     expect(validation.isValid).toBe(clean.isValid);
     for (const other of ['landingPageValidation', 'collectionsValidation', 'conformanceValidation'] as const) {
