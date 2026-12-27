@@ -116,17 +116,18 @@ export function CauseRow({ cause }: { cause: Cause }) {
   ];
   return (
     <Box component="li" data-severity={cause.severity} sx={{
-      display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr) auto', columnGap: 1, rowGap: 0.25, alignItems: 'baseline',
+      // The places take what they need, up to half the row
+      display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr) fit-content(50%)', columnGap: 1, rowGap: 0.25, alignItems: 'baseline',
       px: 2, py: 0.75, borderBottom: 1, borderColor: 'divider',
     }}>
       <Box component="span" sx={{ fontSize: '1rem', display: 'inline-flex', alignSelf: 'start', pt: '1px' }}>{SEVERITY_ICON[cause.severity]}</Box>
       <Typography variant="body2" component="span" sx={{ fontWeight: 500, overflowWrap: 'anywhere', color: cause.severity === 'app' ? 'text.secondary' : undefined }}>
         {causeTitle(cause)}
       </Typography>
-      {/* A pointer breaks where it must; the words only after their colon */}
-      <Typography variant="caption" component="span" sx={{ color: 'text.secondary', textAlign: 'right', maxWidth: '50%', justifySelf: 'end', ...(pointer ? { ...MONOSPACE, overflowWrap: 'anywhere' } : {}) }}>
+      {/* A pointer breaks where it must; the words after their colon first, each part whole where it fits */}
+      <Typography variant="caption" component="span" sx={{ color: 'text.secondary', textAlign: 'right', minWidth: 0, overflowWrap: 'anywhere', ...(pointer && MONOSPACE) }}>
         {pointer ? places : places.split(/(?<=:) /).map((part, index) => (
-          <React.Fragment key={part}>{index > 0 && ' '}<Box component="span" sx={{ whiteSpace: 'nowrap' }}>{part}</Box></React.Fragment>
+          <React.Fragment key={part}>{index > 0 && ' '}<Box component="span" sx={{ display: 'inline-block' }}>{part}</Box></React.Fragment>
         ))}
       </Typography>
       <Typography variant="caption" component="span" sx={{ gridColumn: '2 / 4', color: 'text.secondary', overflowWrap: 'anywhere' }}>
