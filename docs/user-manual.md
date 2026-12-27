@@ -382,8 +382,9 @@ the conformance or collections links, such as **Unknown Conformance Class**.
 
 Each row shows:
 
-1. A status line, when the collection was validated: **✓ Valid**, **✓ Valid · N notes** (green) or
-   **⚠ N issues** (orange). Notes are not issues.
+1. A status line, when the collection was validated: the causes found in its entry in the collections
+   response, such as **2 errors · 1 issue** (red) or **1 issue** (orange), or **No faults found**
+   (green), with any notes, such as **No faults found · 1 note**. Notes are not issues.
 2. The title and the id.
 3. Chips for the extent: **Spatial**, **Temporal**, **Vertical** and any other dimension.
 4. The description, with a thumbnail if the collection has one.
@@ -1019,9 +1020,9 @@ Features items, Records, STAC and IWXXM responses are not checked in the Respons
 
 ### 9.5 Validating the service
 
-<img src="images/manual/validation.webp" alt="The validation results for KNMI: Conformance and API definition with issues, and a note on a collection's temporal values" width="380">
+<img src="images/manual/validation.webp" alt="The checks of KNMI EDR: 4 causes from 23 findings, Conformance and API definition with an issue each, the two issues as rows, and 2 notes folded" width="380">
 
-*Figure 18. Validation results for KNMI's EDR API.*
+*Figure 18. The checks of KNMI's EDR API.*
 
 When an API loads, the application validates its landing page, conformance and collections with the
 JSON schemas of the standards it declares:
@@ -1052,22 +1053,31 @@ left unchecked.
 
 The application also validates:
 
-- each collection, with its findings on the collection's status line;
+- each collection's entry in the collections response, with its causes on the collection's status
+  line;
 - an EDR collection's locations list;
 - the OpenAPI document, against the OpenAPI 3.0 or 3.1 schema, and for consistency with EDR and the
-  collections.
+  collections. When the landing page links more than one (`service-desc`), the first that loads is
+  checked, and a link that does not load is a finding about the landing page.
 
-The validation shield in the top bar shows the result:
+The shield in the top bar shows the result. Its findings are counted by **cause**: one check failing
+in one way, at one kind of place. The same fault in 131 places in 22 collections is one cause.
 
-- A badge counts the problems: errors and issues.
-- **Validation Results** (with **N issues** when there are problems) lists a row for **Landing
-  Page**, **Collections** and **Conformance**, then **Locations** when a locations list was
-  validated, and **API definition (OpenAPI)** when the API has an OpenAPI document. A row is green
-  when valid, orange with problems and grey when not checked, such as when a schema did not load or
-  a check could not run. The finding says why, such as **The landing page couldn't be checked: …**.
-- The findings follow, grouped by schema and collection. Each has its JSON path, its rating chip, its
-  message and what the response held. Click a finding to open the response in the Response pane at
-  that place.
+- A badge counts the causes that are errors and issues. Notes and the app's own faults are not
+  counted.
+- The popover's title names the API as the top bar does, such as **Checks of KNMI EDR**, with the
+  number of errors, issues and notes. The line under it says **N causes from M findings**, or **No
+  faults found in what was checked: …** when there are none.
+- A row for **Landing page**, **Conformance**, **API definition** and **Collections**, then
+  **Locations** when a locations list was validated, counts each document's causes as the strip in
+  the API pane does. A document whose own request failed, or that could not be checked, says **not
+  checked** in grey, with the count of its failure beside it, such as **1 issue · not checked**. The
+  line under the title then names it, and the shield does not show its tick.
+- One row per cause follows, errors first, then issues: a title saying what is wrong, such as **No
+  default_output_format**, where its places are, such as **131 places in 22 collections**, **329
+  places: 7 query types in 47 collections** or a JSON pointer, the place in general, and the rules
+  it rests on. The notes are folded under **N notes**. The app's own faults are listed apart under
+  **The app's**.
 
 ### 9.6 For API developers
 
