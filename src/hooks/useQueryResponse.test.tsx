@@ -319,10 +319,12 @@ describe('useQueryResponse: another API loaded', () => {
     expect(render().pane).toMatchObject(NOTHING);
   });
 
-  it('keeps a request of the next API, sent after it', () => {
+  it('keeps a request of the next API, sent after it, as a request of another API sent from the request line is', async () => {
     later();
     cleared();
     void render().fetchQuery(POSITION);
+    // Nothing of the clearing comes after
+    await settled();
     expect(around.sent[0].signal.aborted).toBe(false);
     expect(render().pane).toMatchObject({ url: POSITION, isLoading: true });
   });
