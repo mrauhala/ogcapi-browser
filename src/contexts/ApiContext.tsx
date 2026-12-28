@@ -53,8 +53,10 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ApiContextValue['status']>('loading');
   const [loaded, setLoaded] = useState<LoadedApi>(NOTHING_LOADED);
 
-  // Nothing of the previous API lasts. It's all empty to begin with, so the first load doesn't need this.
+  // Nothing of the previous API lasts. It's all empty to begin with, so the first load doesn't need this. The response
+  // shown goes too, which its pane hears of: as it's told here, a request of the next API sent after this stands
   const clearApi = useCallback(() => {
+    document.dispatchEvent(new Event('api-cleared'));
     setStatus('loading');
     setLoaded(NOTHING_LOADED);
     setServiceDescLinks(NO_SERVICE_DESC);

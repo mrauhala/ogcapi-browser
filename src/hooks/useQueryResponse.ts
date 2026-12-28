@@ -87,8 +87,34 @@ export function useQueryResponse(showResponse: () => void) {
       setScrollToPath(path);
       if (tab) setRequestedTab({ tab });
     };
+    // Another API loaded, or this one again: nothing of the last response is shown, as nothing of its request is in the
+    // request line, and a request on its way is stopped
+    const handleApiCleared = () => {
+      fetchControllerRef.current?.abort();
+      fetchControllerRef.current = null;
+      releaseImage();
+      showResponseLocation(null);
+      setImage(null);
+      setSentAt(null);
+      setCancelledAfterMs(null);
+      setError(null);
+      setData(null);
+      setContentType(null);
+      setResponse(null);
+      setUrl('');
+      acceptRef.current = null;
+      setValidationErrors([]);
+      setValidationSchemaName(null);
+      setValidationSchemaRule(null);
+      setScrollToPath(undefined);
+      setRequestedTab(null);
+    };
     document.addEventListener('open-validation-response', handleOpenValidationResponse);
-    return () => document.removeEventListener('open-validation-response', handleOpenValidationResponse);
+    document.addEventListener('api-cleared', handleApiCleared);
+    return () => {
+      document.removeEventListener('open-validation-response', handleOpenValidationResponse);
+      document.removeEventListener('api-cleared', handleApiCleared);
+    };
   }, [releaseImage, showResponse, showResponseLocation]);
 
   // Fetches a query into the response pane, with the Accept it asks for, if any

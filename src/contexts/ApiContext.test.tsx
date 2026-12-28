@@ -76,6 +76,34 @@ describe('ApiProvider', () => {
   });
 });
 
+describe('loading another API', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // How many times the response pane is told the API was cleared, as each of these asks for an API
+  const clearings = (ask: (seen: Seen) => void) => {
+    const seen = firstRender('');
+    const told = new EventTarget();
+    let count = 0;
+    told.addEventListener('api-cleared', () => { count++; });
+    vi.stubGlobal('document', told);
+    ask(seen);
+    return count;
+  };
+
+  it('tells the response pane, which forgets what it shows of the last', () => {
+    expect(clearings(seen => seen.loadApi('https://api.weather.gc.ca'))).toBe(1);
+    expect(clearings(seen => seen.loadApiOf('https://api.weather.gc.ca/collections/a/items'))).toBe(1);
+  });
+
+  it('tells it on Reload, which loads the API again', () => {
+    expect(clearings(seen => seen.reloadApi())).toBe(1);
+  });
+
+  it('tells it nothing where the API asked for is the one loaded', () => {
+    expect(clearings(seen => seen.loadApi('https://opendata.fmi.fi/edr'))).toBe(0);
+  });
+});
+
 describe('useApi', () => {
   it('says so outside its provider', () => {
     expect(() => renderToStaticMarkup(<Report onSeen={() => {}} />)).toThrow('useApi must be used within an ApiProvider');
