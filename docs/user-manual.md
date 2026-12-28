@@ -305,9 +305,10 @@ When an API loads, the application:
 3. Picks the JSON schemas from the declared conformance classes and validates the three responses.
 4. Gets the OpenAPI document (`service-desc` link), and validates it when the application is idle.
 
-Loading another API clears the previous one's open collection, form, drawn geometry, GeoJSON layers
-and validation results. Layers added from a Maps collection stay on the map until you remove them in
-the layer manager.
+Loading another API, or loading the same one again with **Reload**, clears the previous one's open
+collection, form, drawn geometry, GeoJSON layers, validation results and the response shown in the
+Response pane. Layers added from a Maps collection stay on the map until you remove them in the layer
+manager.
 
 If a request fails, the application keeps what it got and reports the failure in the API pane and
 the validation results. For the landing page:
@@ -770,10 +771,12 @@ gives one:
 While the request waits for its response, the pane shows **Waiting…** and counts the seconds, such
 as **Waiting… 12 s**. **Cancel** stops the request. The pane then says **Cancelled after 12 s, before a
 response came.**, which is not an error, and **Try again** sends the request again. Sending another
-request, or opening a stored response, also stops a request that is waiting.
+request, opening a stored response or loading another API also stops a request that is waiting.
 
 The response stays in the pane until the next request. When the request URL has changed since, the
-header says what was sent.
+header says what was sent. Loading another API, or **Reload**, clears the pane, as it clears the
+request bar. A request URL of another API sent from the request bar loads that API first, and its
+response stays.
 
 ### 8.2 Tabs
 
@@ -901,7 +904,9 @@ two spaces, so its line numbers can differ from the bytes as sent.
 
 - When schema findings point into the response, **N lines flagged** is shown, with previous and next
   buttons (`Cmd+↑`, `Cmd+↓`). The bar under it shows the current line's finding.
-- A **line N** link in **Checks**, **Open in Raw** and **Find in Raw** go to a line in Raw.
+- A **line N** link in **Checks**, **Open in Raw** and **Find in Raw** go to a line in Raw. A cause's
+  **Open in Raw** in the validation popover opens its document with every place of the cause flagged
+  (see [9.5](#95-validating-the-service)).
 - The copy button at the right of the tabs copies the response exactly as received.
 
 Raw has no search of its own and no folding.
@@ -1020,9 +1025,9 @@ Features items, Records, STAC and IWXXM responses are not checked in the Respons
 
 ### 9.5 Validating the service
 
-<img src="images/manual/validation.webp" alt="The checks of KNMI EDR: 4 causes from 23 findings, Conformance and API definition with an issue each, the two issues as rows, and 2 notes folded" width="380">
+<img src="images/manual/validation.webp" alt="The checks of FMI Open Data: 10 causes from 1,922 findings, and a cause open with what was found and expected, its collections, its first places, Show all 131 places and Open in Raw" width="380">
 
-*Figure 18. The checks of KNMI's EDR API.*
+*Figure 18. The checks of FMI's EDR API, with one cause open.*
 
 When an API loads, the application validates its landing page, conformance and collections with the
 JSON schemas of the standards it declares:
@@ -1076,8 +1081,39 @@ in one way, at one kind of place. The same fault in 131 places in 22 collections
 - One row per cause follows, errors first, then issues: a title saying what is wrong, such as **No
   default_output_format**, where its places are, such as **131 places in 22 collections**, **329
   places: 7 query types in 47 collections** or a JSON pointer, the place in general, and the rules
-  it rests on. The notes are folded under **N notes**. The app's own faults are listed apart under
-  **The app's**.
+  it rests on. **found by 3 schemas** says that more than one schema found the same fault, and **2
+  folded in** that findings saying only that another form the schema allows failed too were counted
+  with it. The notes are folded under **N notes**. The app's own faults are listed apart under
+  **The app's**. After 50 rows, **Show N more causes** lists the rest.
+
+A cause cites only the standards the API declares. An OpenAPI document checked for EDR, Common Part 1
+and Features Part 1 cites those of them the API declares. Where the API declares none of them, the
+rules are cited with **(not declared: assumed)**.
+
+Press a row to open it. An open cause shows:
+
+- **Found**: the values at its places, such as **180, 360, 720, 1440, 60 and 10 more (numbers)**, and
+  **Expected**: what the schema expected, such as **a string or null**;
+- **Found by**: the schemas that found it, where more than one did, and **Folded in**: the findings
+  counted with it;
+- **Collections**: the first 8 collections it is in, with the number of places in each, and **+N
+  more**;
+- **Places**: the first 5 places, each with its JSON pointer and the value found there.
+
+**Show all N places** lists the places 100 at a time, with previous and next buttons. Press a
+collection to list only its places, and **All collections** to list them all again. Up to 1,000 places
+of a cause are listed.
+
+**Open in Raw**, or a place, opens the cause's document in the Response pane's **Raw** tab with every
+place of the cause flagged, at that place or the first. The previous and next buttons, or `Cmd+↑` and
+`Cmd+↓`, step through them (see [8.5](#85-raw)).
+
+The counts of errors, issues and notes at the top, and the rows of the documents with causes, filter
+the list: press one to list only its causes, such as **2 of 10 causes: errors**, and press it again,
+or **Show all**, to list them all. With notes chosen, the notes are listed open.
+
+On a phone, the checks fill the screen, with **Close** at the top, and an open cause shows its first
+3 collections and 3 places.
 
 ### 9.6 For API developers
 
