@@ -140,9 +140,9 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   const isStored = response === null && data !== null;
 
   // Kept across sends, for the next response that has the tab
-  const [preferredTab, setPreferredTab] = useState<ResponseTab | null>(requestedTab?.tab ?? null);
-  // A tab asked for with what's opened is as if chosen, and stays chosen like one
-  const [request, setRequest] = useState(requestedTab);
+  const [preferredTab, setPreferredTab] = useState<ResponseTab | null>(null);
+  // A tab asked for with what's opened is as if chosen, and stays chosen like one: on the pane's first render too
+  const [request, setRequest] = useState<{ tab: ResponseTab } | null>(null);
   if (requestedTab !== request) {
     setRequest(requestedTab);
     if (requestedTab) setPreferredTab(requestedTab.tab);
