@@ -93,6 +93,8 @@ interface ResponsePaneProps {
   // What the schema's findings rest on, where its name doesn't say
   validationSchemaRule?: ValidationError['rule'] | null;
   scrollToPath?: string;
+  // A tab what's opened asks for, as Raw for a cause's places: a new one each time
+  requestedTab?: { tab: ResponseTab } | null;
 }
 
 function jsonOrNull(text: string): unknown {
@@ -129,6 +131,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   validationSchemaName = null,
   validationSchemaRule = null,
   scrollToPath,
+  requestedTab = null,
 }) => {
   const theme = useTheme();
   // The request line above says what was sent, until it moves on or this isn't what it holds
@@ -137,7 +140,13 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   const isStored = response === null && data !== null;
 
   // Kept across sends, for the next response that has the tab
-  const [preferredTab, setPreferredTab] = useState<ResponseTab | null>(null);
+  const [preferredTab, setPreferredTab] = useState<ResponseTab | null>(requestedTab?.tab ?? null);
+  // A tab asked for with what's opened is as if chosen, and stays chosen like one
+  const [request, setRequest] = useState(requestedTab);
+  if (requestedTab !== request) {
+    setRequest(requestedTab);
+    if (requestedTab) setPreferredTab(requestedTab.tab);
+  }
   const showRaw = useCallback(() => setPreferredTab('raw'), []);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedData, setCopiedData] = useState(false);

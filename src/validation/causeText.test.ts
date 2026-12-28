@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ValidationError } from '../types/api';
 import { causesOf, type Cause } from './causes';
-import { causeMessage, causePlaces, causeTitle } from './causeText';
+import { causeExpected, causeFound, causeMessage, causePlaces, causeTitle, placePointer, placesPage, valuesAt, valueWords } from './causeText';
 import { appFault, notChecked } from './severity';
 import { harvestedFindings, type HarvestName } from './__fixtures__/findings';
 
@@ -139,5 +139,105 @@ describe('causePlaces', () => {
     expect(causePlaces(causeOf(schema('required', { path: 'root' })))).toBe('');
     expect(causePlaces(causeOf({ message: 'no data link', section: 'data link', check: 'landing.data-link' }))).toBe('');
     expect(causePlaces(causeOf(schema('required', { path: '/links/0' }), schema('required', { path: '/links/1' })))).toBe('2 places');
+  });
+});
+
+describe('causeFound', () => {
+  const fmi = causesOf(harvestedFindings('fmi'));
+  const geomet = causesOf(harvestedFindings('geomet'));
+
+  it('says the first values found, how many more different ones there are, and their JSON type', () => {
+    const values = fmi.find(cause => cause.where === '/extent/custom/*/values/*')!;
+    expect(causeFound(values)).toBe('180, 360, 720, 1440, 60 and 10 more (numbers)');
+    expect(causeFound(geomet.find(cause => cause.check === 'schema.format')!)).toBe('1840-03-01, 1840-05-01 (strings)');
+  });
+
+  it('says one value with its article, and cuts a long one', () => {
+    expect(causeFound(geomet[0])).toBe('{"en":"https://eccc-msc.github.io/open-data/msc-geomet/readme_en/","fr":"https:… (an object)');
+    expect(causeFound(causeOf(schema('type', { data: null, params: { type: 'string' } })))).toBe('null');
+  });
+
+  it('names each type where the values are of several', () => {
+    const at = (path: string, data: unknown) => schema('type', { path, data, check: 'schema.type', member: 'x' });
+    expect(causeFound(causeOf(at('/a/0', 1), at('/a/1', 'one'), at('/a/2', 2)))).toBe('1, one, 2 (numbers or strings)');
+  });
+
+  it('says nothing for a member missing or not allowed, whose finding holds the object around it', () => {
+    const missing = fmi.find(cause => causeTitle(cause) === 'No default_output_format')!;
+    expect(missing.found.length).toBeGreaterThan(0);
+    expect(causeFound(missing)).toBeNull();
+    expect(causeFound(causeOf(schema('additionalProperties', { data: { a: 1 }, params: { additionalProperty: 'a' } })))).toBeNull();
+  });
+
+  it('says nothing where no value was found, as in the API definition’s lint', () => {
+    expect(causeFound(fmi.find(cause => cause.document === 'openApi')!)).toBeNull();
+  });
+
+  it('counts the values of the cause’s own findings, not of the alternatives folded into it', () => {
+    const own = schema('type', { path: '/a/b', data: 1, params: { type: 'string' } });
+    const folded = schema('oneOf', { path: '/a', data: { b: 1 } });
+    expect(causeFound(causeOf(own, folded))).toBe('1 (a number)');
+  });
+});
+
+describe('causeExpected', () => {
+  it('says what the schema expected, from the check’s keyword', () => {
+    const values = causesOf(harvestedFindings('fmi')).find(cause => cause.where === '/extent/custom/*/values/*')!;
+    expect(causeExpected(values)).toBe('a string or null');
+    expect(causeExpected(causeOf(schema('format', { params: { format: 'date-time' } })))).toBe('a date-time');
+    expect(causeExpected(causeOf(schema('enum', { params: { allowedValues: ['a', 'b'] } })))).toBe('one of a, b');
+    expect(causeExpected(causeOf(schema('minItems', { params: { limit: 1 } })))).toBe('at least 1 item');
+    expect(causeExpected(causeOf(schema('maxLength', { params: { limit: 2000 } })))).toBe('at most 2,000 characters');
+    expect(causeExpected(causeOf(schema('minimum', { params: { limit: 0, comparison: '>=' } })))).toBe('a number >= 0');
+    expect(causeExpected(causeOf(schema('additionalProperties', { params: { additionalProperty: 'x' } })))).toBe('only the members its schema names');
+  });
+
+  it('says what each schema expected where they differ, with the schemas', () => {
+    const one = schema('type', { schema: 'EDR 1.2', params: { type: 'string,null' }, data: 1 });
+    const other = schema('type', { schema: 'Common 2', params: { type: 'string' }, data: 1 });
+    expect(causeExpected(causeOf(one, other))).toBe('a string or null (EDR 1.2); a string (Common 2)');
+    expect(causeExpected(causeOf(one, { ...one, schema: 'EDR 1.0' }))).toBe('a string or null');
+  });
+
+  it('says nothing for a check that isn’t a schema’s, or where its finding doesn’t say', () => {
+    expect(causeExpected(causesOf(harvestedFindings('fmi')).find(cause => cause.document === 'openApi')!)).toBeNull();
+    expect(causeExpected(causeOf(schema('required', { params: { missingProperty: 'id' } })))).toBeNull();
+    expect(causeExpected(causeOf(schema('minimum')))).toBeNull();
+  });
+});
+
+describe('a cause’s places, one by one', () => {
+  const values = causesOf(harvestedFindings('fmi')).find(cause => cause.where === '/extent/custom/*/values/*')!;
+
+  it('says a pointer in a collection’s entry from the entry, and others whole', () => {
+    expect(values.places[0]).toEqual({ path: '/collections/0/extent/custom/0/values/0', collectionId: 'ecmwf' });
+    expect(placePointer(values, values.places[0])).toBe('/extent/custom/0/values/0');
+    const href = causesOf(harvestedFindings('geomet'))[0];
+    expect(placePointer(href, href.places[0])).toBe('/links/0/href');
+    expect(placePointer(values, { path: '/collections/6', collectionId: 'c' })).toBe('');
+    expect(placePointer(href, { path: 'root' })).toBe('');
+  });
+
+  it('gives the value found at each place', () => {
+    const found = valuesAt(values);
+    expect(found.size).toBe(131);
+    expect(found.get('ecmwf\u0000/collections/0/extent/custom/0/values/3')).toBe(1440);
+  });
+
+  it('cuts a long value', () => {
+    expect(valueWords('x'.repeat(100))).toBe(`${'x'.repeat(79)}…`);
+    expect(valueWords({ a: [1, 2] })).toBe('{"a":[1,2]}');
+  });
+
+  it('lists them a page of 100 at a time, of the collection chosen', () => {
+    expect(placesPage(values.places, null, 0)).toMatchObject({ from: 0, total: 131, page: 0, pages: 2 });
+    expect(placesPage(values.places, null, 0).places).toHaveLength(100);
+    expect(placesPage(values.places, null, 1).places).toEqual(values.places.slice(100));
+    // A page past the end is the last
+    expect(placesPage(values.places, null, 5)).toMatchObject({ from: 100, page: 1 });
+    const ecmwf = placesPage(values.places, 'ecmwf', 0);
+    expect(ecmwf).toMatchObject({ from: 0, total: 4, pages: 1 });
+    expect(ecmwf.places.every(place => place.collectionId === 'ecmwf')).toBe(true);
+    expect(placesPage([], null, 0)).toMatchObject({ places: [], total: 0, pages: 1, page: 0 });
   });
 });

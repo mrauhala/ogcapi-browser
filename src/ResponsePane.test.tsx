@@ -167,6 +167,12 @@ describe('ResponsePane', () => {
     expect(html).toContain('1 point, 2 times, 1 parameter');
   });
 
+  it('opens on the tab a check asks for, as Raw where its places are marked', () => {
+    const html = render({ data: COVERAGE, contentType: 'application/prs.coverage+json', response: OK, requestedTab: { tab: 'raw' } });
+    expect(selectedTab(html)).toBe('Raw');
+    expect(selectedTab(render({ data: COVERAGE, contentType: 'application/prs.coverage+json', response: OK, requestedTab: null }))).toBe('Data');
+  });
+
   it('has a Data tab for an IWXXM preview', () => {
     const iwxxm = '<iwxxm:METAR xmlns:iwxxm="http://icao.int/iwxxm/3.0"/>';
     const html = render({ data: iwxxm, contentType: 'text/xml', response: OK });

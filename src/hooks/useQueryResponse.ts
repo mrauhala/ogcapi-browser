@@ -10,6 +10,7 @@ import { locationsSchemaOf, validateQueryResponse } from '../locations/locations
 import { imageUrlOf, releaseImageUrl } from '../query/imageUrl';
 import { notAnImage, readImageBytes, type ImageBytes } from '../query/mapResponse';
 import type { QueryResultValidation } from '../QueryResultValidator';
+import type { ResponseTab } from '../responseTabs';
 import type { ValidationError } from '../types/api';
 import { apiDocumentOf, validateApiDocument } from '../validation/apiDocument';
 import { notChecked } from '../validation/severity';
@@ -47,6 +48,8 @@ export function useQueryResponse(showResponse: () => void) {
   // What the schema's findings rest on, where its name doesn't say: one of the API's own documents
   const [validationSchemaRule, setValidationSchemaRule] = useState<ValidationError['rule'] | null>(null);
   const [scrollToPath, setScrollToPath] = useState<string | undefined>();
+  // A tab a stored response asked to be shown in, as Raw for a cause's places: a new one each time it's asked
+  const [requestedTab, setRequestedTab] = useState<{ tab: ResponseTab } | null>(null);
 
   // Release the image URL of a previous response
   const releaseImage = useCallback(() => {
@@ -60,7 +63,7 @@ export function useQueryResponse(showResponse: () => void) {
   // Listen for validation error clicks to open API response viewer with stored data
   useEffect(() => {
     const handleOpenValidationResponse = (e: Event) => {
-      const { url: storedUrl, errors, scrollToPath: path, data: storedData, response: details, schemaName, failure } = (e as CustomEvent).detail;
+      const { url: storedUrl, errors, scrollToPath: path, data: storedData, response: details, schemaName, failure, tab } = (e as CustomEvent).detail;
       if (!storedUrl || (!storedData && !details && !failure)) return;
 
       // Replaces whatever the pane had, so a fetch still on its way mustn't arrive over it
@@ -82,6 +85,7 @@ export function useQueryResponse(showResponse: () => void) {
       setValidationSchemaName(schemaName ?? null);
       setValidationSchemaRule(null);
       setScrollToPath(path);
+      if (tab) setRequestedTab({ tab });
     };
     document.addEventListener('open-validation-response', handleOpenValidationResponse);
     return () => document.removeEventListener('open-validation-response', handleOpenValidationResponse);
@@ -253,6 +257,7 @@ export function useQueryResponse(showResponse: () => void) {
       validationSchemaName,
       validationSchemaRule,
       scrollToPath,
+      requestedTab,
     },
   };
 }

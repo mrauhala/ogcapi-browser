@@ -1095,6 +1095,36 @@ export function citedRules(rule: Citation | readonly Citation[] | undefined, edr
   });
 }
 
+// The conformance classes that declare each OGC API standard a rule is cited from, by where its text is: a rule is cited
+// only where the API declares its standard. One of no such standard (CoverageJSON, OpenAPI, an RFC, a profile's draft)
+// is cited wherever its finding is
+const DECLARED_BY: ReadonlyArray<readonly [text: string, classes: string]> = [
+  [EDR_1_1, '/spec/ogcapi-edr-1/'],
+  [EDR_1_2, '/spec/ogcapi-edr-1/'],
+  [COMMON_1, '/spec/ogcapi-common-1/'],
+  [COMMON_2_UNPUBLISHED, '/spec/ogcapi-common-2/'],
+  [FEATURES_1, '/spec/ogcapi-features-1/'],
+  [FEATURES_2, '/spec/ogcapi-features-2/'],
+  [FEATURES_3, '/spec/ogcapi-features-3/'],
+  [RECORDS_1, '/spec/ogcapi-records-1/'],
+  [MAPS_1, '/spec/ogcapi-maps-1/'],
+];
+const classesOf = (rule: Rule) => DECLARED_BY.find(([text]) => rule.url.startsWith(text))?.[1] ?? null;
+
+// The rules to cite of those shown: those of the standards the API declares. Where it declares none of the standards
+// they're from, they're assumed, as the load assumes a schema where the API declares none the app knows, and said apart.
+// Where what it declares isn't known, such as a response from another API, every rule
+export function declaredRules(rules: readonly Rule[], conformsTo: readonly string[] | null | undefined): { rules: Rule[]; assumed: Rule[] } {
+  if (!conformsTo) return { rules: [...rules], assumed: [] };
+  const declared = (rule: Rule) => {
+    const classes = classesOf(rule);
+    return classes === null || conformsTo.some(uri => uri.includes(classes));
+  };
+  const kept = rules.filter(declared);
+  const left = rules.filter(rule => !declared(rule));
+  return kept.some(rule => classesOf(rule) !== null) ? { rules: kept, assumed: [] } : { rules: kept, assumed: left };
+}
+
 // The letter of the /req/edr/rc-collection-info statement a rule cites in that version, if it cites one there
 export const COLLECTION_INFO = '/req/edr/rc-collection-info';
 export function collectionInfoLetter(rule: Citation | readonly Citation[] | undefined, edr: CitedEdr['version']): string | null {

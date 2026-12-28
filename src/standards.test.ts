@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as standards from './standards';
-import { citedEdrOf, citedRules, citesEdr, collectionInfoLetter, COVJSON, detectEdrVersion, EDR, EDR11, EDR12, edrVersionNote } from './standards';
+import { citedEdrOf, citedRules, citesEdr, COMMON1, COMMON2_UNPUBLISHED, collectionInfoLetter, COVJSON, declaredRules, detectEdrVersion, EDR, EDR11, EDR12, edrVersionNote, FEATURES1, MAPS1, OAS, RECORDS1 } from './standards';
 import type { Rule } from './types/api';
 import anchors from './__fixtures__/standardAnchors.json';
 import statements from './__fixtures__/standardStatements.json';
@@ -194,5 +194,58 @@ describe('citedRules', () => {
     expect(citesEdr([COVJSON.mediaType, EDR11.extent])).toBe(true);
     expect(citesEdr([EDR12.extent])).toBe(true);
     expect(citesEdr([])).toBe(false);
+  });
+});
+
+// What MSC GeoMet declares of the standards whose rules the app cites, as its /conformance had it on 2026-12-28: Common 1 and
+// 2, Features 1 to 3, no EDR. Its API definition's structure is cited from EDR, Common 1 and Features 1 alike
+const GEOMET = [
+  'http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core',
+  'http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/oas30',
+  'http://www.opengis.net/spec/ogcapi-common-2/1.0/conf/collections',
+  'http://www.opengis.net/spec/ogcapi-coverages-1/1.0/conf/core',
+  'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core',
+  'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/oas30',
+  'http://www.opengis.net/spec/ogcapi-features-2/1.0/conf/crs',
+  'http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/queryables',
+];
+
+describe('declaredRules', () => {
+  const structure = citedRules([EDR.oas30Definition, COMMON1.oas30Definition, FEATURES1.oas30Definition], '1.1');
+  const labels = ({ rules, assumed }: ReturnType<typeof declaredRules>) => ({ rules: rules.map(rule => rule.label), assumed: assumed.map(rule => rule.label) });
+
+  it('cites only the standards the API declares: no EDR where it declares none', () => {
+    expect(labels(declaredRules(structure, GEOMET))).toEqual({
+      rules: ['Common 1 /req/oas30/oas-definition-2 A', 'Features 1 /req/oas30/oas-definition-2 A'], assumed: [],
+    });
+    expect(labels(declaredRules(citedRules([EDR.oas30Definition, COMMON1.oas30Definition], '1.2'), [core('1.2')]))).toEqual({
+      rules: ['EDR 1.2 /req/oas30/oas-definition A'], assumed: [],
+    });
+  });
+
+  it('knows a standard by any of its classes, whatever its version or a slip in its path', () => {
+    expect(declaredRules([EDR11.rootSuccessA], [core('1.0')]).rules).toEqual([EDR11.rootSuccessA]);
+    // KNMI's: a dot for a slash before conf
+    expect(declaredRules([COMMON1.oas30Definition], ['http://www.opengis.net/spec/ogcapi-common-1/1.0.conf/core']).rules).toEqual([COMMON1.oas30Definition]);
+    expect(declaredRules([MAPS1.mapResponseA], ['http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/core']).rules).toEqual([MAPS1.mapResponseA]);
+    expect(declaredRules([RECORDS1.datetime], GEOMET)).toEqual({ rules: [], assumed: [RECORDS1.datetime] });
+    expect(declaredRules([COMMON2_UNPUBLISHED.collectionsListSuccessB], GEOMET).rules).toEqual([COMMON2_UNPUBLISHED.collectionsListSuccessB]);
+  });
+
+  it('cites a rule of no OGC API standard wherever its finding is', () => {
+    expect(declaredRules([COVJSON.conformance, OAS.parameterRequired], [])).toEqual({ rules: [COVJSON.conformance, OAS.parameterRequired], assumed: [] });
+  });
+
+  it('says the rules were assumed where the API declares none of their standards', () => {
+    expect(labels(declaredRules(structure, []))).toEqual({
+      rules: [], assumed: ['EDR 1.1 /req/oas30/oas-definition-2 A, test B.38', 'Common 1 /req/oas30/oas-definition-2 A', 'Features 1 /req/oas30/oas-definition-2 A'],
+    });
+    // A rule of no OGC API standard beside them doesn't make them declared
+    expect(declaredRules([OAS.parameterRequired, FEATURES1.oas30Definition], [core('1.2')])).toEqual({ rules: [OAS.parameterRequired], assumed: [FEATURES1.oas30Definition] });
+  });
+
+  it('cites every rule where what the API declares isn’t known', () => {
+    expect(declaredRules(structure, null)).toEqual({ rules: structure, assumed: [] });
+    expect(declaredRules(structure, undefined)).toEqual({ rules: structure, assumed: [] });
   });
 });

@@ -1,5 +1,5 @@
-import type { Cause } from './causes';
-import type { ValidationError } from '../types/api';
+import { IN_ENTRY, isAlternative, type Cause } from './causes';
+import type { Place, ValidationError } from '../types/api';
 
 // A cause in words: its title, said from what was checked and the member at fault, never from AJV's wording, and where
 // its places are. Until the score card's fix texts exist
@@ -146,4 +146,148 @@ export function causePlaces(cause: Cause): string {
     }
   }
   return `${count.toLocaleString('en')} places in ${inCollections}`;
+}
+
+// The findings that say what a cause found and expected: not those that only said an alternative failed too, unless
+// they're all it has
+function sayers(cause: Cause): readonly ValidationError[] {
+  const own = cause.findings.filter(finding => !isAlternative(finding));
+  return own.length > 0 ? own : cause.findings;
+}
+
+// A JSON type, as a value's is named: null and arrays apart from objects
+const jsonType = (value: unknown) => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
+const TYPES_WORDS: Record<string, string> = { number: 'numbers', string: 'strings', boolean: 'booleans', object: 'objects', array: 'arrays', null: 'null' };
+
+// A value found, as said: a string as it is, anything else as JSON, and cut where it's long
+const LONGEST_VALUE = 80;
+export function valueWords(value: unknown): string {
+  let text: string;
+  try {
+    text = typeof value === 'string' ? value : JSON.stringify(value) ?? String(value);
+  } catch {
+    text = String(value);
+  }
+  return text.length > LONGEST_VALUE ? `${text.slice(0, LONGEST_VALUE - 1)}…` : text;
+}
+
+const valueKey = (value: unknown) => {
+  try {
+    return `${jsonType(value)}:${JSON.stringify(value)}`;
+  } catch {
+    return `${jsonType(value)}:${String(value)}`;
+  }
+};
+
+// The schema keyword a cause's check is, where it's a schema's
+const keywordOf = (cause: Cause): string | undefined => (cause.check?.startsWith('schema.') ? cause.check.slice('schema.'.length)
+  : cause.check ? undefined : cause.findings[0]?.keyword);
+
+// Keywords about an object's members, whose finding holds the object rather than a value at fault: a member missing has
+// no value, and an extra one is named in the title
+const ABOUT_MEMBERS: ReadonlySet<string> = new Set(['required', 'dependentRequired', 'dependencies', 'additionalProperties', 'unevaluatedProperties', 'minProperties', 'maxProperties']);
+
+// What a cause found at its places, in words: the first few different values, how many more different ones there are,
+// and what JSON type they are, "180, 360, 720, 1440, 60 and 10 more (numbers)". Null where its findings hold none, or
+// hold the object around the place, as for a member that's missing
+export function causeFound(cause: Cause): string | null {
+  const keyword = keywordOf(cause);
+  if (keyword && ABOUT_MEMBERS.has(keyword)) return null;
+  const keys = new Set<string>();
+  const types = new Set<string>();
+  for (const finding of sayers(cause)) {
+    if (finding.data === undefined) continue;
+    keys.add(valueKey(finding.data));
+    types.add(jsonType(finding.data));
+  }
+  const shown = cause.found;
+  if (keys.size === 0 || shown.length === 0) return null;
+  const more = keys.size - shown.length;
+  const [only] = types;
+  const kind = types.size > 1 ? either([...types].map(type => TYPES_WORDS[type] ?? type))
+    : keys.size === 1 ? (only === 'null' ? 'null' : withArticle(only))
+      : TYPES_WORDS[only] ?? only;
+  // null says its type itself
+  return `${shown.map(valueWords).join(', ')}${more > 0 ? ` and ${more.toLocaleString('en')} more` : ''}${kind === 'null' ? '' : ` (${kind})`}`;
+}
+
+// What a schema's keyword expected, in words, where its finding says
+function expectedWords(keyword: string, finding: ValidationError): string | null {
+  const params = finding.params ?? {};
+  const limit = typeof params.limit === 'number' ? params.limit.toLocaleString('en') : null;
+  switch (keyword) {
+    case 'type': return either(expectedTypes(finding).map(typeWords)) || null;
+    case 'format': {
+      const format = typeof params.format === 'string' ? params.format : finding.member;
+      return format ? withArticle(format) : null;
+    }
+    case 'enum': {
+      const allowed = allowedWords(finding);
+      return allowed ? `one of ${allowed}` : null;
+    }
+    case 'const': return params.allowedValue !== undefined ? JSON.stringify(params.allowedValue) : null;
+    case 'pattern': return typeof params.pattern === 'string' ? `a string matching ${params.pattern}` : null;
+    case 'additionalProperties':
+    case 'unevaluatedProperties': return 'only the members its schema names';
+    case 'minItems': return limit && `at least ${limit} item${params.limit === 1 ? '' : 's'}`;
+    case 'maxItems': return limit && `at most ${limit} item${params.limit === 1 ? '' : 's'}`;
+    case 'minLength': return limit && `at least ${limit} character${params.limit === 1 ? '' : 's'}`;
+    case 'maxLength': return limit && `at most ${limit} character${params.limit === 1 ? '' : 's'}`;
+    case 'minProperties': return limit && `at least ${limit} member${params.limit === 1 ? '' : 's'}`;
+    case 'maxProperties': return limit && `at most ${limit} member${params.limit === 1 ? '' : 's'}`;
+    case 'minimum':
+    case 'maximum':
+    case 'exclusiveMinimum':
+    case 'exclusiveMaximum': return limit && typeof params.comparison === 'string' ? `a number ${params.comparison} ${limit}` : null;
+    case 'uniqueItems': return 'no item twice';
+    default: return null;
+  }
+}
+
+// What a schema's check of a cause expected, in words: "a string or null". Where its schemas expected different things,
+// each with the schemas that did. Null where it isn't a schema's check, or its findings don't say
+export function causeExpected(cause: Cause): string | null {
+  const keyword = keywordOf(cause);
+  if (!keyword) return null;
+  const said = new Map<string, string[]>();
+  for (const finding of sayers(cause)) {
+    const words = expectedWords(keyword, finding);
+    if (!words) continue;
+    const schemas = said.get(words) ?? [];
+    if (typeof finding.schema === 'string' && !schemas.includes(finding.schema)) schemas.push(finding.schema);
+    said.set(words, schemas);
+  }
+  if (said.size <= 1) return said.keys().next().value ?? null;
+  return [...said].map(([words, schemas]) => (schemas.length > 0 ? `${words} (${andList(schemas)})` : words)).join('; ');
+}
+
+// "a, b and c"
+export const andList = (words: readonly string[]) => (words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
+// A place's pointer as a cause's list says it: in a collection's entry from the entry, as the collection beside it says
+// where that is in the list. Empty for the entry or the document itself
+export function placePointer(cause: Cause, place: Place): string {
+  const path = place.path === undefined || place.path === 'root' ? '' : place.path;
+  return cause.document === 'collectionEntry' ? path.replace(IN_ENTRY, '') : path;
+}
+
+// The value found at each of a cause's places, where a finding of one place has one, by its collection and pointer
+export const placeKey = (place: Place) => `${place.collectionId ?? ''}\u0000${place.path ?? ''}`;
+export function valuesAt(cause: Cause): ReadonlyMap<string, unknown> {
+  const values = new Map<string, unknown>();
+  for (const finding of sayers(cause)) {
+    if (finding.data === undefined || (finding.places && finding.places.length > 1)) continue;
+    const key = placeKey({ path: finding.path, collectionId: finding.collectionId });
+    if (!values.has(key)) values.set(key, finding.data);
+  }
+  return values;
+}
+
+// The places a cause lists once all are asked for: those in the collection chosen, a page of them
+export const PLACES_PAGE = 100;
+export function placesPage(places: readonly Place[], collection: string | null, page: number) {
+  const of = collection === null ? places : places.filter(place => place.collectionId === collection);
+  const pages = Math.max(1, Math.ceil(of.length / PLACES_PAGE));
+  const at = Math.min(Math.max(page, 0), pages - 1);
+  return { places: of.slice(at * PLACES_PAGE, (at + 1) * PLACES_PAGE), from: at * PLACES_PAGE, total: of.length, page: at, pages };
 }

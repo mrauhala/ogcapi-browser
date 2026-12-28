@@ -67,12 +67,12 @@ const MAPS: Partial<Record<CauseDocument, ReadonlySet<string>>> = {
 };
 
 // A collection's place in the list
-const IN_ENTRY = /^\/collections\/\d+(?=\/|$)/;
+export const IN_ENTRY = /^\/collections\/\d+(?=\/|$)/;
 const INDEX = /^\d+$/;
 
 // The schema keywords that only say an alternative failed too, as does OpenAPI's Reference alternative, a required $ref
 const ALTERNATIVES: ReadonlySet<string> = new Set(['oneOf', 'anyOf', 'if', 'then', 'else', 'not']);
-const isAlternative = (finding: ValidationError) => (finding.keyword !== undefined && ALTERNATIVES.has(finding.keyword))
+export const isAlternative = (finding: ValidationError) => (finding.keyword !== undefined && ALTERNATIVES.has(finding.keyword))
   || (finding.keyword === 'required' && (finding.member ?? finding.params?.missingProperty) === '$ref');
 
 // The document a finding is about. A link the landing page lacks or gives wrong is the landing page's, where the fix

@@ -97,7 +97,7 @@ const findingsOfCauses = (findings: readonly ValidationError[] | null, causes: r
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-const schemaNames = (results: { schema: string }[] | undefined) => (results && results.length > 0 ? results.map(result => result.schema).join(', ') : null);
+export const schemaNames = (results: { schema: string }[] | undefined) => (results && results.length > 0 ? results.map(result => result.schema).join(', ') : null);
 
 function answerFacts(capture: CapturedResponse | null | undefined, withSize: boolean): string[] {
   if (!capture?.response) return [];

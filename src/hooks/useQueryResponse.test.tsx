@@ -244,6 +244,20 @@ describe('useQueryResponse: a stored response opened from a check', () => {
     expect(render().pane).toMatchObject({ isLoading: false, sentAt: null, cancelledAfterMs: null, data: FEATURES, url: STORED });
   });
 
+  it('asks the pane for the tab a check names, each time, and for none where it names none', () => {
+    render();
+    open({ url: STORED, data: FEATURES });
+    expect(render().pane.requestedTab).toBeNull();
+    open({ url: STORED, data: FEATURES, errors: [{ message: 'm', path: '/a' }], scrollToPath: '/a', tab: 'raw' });
+    const first = render().pane.requestedTab;
+    expect(first).toEqual({ tab: 'raw' });
+    expect(render().pane).toMatchObject({ scrollToPath: '/a', validationErrors: [{ message: 'm', path: '/a' }] });
+    // The same tab asked again is a new request, as the reader may have left it since
+    open({ url: STORED, data: FEATURES, tab: 'raw' });
+    expect(render().pane.requestedTab).toEqual({ tab: 'raw' });
+    expect(render().pane.requestedTab).not.toBe(first);
+  });
+
   it('says nothing more of a cancelled request', () => {
     later();
     void render().fetchQuery(POSITION);

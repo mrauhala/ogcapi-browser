@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ValidationPopover, { CauseRow, DocumentRow } from './ValidationPopover';
 import { words } from './coverage/cellsTestData';
 import type { ValidationError, ValidationResult } from './types/api';
 import { UNDECLARED } from './SchemaValidator';
 import { causesOf } from './validation/causes';
+import type { CauseFilter } from './validation/causeFilter';
 import { appFault, notChecked } from './validation/severity';
 import { harvestedResult } from './validation/__fixtures__/findings';
 import { passedOverFinding, unavailable, WebPageError } from './validation/openapi/loadServiceDescription';
@@ -13,10 +14,17 @@ const state = vi.hoisted(() => ({
   validation: {} as Record<string, unknown>,
   title: null as string | null,
   apiUrl: '',
+  conformsTo: null as string[] | null,
   openApi: { status: 'none' } as Record<string, unknown>,
   collections: [] as unknown[],
+  // The causes the popover lists when it opens, as pressing a chip or a document's row would leave them
+  filter: { severity: null, document: null } as CauseFilter,
 }));
-vi.mock('./contexts/ApiContext', () => ({ useApi: () => ({ conformsTo: null, apiUrl: state.apiUrl, title: state.title }) }));
+vi.mock('./contexts/ApiContext', () => ({ useApi: () => ({ conformsTo: state.conformsTo, apiUrl: state.apiUrl, title: state.title }) }));
+vi.mock('./validation/causeFilter', async importOriginal => ({
+  ...await importOriginal<typeof import('./validation/causeFilter')>(),
+  get NO_FILTER() { return state.filter; },
+}));
 vi.mock('./contexts/ServiceContext', () => ({ useService: () => ({ customServices: [] }) }));
 vi.mock('./contexts/ValidationContext', () => ({ useValidation: () => state.validation }));
 vi.mock('./contexts/OpenApiContext', () => ({ useOpenApi: () => state.openApi }));
@@ -99,6 +107,64 @@ describe('CauseRow', () => {
     expect(words(renderToStaticMarkup(<CauseRow cause={href} />))).toMatch(/^An object, not a string \/links\/0\/href Landing page/);
   });
 
+  it('says where several schemas found it, and where alternatives were folded into it', () => {
+    const geomet = causesOf(harvestedResult('geomet').errors);
+    const said = (where: string) => words(renderToStaticMarkup(<CauseRow cause={geomet.find(cause => cause.where === where)!} />));
+    expect(said('/links/*/href')).toContain('· found by 3 schemas');
+    expect(said('/extent/temporal/interval/*/*')).toContain('· found by 2 schemas');
+    expect(said('/paths/*/get/parameters/*/schema/type')).toContain('· 2 folded in');
+    expect(said('/paths/*/post/responses/*/content/*/schema/oneOf/*')).toContain('· 3 folded in');
+    const values = words(renderToStaticMarkup(<CauseRow cause={fmi.find(cause => cause.where === '/extent/custom/*/values/*')!} />));
+    expect(values).not.toContain('found by');
+    expect(values).not.toContain('folded in');
+  });
+
+  it('opens in place: FMI’s values say what was found, 8 of their collections, 5 places, and how to see all 131', () => {
+    const values = fmi.find(cause => cause.where === '/extent/custom/*/values/*')!;
+    const closed = renderToStaticMarkup(<CauseRow cause={values} />);
+    expect(closed).toContain('aria-expanded="false"');
+    expect(words(closed)).not.toContain('Found');
+    const html = renderToStaticMarkup(<CauseRow cause={values} defaultOpen onOpen={() => {}} />);
+    expect(html).toContain('aria-expanded="true"');
+    const text = words(html);
+    expect(text).toContain('Found 180, 360, 720, 1440, 60 and 10 more (numbers) Expected a string or null');
+    expect(html.split('aria-pressed=').length - 1).toBe(8);
+    expect(text).toContain('+14 more');
+    expect(html.split('title="Open in Raw at this place"').length - 1).toBe(5);
+    expect(text).toContain('Show all 131 places Open in Raw');
+  });
+
+  it('the app’s own never open', () => {
+    const [cause] = causesOf([notChecked('The landing page', new Error('boom'), { section: 'landing page' })]);
+    const html = renderToStaticMarkup(<CauseRow cause={cause} defaultOpen />);
+    expect(html).not.toContain('aria-expanded');
+    expect(words(html)).not.toContain('Open in Raw');
+  });
+
+  describe('cites only the standards the API declares', () => {
+    const definition = causesOf(harvestedResult('geomet').errors).find(cause => cause.where === '/info/termsOfService')!;
+    const cited = () => words(renderToStaticMarkup(<CauseRow cause={definition} />));
+    afterEach(() => { state.conformsTo = null; });
+
+    it('GeoMet’s API definition: Common 1 and Features 1, which it declares, and not EDR, which it doesn’t', () => {
+      state.conformsTo = [
+        'http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/oas30',
+        'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/oas30',
+      ];
+      expect(cited()).toBe('An object, not a string /info/termsOfService API definition Common 1 /req/oas30/oas-definition-2 A Features 1 /req/oas30/oas-definition-2 A');
+    });
+
+    it('every standard it was held to, said to be assumed, where the API declares none of them', () => {
+      state.conformsTo = ['http://www.opengis.net/spec/ogcapi-coverages-1/1.0/conf/core'];
+      expect(cited()).toContain('EDR 1.1 /req/oas30/oas-definition-2 A, test B.38 Common 1 /req/oas30/oas-definition-2 A Features 1 /req/oas30/oas-definition-2 A (not declared: assumed)');
+    });
+
+    it('every one where what the API declares isn’t known', () => {
+      expect(cited()).toContain('API definition EDR 1.1 /req/oas30/oas-definition-2 A, test B.38 Common 1');
+      expect(cited()).not.toContain('assumed');
+    });
+  });
+
   it('marks the app’s own with the wrench, in grey', () => {
     const [cause] = causesOf([notChecked('The landing page', new Error('boom'), { section: 'landing page' })]);
     const html = renderToStaticMarkup(<CauseRow cause={cause} />);
@@ -111,8 +177,10 @@ describe('ValidationPopover', () => {
   beforeEach(() => {
     state.title = null;
     state.apiUrl = '';
+    state.conformsTo = null;
     state.openApi = { status: 'none' };
     state.collections = [];
+    state.filter = { severity: null, document: null };
   });
 
   describe('FMI, by cause', () => {
@@ -154,6 +222,64 @@ describe('ValidationPopover', () => {
       expect(html).toMatch(/aria-expanded="false"[^>]*>.*?5 notes/);
       expect(text.indexOf('5 notes No title')).toBeGreaterThan(text.indexOf('height-units'));
     });
+  });
+
+  describe('the filter', () => {
+    beforeEach(() => {
+      state.apiUrl = 'https://opendata.fmi.fi/edr';
+      state.openApi = { status: 'ready' };
+      state.collections = Array.from({ length: 47 }, (_, i) => ({ id: `c${i}` }));
+    });
+    const count = (html: string, text: string) => html.split(text).length - 1;
+    const filtered = (filter: CauseFilter) => {
+      state.filter = filter;
+      return render(harvestedResult('fmi'));
+    };
+
+    it('is pressed from the kinds’ chips and the rows of the documents with causes, none pressed at first', () => {
+      const html = render(harvestedResult('fmi'));
+      // 3 kinds and 2 documents: the landing page and conformance, with no causes, filter nothing
+      expect(count(html, 'aria-pressed="false"')).toBe(5);
+      expect(count(html, 'aria-pressed="true"')).toBe(0);
+      expect(words(html)).not.toContain('Show all');
+    });
+
+    it('lists the causes of one kind, its chip pressed, and says so', () => {
+      const html = filtered({ severity: 'error', document: null });
+      expect(rowsOf(html)).toEqual(['error', 'error']);
+      expect(count(html, 'aria-pressed="true"')).toBe(1);
+      expect(words(html)).toContain('2 of 10 causes: errors Show all');
+    });
+
+    it('lists the notes open where they’re the kind chosen', () => {
+      const html = filtered({ severity: 'info', document: null });
+      expect(rowsOf(html)).toEqual(['info', 'info', 'info', 'info', 'info']);
+      // One per cause, and no folded heading
+      expect(count(html, 'aria-expanded=')).toBe(5);
+    });
+
+    it('lists a document’s causes, its row pressed', () => {
+      const html = filtered({ severity: null, document: 'openApi' });
+      expect(rowsOf(html)).toEqual(['warning', 'warning']);
+      expect(words(html)).toContain('2 of 10 causes: in API definition Show all');
+      expect(count(html, 'aria-pressed="true"')).toBe(1);
+    });
+
+    it('lists what both let through, and says where nothing is', () => {
+      expect(rowsOf(filtered({ severity: 'warning', document: 'collections' }))).toEqual(['warning']);
+      const none = filtered({ severity: 'error', document: 'openApi' });
+      expect(rowsOf(none)).toEqual([]);
+      expect(words(none)).toContain('No errors in API definition Show all');
+      expect(count(none, 'aria-pressed="true"')).toBe(2);
+    });
+  });
+
+  it('GeoMet: no note on EDR’s version, as it declares no EDR and no cause cites it', () => {
+    state.apiUrl = 'https://api.weather.gc.ca';
+    const result = harvestedResult('geomet');
+    expect(words(render(result))).toContain('The API declares no EDR version');
+    state.conformsTo = ['http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core', 'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core'];
+    expect(words(render(result))).not.toContain('EDR version');
   });
 
   describe('the states', () => {
