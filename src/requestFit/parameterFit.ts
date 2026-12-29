@@ -1,4 +1,4 @@
-import type { Collection, Temporal, ValidationError } from '../types/api';
+import type { CheckedFinding, Collection, Temporal } from '../types/api';
 import { EDR } from '../standards';
 import { askedDatetime, extentInterval, meets } from '../coverage/timeChecks';
 import { parameterIdsOf } from '../query/queryTypes';
@@ -107,41 +107,41 @@ const sentNames = (renamed: Renamed[]) => renamed.flatMap(each => each.sent.map(
 
 // With parameter-name: only those asked for, under their names. One asked for in another letter case than the collection
 // lists it, and sent as the collection lists it, is the request's slip, which the server forgave
-function askedFindings(asked: string[], returned: Returned[], listed: string[]): ValidationError[] {
+function askedFindings(asked: string[], returned: Returned[], listed: string[]): CheckedFinding[] {
   const { exact, byCase, inParts, missing, extra } = matched(asked, returned);
-  const findings: ValidationError[] = [];
+  const findings: CheckedFinding[] = [];
   const forgiven = byCase.filter(({ name, sent }) => !listed.includes(name) && sent.every(each => listed.includes(each.id)));
   const renamedByCase = byCase.filter(each => !forgiven.includes(each));
   if (forgiven.length) {
     const what = forgiven.map(each => each.name);
     findings.push({
-      severity: 'info', path: forgiven[0].sent[0].path, rule: EDR.parameterNameResponseB,
+      check: 'asked.parameter-case-forgiven', severity: 'info', path: forgiven[0].sent[0].path, rule: EDR.parameterNameResponseB,
       message: `Asked for ${names(what)}, which the collection doesn't list, and the response has ${names(sentNames(forgiven))}, as the collection lists ${what.length === 1 ? 'it' : 'them'}: the server read the name${what.length === 1 ? '' : 's'} in any letter case`,
     });
   }
   if (renamedByCase.length) {
     findings.push({
-      severity: 'error', path: renamedByCase[0].sent[0].path, rule: EDR.parameterNameResponseA,
+      check: 'asked.parameter-case', severity: 'error', path: renamedByCase[0].sent[0].path, rule: EDR.parameterNameResponseA,
       message: `Asked for ${names(renamedByCase.map(each => each.name))}, and the response has ${names(sentNames(renamedByCase))} instead: the names differ in letter case`,
     });
   }
   for (const { name, sent } of inParts) {
     findings.push({
-      severity: 'error', path: sent[0].path, rule: EDR.parameterNameResponseA,
+      check: 'asked.parameter-parts', severity: 'error', path: sent[0].path, rule: EDR.parameterNameResponseA,
       message: `Asked for ${name}, and the response has ${plural(sent.length, 'parameter')} named after it instead: ${names(sent.map(each => each.id))}`,
     });
   }
   if (extra.length) {
     findings.push({
-      severity: 'error', path: extra[0].path, rule: EDR.parameterNameResponseA,
+      check: 'asked.parameter-extra', severity: 'error', path: extra[0].path, rule: EDR.parameterNameResponseA,
       message: `The response has ${plural(extra.length, 'parameter')} not asked for: ${names(extra.map(each => each.id))}. Only those asked for must come back`,
     });
   }
   if (missing.length) {
-    findings.push({ severity: 'info', message: `Asked for ${names(missing)}, and the response hasn't ${missing.length === 1 ? 'it' : 'them'}` });
+    findings.push({ check: 'asked.parameter-missing', member: missing.join(', '), severity: 'info', message: `Asked for ${names(missing)}, and the response hasn't ${missing.length === 1 ? 'it' : 'them'}` });
   }
   if (exact.length === asked.length && extra.length === 0) {
-    findings.push({ severity: 'pass', path: returned[0].path, rule: EDR.parameterNameResponseA, message: `The response has the parameters asked for, and only those: ${names(exact)}` });
+    findings.push({ check: 'asked.parameter-name', severity: 'pass', path: returned[0].path, rule: EDR.parameterNameResponseA, message: `The response has the parameters asked for, and only those: ${names(exact)}` });
   }
   return findings;
 }
@@ -160,47 +160,47 @@ function outsideOwnExtent(collection: Collection, url: string): Set<string> {
 }
 
 // Without parameter-name: every parameter the collection lists, but those with no data at the datetime asked
-function allFindings(listed: string[], returned: Returned[], collection: Collection, url: string): ValidationError[] {
+function allFindings(listed: string[], returned: Returned[], collection: Collection, url: string): CheckedFinding[] {
   const { exact, byCase, inParts, missing, extra } = matched(listed, returned);
-  const findings: ValidationError[] = [];
-  const against = (finding: ValidationError) => findings.push({ ...finding, source: 'collection' });
+  const findings: CheckedFinding[] = [];
+  const against = (finding: CheckedFinding) => findings.push({ ...finding, source: 'collection' });
   const outside = outsideOwnExtent(collection, url);
   const absent = missing.filter(name => !outside.has(name));
   const excused = missing.filter(name => outside.has(name));
   const asked = askedDatetime(url);
   if (absent.length) {
     against({
-      severity: 'error', rule: EDR.parameterNameResponseA,
+      check: 'asked.parameter-missing', member: absent.join(', '), severity: 'error', rule: EDR.parameterNameResponseA,
       message: `No parameter-name was asked for, so every parameter the collection lists must come back, and ${plural(absent.length, 'parameter')} ${absent.length === 1 ? "doesn't" : "don't"}: ${names(absent)}`,
     });
   }
   if (byCase.length) {
     against({
-      severity: 'error', path: byCase[0].sent[0].path, rule: EDR.parameterNameResponseA,
+      check: 'asked.parameter-case', severity: 'error', path: byCase[0].sent[0].path, rule: EDR.parameterNameResponseA,
       message: `The response has ${names(sentNames(byCase))} where the collection lists ${names(byCase.map(each => each.name))}: the names differ in letter case`,
     });
   }
   for (const { name, sent } of inParts) {
     against({
-      severity: 'error', path: sent[0].path, rule: EDR.parameterNameResponseA,
+      check: 'asked.parameter-parts', severity: 'error', path: sent[0].path, rule: EDR.parameterNameResponseA,
       message: `The response has ${plural(sent.length, 'parameter')} named after ${name} where the collection lists ${name}: ${names(sent.map(each => each.id))}`,
     });
   }
   if (extra.length) {
     // Data the metadata doesn't describe: the server's to fix, though no rule says the list is complete
-    against({ severity: 'warning', path: extra[0].path, message: `The response has ${plural(extra.length, 'parameter')} the collection doesn't list: ${names(extra.map(each => each.id))}` });
+    against({ check: 'asked.parameter-extra', severity: 'warning', path: extra[0].path, message: `The response has ${plural(extra.length, 'parameter')} the collection doesn't list: ${names(extra.map(each => each.id))}` });
   }
   if (excused.length && asked && asked !== 'unreadable') {
     const one = excused.length === 1;
     against({
-      severity: 'info', rule: EDR.parameterObject,
+      check: 'asked.parameter-outside-extent', member: excused.join(', '), severity: 'info', rule: EDR.parameterObject,
       message: `${names(excused)} ${one ? "isn't" : "aren't"} in the response, and by ${one ? 'its' : 'their'} own extent ${one ? 'has' : 'have'} no data at the datetime asked, ${asked.text}`,
     });
   }
   if (absent.length === 0 && byCase.length === 0 && inParts.length === 0) {
     const count = exact.length;
     against({
-      severity: 'pass', path: returned[0].path, rule: EDR.parameterNameResponseA,
+      check: 'asked.parameter-name', severity: 'pass', path: returned[0].path, rule: EDR.parameterNameResponseA,
       message: `No parameter-name was asked for, and the response has ${count === 1 ? 'the one parameter' : `all ${count} parameters`} the collection lists${excused.length ? ' with data at the datetime asked' : ''}`,
     });
   }
@@ -213,7 +213,7 @@ export interface ParameterContext {
   collection: Collection | null;
 }
 
-export function askedParameterFindings(json: unknown, { url, collection }: ParameterContext): ValidationError[] {
+export function askedParameterFindings(json: unknown, { url, collection }: ParameterContext): CheckedFinding[] {
   const query = dataQueryOf(url);
   const asked = askedParameters(url);
   if (!query || asked?.length === 0) return [];

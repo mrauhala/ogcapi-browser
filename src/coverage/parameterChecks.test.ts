@@ -56,7 +56,7 @@ describe('parameterFindings: unit types', () => {
     const [found, ...rest] = findings(ifs);
     expect(rest).toEqual([]);
     expect(found).toEqual({
-      severity: 'info',
+      check: 'coverage.unit-as-type', severity: 'info',
       message: 'r\'s unit type is https://qudt.org/vocab/unit/PERCENT, and likewise for 2 more parameters. That names a unit, where CoverageJSON\'s type names the scheme the symbol is written in, such as UCUM. A custom one is allowed, but a unit\'s URI fits unit.id',
       path: '/parameters/r/unit/symbol/type',
       rule: [COVJSON.unit, COVJSON.customValue, METOCEAN_COMMON_DRAFT.qudtUnits],
@@ -67,7 +67,7 @@ describe('parameterFindings: unit types', () => {
     const [found, ...rest] = findings(coverage({ t: parameter({ unit: ucum('K', 'https://www.opengis.net/def/uom/UCUM/') }) }));
     expect(rest).toEqual([]);
     expect(found).toEqual({
-      severity: 'info',
+      check: 'coverage.unit-ucum-https', severity: 'info',
       message: 't\'s unit type is https://www.opengis.net/def/uom/UCUM/. That\'s EDR 1.2\'s, for a collection\'s parameters. CoverageJSON\'s is http://www.opengis.net/def/uom/UCUM/, so the two standards differ',
       path: '/parameters/t/unit/symbol/type',
       rule: [COVJSON.unit, EDR12.parameterUnit],
@@ -135,12 +135,12 @@ describe('parameterFindings: UCUM codes that mean something else', () => {
 describe('parameterFindings: labels', () => {
   it('calls a label that isn’t an i18n object an error', () => {
     expect(findings(coverage({ t: parameter({ label: 'Temperature' }) }))).toEqual([{
-      severity: 'error', message: 't\'s label is text. CoverageJSON has an i18n object: {"en": "Temperature"}', path: '/parameters/t/label', rule: [COVJSON.label, { edr: { '1.2': EDR12.parameterLabel } }],
+      check: 'coverage.label-form', severity: 'error', message: 't\'s label is text. CoverageJSON has an i18n object: {"en": "Temperature"}', path: '/parameters/t/label', rule: [COVJSON.label, { edr: { '1.2': EDR12.parameterLabel } }],
     }]);
     expect(messages(coverage({ t: parameter({ label: ['Temperature'] }) }))).toEqual(['t\'s label isn\'t an i18n object']);
     expect(messages(coverage({ t: parameter({ label: null }) }))).toEqual(['t\'s label isn\'t an i18n object']);
     expect(findings(coverage({ t: parameter({ label: { en: 'Temperature', fi: 5 } }) }))).toEqual([{
-      severity: 'error', message: 't\'s label in "fi" isn\'t text', path: '/parameters/t/label/fi', rule: [COVJSON.i18n, COVJSON.conformance],
+      check: 'coverage.label-text', severity: 'error', message: 't\'s label in "fi" isn\'t text', path: '/parameters/t/label/fi', rule: [COVJSON.i18n, COVJSON.conformance],
     }]);
   });
 
@@ -152,7 +152,7 @@ describe('parameterFindings: labels', () => {
   it('makes an issue of a label the same as its observed property’s, as FMI sends them', () => {
     const found = findings(fmi);
     expect(found[0]).toEqual({
-      severity: 'warning',
+      check: 'coverage.label-repeats', severity: 'warning',
       message: 'geopheight\'s label repeats its observed property\'s, and likewise for 3 more parameters. CoverageJSON says it should be left out then',
       path: '/parameters/geopheight/label',
       rule: COVJSON.label,
@@ -172,13 +172,13 @@ describe('parameterFindings: labels', () => {
 
 describe('parameterFindings: no unit', () => {
   it('says so once where no parameter has one, naming two', () => {
-    expect(findings(dmi)).toEqual([{ severity: 'info', message: 'No parameter has a unit: temperature-850hPa, temperature-1000hPa and 1 more', path: '/parameters/temperature-850hPa', rule: [COVJSON.unit, METOCEAN_COMMON_DRAFT.parameterFields] }]);
+    expect(findings(dmi)).toEqual([{ check: 'coverage.unitless-all', severity: 'info', message: 'No parameter has a unit: temperature-850hPa, temperature-1000hPa and 1 more', path: '/parameters/temperature-850hPa', rule: [COVJSON.unit, METOCEAN_COMMON_DRAFT.parameterFields] }]);
     expect(messages(coverage({ a: parameter({ unit: undefined }), b: parameter({ unit: undefined }) }))).toEqual(['No parameter has a unit: a, b']);
     expect(findings(fmi)[1].message).toBe('No parameter has a unit: geopheight, humidity and 2 more');
   });
 
   it('names the one, where only some lack one', () => {
-    expect(findings(coverage({ DBZH: parameter(), RHOHV: parameter({ unit: undefined }) }))).toEqual([{ severity: 'info', message: 'RHOHV has no unit', path: '/parameters/RHOHV', rule: [COVJSON.unit, METOCEAN_COMMON_DRAFT.parameterFields] }]);
+    expect(findings(coverage({ DBZH: parameter(), RHOHV: parameter({ unit: undefined }) }))).toEqual([{ check: 'coverage.unitless', severity: 'info', message: 'RHOHV has no unit', path: '/parameters/RHOHV', rule: [COVJSON.unit, METOCEAN_COMMON_DRAFT.parameterFields] }]);
     expect(messages(coverage({ a: parameter(), b: parameter({ unit: undefined }), c: parameter({ unit: undefined }) }))).toEqual(['b has no unit, and likewise for 1 more parameter']);
     expect(messages(coverage({ a: parameter({ unit: undefined }) }))).toEqual(['a has no unit']);
   });

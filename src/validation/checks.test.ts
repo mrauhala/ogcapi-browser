@@ -54,7 +54,7 @@ afterAll(() => {
 describe('the table of checks', () => {
   it('has each id in a family, as <family>.<what>', () => {
     const families = new Set([...CHECK_IDS].map(id => id.split('.')[0]));
-    expect([...families].sort()).toEqual(['app', 'collections', 'conformance', 'fields', 'landing', 'listing', 'openapi', 'reach', 'schema']);
+    expect([...families].sort()).toEqual(['app', 'asked', 'collections', 'conformance', 'coverage', 'fields', 'landing', 'listing', 'locations', 'map', 'openapi', 'reach', 'response', 'schema']);
     for (const id of CHECK_IDS) expect(id).toMatch(/^[a-z]+\.[A-Za-z_-]+$/);
     expect([...CHECK_IDS]).toEqual(expect.arrayContaining(['schema.type', 'schema.required', 'openapi.edr-required-optional', 'fields.map-tilesets', 'app.not-checked']));
   });

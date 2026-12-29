@@ -1,4 +1,4 @@
-import type { Collection, ValidationError } from '../types/api';
+import type { CheckedFinding, Collection } from '../types/api';
 import { EDR } from '../standards';
 import { readContentType } from '../coverage/mediaType';
 import { matchDataQuery } from '../query/parseQueryUrl';
@@ -72,7 +72,7 @@ export interface FormatContext {
 }
 
 // The response's body read as JSON, if it is JSON, and its Content-Type
-export function askedFormatFindings(json: unknown, contentType: string, { url, collection }: FormatContext): ValidationError[] {
+export function askedFormatFindings(json: unknown, contentType: string, { url, collection }: FormatContext): CheckedFinding[] {
   if (!dataQueryOf(url)) return [];
   const asked = paramOf(url, 'f');
   const name = asked ?? defaultFormat(url, collection);
@@ -83,10 +83,10 @@ export function askedFormatFindings(json: unknown, contentType: string, { url, c
   const said = instead ? `: it's ${instead}` : '';
   if (asked !== null) {
     return [isIn(format, json, type)
-      ? { severity: 'pass', message: `f=${asked}, and the response is ${format.label}`, rule: EDR.fResponseA }
-      : { severity: 'warning', message: `f=${asked}, and the response isn't ${format.label}${said}`, rule: EDR.fResponseA }];
+      ? { check: 'asked.f', severity: 'pass', message: `f=${asked}, and the response is ${format.label}`, rule: EDR.fResponseA }
+      : { check: 'asked.f', severity: 'warning', message: `f=${asked}, and the response isn't ${format.label}${said}`, rule: EDR.fResponseA }];
   }
   return [isIn(format, json, type)
-    ? { severity: 'pass', message: `No f was asked for, and the response is ${name}, the query's default_output_format`, rule: EDR.fResponseC }
-    : { severity: 'warning', message: `No f was asked for, and the response isn't ${name}, the query's default_output_format${said}`, rule: EDR.fResponseC }];
+    ? { check: 'asked.f', severity: 'pass', message: `No f was asked for, and the response is ${name}, the query's default_output_format`, rule: EDR.fResponseC }
+    : { check: 'asked.f', severity: 'warning', message: `No f was asked for, and the response isn't ${name}, the query's default_output_format${said}`, rule: EDR.fResponseC }];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ValidationError } from '../types/api';
+import type { CheckedFinding, ValidationError } from '../types/api';
 import { countText, describeTimes, formatValue, meanText, rangeText, stepRuns, summarizeCoverage } from './coverageSummary';
 import fmiMultipoint from './__fixtures__/profiles/fmi-ecmwf-multipoint.json';
 import mcIfs85t from './__fixtures__/profiles/mc-ifs-85t-2p.json';
@@ -17,12 +17,14 @@ import mcSingleNoz from './__fixtures__/sections/mc-single-noz.json';
 import fmiTrajectoryOnePlace from './__fixtures__/profiles/fmi-trajectory-one-place.json';
 import { COVJSON, EDR, METOCEAN_COMMON_DRAFT } from '../standards';
 import { counting } from './cellsTestData';
+import { cellFindings, readCells } from './coverageCells';
+import { CHECK_IDS } from '../validation/checks';
 
 const hours = (from: number, count: number, step = 1) => Array.from({ length: count }, (_, i) => new Date(Date.UTC(2026, 10, 5, from + i * step)).toISOString().replace('.000', ''));
 const axes = (t: string[], x = 10, y = 50) => ({ x: { values: [x] }, y: { values: [y] }, t: { values: t } });
 const range = (values: unknown[]) => ({ type: 'NdArray', dataType: 'float', axisNames: ['t'], shape: [values.length], values });
 const temperature = { type: 'Parameter', unit: { symbol: { value: 'K' } }, observedProperty: { label: { en: 'Air temperature' } } };
-const FITS: ValidationError = { message: "Every parameter's values fit its shape and axes", path: '/ranges', severity: 'pass', rule: COVJSON.rangesFitDomain };
+const FITS: CheckedFinding = { check: 'coverage.range-fit', message: "Every parameter's values fit its shape and axes", path: '/ranges', severity: 'pass', rule: COVJSON.rangesFitDomain };
 // The notes besides what passed
 const noted = (notes: ValidationError[]) => notes.filter(note => note.severity !== 'pass');
 
@@ -149,7 +151,7 @@ describe('summarizeCoverage', () => {
 
     it('notes the change, pointing at the time it happens', () => {
       const { notes } = summarizeCoverage(point([1, 2, 3, 4, 5], uneven))!;
-      expect(noted(notes)).toEqual([{ message: 'Time step changes from 1 h to 3 h at Nov 5 02:00', path: '/domain/axes/t/values/2', severity: 'info' }]);
+      expect(noted(notes)).toEqual([{ message: 'Time step changes from 1 h to 3 h at Nov 5 02:00', path: '/domain/axes/t/values/2', check: 'coverage.time-step-change', severity: 'info' }]);
     });
 
     it('stops naming them when there are too many', () => {
@@ -166,7 +168,7 @@ describe('summarizeCoverage', () => {
     it('notes one, where it is', () => {
       const { notes, parameters } = summarizeCoverage(point([1, null, 3]))!;
       expect(parameters[0]).toMatchObject({ count: 3, nulls: 1, min: 1, max: 3, mean: 2 });
-      expect(noted(notes)).toEqual([{ message: '1 null in t2m, at Nov 5 01:00', path: '/ranges/t2m/values/1', severity: 'info' }]);
+      expect(noted(notes)).toEqual([{ message: '1 null in t2m, at Nov 5 01:00', path: '/ranges/t2m/values/1', check: 'coverage.nulls', severity: 'info' }]);
     });
 
     it('notes several by the first', () => {
@@ -305,7 +307,7 @@ describe('summarizeCoverage', () => {
     });
 
     it('notes nulls without a time', () => {
-      expect(summary.notes).toEqual([FITS, { message: '1 null in t2m', path: '/ranges/t2m/values/1', severity: 'info' }]);
+      expect(summary.notes).toEqual([FITS, { message: '1 null in t2m', path: '/ranges/t2m/values/1', check: 'coverage.nulls', severity: 'info' }]);
     });
 
     it('gives no degrees without a coordinate system that has them', () => {
@@ -544,9 +546,9 @@ describe('summarizeCoverage: the times', () => {
     const json = point([1, 2, 3]);
     const temporal = { interval: [['2026-11-05T01:00:00Z', null]] };
     const notes = summarizeCoverage(json, { url: 'https://x/collections/a/position?datetime=2026-11-05T00:00:00Z/2026-11-05T02:00:00Z', temporal })!.notes;
-    expect(notes).toContainEqual({ message: 'Every time is inside the datetime asked for, 2026-11-05T00:00:00Z/2026-11-05T02:00:00Z', path: '/domain/axes/t/values/0', severity: 'pass', rule: EDR.datetimeResponse });
+    expect(notes).toContainEqual({ check: 'asked.datetime', message: 'Every time is inside the datetime asked for, 2026-11-05T00:00:00Z/2026-11-05T02:00:00Z', path: '/domain/axes/t/values/0', severity: 'pass', rule: EDR.datetimeResponse });
     // The extent SHALL include every temporal geometry in the collection
-    expect(notes).toContainEqual({ message: "t 2026-11-05T00:00:00Z is outside the collection's extent, from 2026-11-05T01:00:00Z", path: '/domain/axes/t/values/0', severity: 'error', source: 'collection', rule: EDR.extent });
+    expect(notes).toContainEqual({ check: 'coverage.time-extent', message: "t 2026-11-05T00:00:00Z is outside the collection's extent, from 2026-11-05T01:00:00Z", path: '/domain/axes/t/values/0', severity: 'error', source: 'collection', rule: EDR.extent });
   });
 });
 
@@ -564,18 +566,18 @@ describe('summarizeCoverage: every range against its domain', () => {
   it('makes an error of values that don’t fit, where they are, and passes nothing', () => {
     const json = JSON.parse(JSON.stringify(mcIfs1tAll));
     json.coverages[0].ranges.t.values.pop();
-    expect(errors(json)).toEqual([{ message: 't: shape 14 makes 14 values, and values has 13', path: '/coverages/0/ranges/t/values', severity: 'error', rule: COVJSON.shapeProduct }]);
+    expect(errors(json)).toEqual([{ message: 't: shape 14 makes 14 values, and values has 13', path: '/coverages/0/ranges/t/values', check: 'coverage.range-shape-values', severity: 'error', rule: COVJSON.shapeProduct }]);
     expect(passes(json)).toEqual([]);
   });
 
   it('makes an error of Polytope’s axisNames, which name the parameter and not an axis', () => {
-    expect(errors(polytopeArea)).toEqual([{ message: `2t: axisNames has "2t", which isn't an axis of the domain`, path: '/coverages/0/ranges/2t/axisNames', severity: 'error', rule: COVJSON.rangesFitDomain }]);
+    expect(errors(polytopeArea)).toEqual([{ message: `2t: axisNames has "2t", which isn't an axis of the domain`, path: '/coverages/0/ranges/2t/axisNames', check: 'coverage.range-unknown-axis', severity: 'error', rule: COVJSON.rangesFitDomain }]);
   });
 
   it('says a fault the coverages share once, where it first is, and how many more have it', () => {
     const json = several(t, [1, 2, 3], [4, 5, 6], [7, 8, 9]);
     for (const coverage of json.coverages.slice(1)) coverage.ranges.t2m.axisNames = ['z'];
-    expect(errors(json)).toEqual([{ message: `t2m: axisNames has "z", which isn't an axis of the domain, and likewise in 1 more coverage`, path: '/coverages/1/ranges/t2m/axisNames', severity: 'error', rule: COVJSON.rangesFitDomain }]);
+    expect(errors(json)).toEqual([{ message: `t2m: axisNames has "z", which isn't an axis of the domain, and likewise in 1 more coverage`, path: '/coverages/1/ranges/t2m/axisNames', check: 'coverage.range-unknown-axis', severity: 'error', rule: COVJSON.rangesFitDomain }]);
     json.coverages[0].ranges.t2m.axisNames = ['z'];
     expect(errors(json)[0].message).toMatch(/, and likewise in 2 more coverages$/);
     expect(errors(json)[0].path).toBe('/coverages/0/ranges/t2m/axisNames');
@@ -617,14 +619,14 @@ describe('summarizeCoverage: every range against its domain', () => {
   it('checks a TiledNdArray’s names and shape, which it has without values', () => {
     const axes = { x: { values: [1, 2] }, y: { values: [2] } };
     const tiled = { type: 'TiledNdArray', axisNames: ['x'], shape: [3], tileSets: [] };
-    expect(errors({ type: 'Coverage', domain: { axes }, ranges: { a: tiled } })).toEqual([{ message: 'a: shape says x has 3 values, and the axis has 2', path: '/ranges/a/shape', severity: 'error', rule: COVJSON.rangesFitDomain }]);
+    expect(errors({ type: 'Coverage', domain: { axes }, ranges: { a: tiled } })).toEqual([{ message: 'a: shape says x has 3 values, and the axis has 2', path: '/ranges/a/shape', check: 'coverage.range-axis-length', severity: 'error', rule: COVJSON.rangesFitDomain }]);
   });
 });
 
 describe('summarizeCoverage: what it says of the parameters', () => {
   it('adds the parameters’ findings to its notes', () => {
     const notes = summarizeCoverage(mcIfs1tAll)!.notes.filter(note => /unit type/.test(note.message));
-    expect(notes).toEqual([expect.objectContaining({ severity: 'info', path: '/parameters/r/unit/symbol/type', rule: [COVJSON.unit, COVJSON.customValue, METOCEAN_COMMON_DRAFT.qudtUnits] })]);
+    expect(notes).toEqual([expect.objectContaining({ check: 'coverage.unit-as-type', severity: 'info', path: '/parameters/r/unit/symbol/type', rule: [COVJSON.unit, COVJSON.customValue, METOCEAN_COMMON_DRAFT.qudtUnits] })]);
     expect(notes[0].message).toMatch(/^r's unit type is https:\/\/qudt\.org\/vocab\/unit\/PERCENT, and likewise for 2 more parameters\. /);
   });
 });
@@ -640,7 +642,7 @@ describe('summarizeCoverage: axes in order', () => {
 
   it('makes an error of x or y that turns back, at the value where it does, with its rule', () => {
     expect(orderOf(gridOf({ x: { values: [1, 3, 2] }, y: { values: [60, 61] } }))).toEqual([
-      { message: "x isn't in order: 2 comes after 3", path: '/domain/axes/x/values/2', severity: 'error', rule: COVJSON.monotonic },
+      { message: "x isn't in order: 2 comes after 3", path: '/domain/axes/x/values/2', check: 'coverage.axis-order', severity: 'error', rule: COVJSON.monotonic },
     ]);
     expect(orderOf(gridOf({ x: { values: [1, 2, 3] }, y: { values: [61, 60, 62] } }))[0]).toMatchObject({ message: "y isn't in order: 62 comes after 60", path: '/domain/axes/y/values/2' });
   });
@@ -669,7 +671,7 @@ describe('summarizeCoverage: axes in order', () => {
     // Each counted once, however often it turns
     const collection = { type: 'CoverageCollection', coverages: [turned([1, 2, 3]), turned([1, 3, 2]), turned([1, 3, 2, 1]), turned([5, 7, 6])] };
     expect(orderOf(collection)).toEqual([
-      { message: "x isn't in order: 2 comes after 3, and likewise in 2 more coverages", path: '/coverages/1/domain/axes/x/values/2', severity: 'error', rule: COVJSON.monotonic },
+      { message: "x isn't in order: 2 comes after 3, and likewise in 2 more coverages", path: '/coverages/1/domain/axes/x/values/2', check: 'coverage.axis-order', severity: 'error', rule: COVJSON.monotonic },
     ]);
   });
 });
@@ -737,5 +739,62 @@ describe('summarizeCoverage: a path', () => {
     const summary = summarizeCoverage(fmiTrajectoryOnePlace)!;
     expect(summary.section).toBeNull();
     expect(summary.profile).not.toBeNull();
+  });
+});
+
+// Every response of the fixtures, as it came and as a server might have got it wrong: no reference systems, values in
+// reverse, a label that's text, a unit of UCUM's other spelling, none at all
+describe('summarizeCoverage: the checks of its notes', () => {
+  const fixtures = Object.entries(import.meta.glob('./__fixtures__/**/*.json', { eager: true, import: 'default' }));
+  type Walker = (node: Record<string, unknown>, key: string) => void;
+  const mutated = (json: unknown, walk: Walker) => {
+    const copy = structuredClone(json);
+    const visit = (node: unknown) => {
+      if (Array.isArray(node)) node.forEach(visit);
+      else if (node && typeof node === 'object') {
+        for (const key of Object.keys(node)) {
+          walk(node as Record<string, unknown>, key);
+          visit((node as Record<string, unknown>)[key]);
+        }
+      }
+    };
+    visit(copy);
+    return copy;
+  };
+  const mutations: Walker[] = [
+    () => {},
+    (node, key) => { if (key === 'referencing') delete node[key]; },
+    (node, key) => { if (key === 'values' && Array.isArray(node[key]) && (node[key] as unknown[]).every(value => typeof value === 'number')) (node[key] as unknown[]).reverse(); },
+    (node, key) => { if (key === 'values' && Array.isArray(node[key]) && (node[key] as unknown[]).every(value => typeof value === 'string')) node[key] = ['soon', ...(node[key] as unknown[]).slice(1)]; },
+    (node, key) => { if (key === 'label' && node[key] && typeof node[key] === 'object') node[key] = 'text'; },
+    (node, key) => { if (key === 'symbol' && node[key] && typeof node[key] === 'object') node[key] = { type: 'https://www.opengis.net/def/uom/UCUM/', value: 'degC' }; },
+    (node, key) => { if (key === 'unit' || key === 'domainType') delete node[key]; },
+    (node, key) => { if (key === 'values' && Array.isArray(node[key]) && node[key].length > 2 && node[key].every(value => typeof value === 'number')) node[key] = (node[key] as number[]).slice(0, 2); },
+  ];
+  const contexts = [
+    {},
+    { url: 'https://x/collections/a/position?datetime=2000-01-01T00:00:00Z&z=100,200,850&parameter-name=a' },
+    {
+      url: 'https://x/collections/a/position?datetime=2000-01-01T00:00:00Z/2000-01-02T00:00:00Z',
+      temporal: { interval: [['2000-01-01T00:00:00Z', '2000-01-02T00:00:00Z']], values: ['R3/2000-01-01T00:00:00Z/PT1H'] },
+      vertical: { interval: [[100, 200]], values: ['100', '150'], vrs: 'http://www.opengis.net/def/crs/EPSG/0/5703' },
+    },
+  ];
+
+  it('gives every note of every response an id in the table, from the summary and from the picture', () => {
+    expect(fixtures.length).toBeGreaterThan(20);
+    const seen = new Set<string>();
+    for (const [name, json] of fixtures) {
+      for (const [index, walk] of mutations.entries()) {
+        const changed = mutated(json, walk);
+        for (const context of contexts) {
+          for (const note of [...(summarizeCoverage(changed, context as never)?.notes ?? []), ...cellFindings(readCells(changed))]) {
+            expect(CHECK_IDS.has(note.check), `${name} (mutation ${index}): ${note.check} for "${note.message}"`).toBe(true);
+            seen.add(note.check);
+          }
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThan(35);
   });
 });

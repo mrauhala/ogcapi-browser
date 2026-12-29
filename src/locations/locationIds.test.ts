@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { locationIdFindings } from './locationIds';
 import { EDR, EDR11, EDR12, RFC } from '../standards';
+import { CHECK_IDS } from '../validation/checks';
 import fmi from './__fixtures__/fmi-ecmwf-locations.json';
 import knmi from './__fixtures__/knmi-tg1-oper-locations.json';
 import meteocore from './__fixtures__/meteocore-fmi-obs-locations-first-5.json';
@@ -11,7 +12,7 @@ const severities = (features: readonly unknown[]) => locationIdFindings(features
 
 describe('locationIdFindings', () => {
   it('passes the real lists, each naming every location by its id', () => {
-    expect(locationIdFindings(fmi.features)).toEqual([{ severity: 'pass', message: 'Every location has an id: 308 of 308', rule: [EDR.locationsList, RFC.featureId] }]);
+    expect(locationIdFindings(fmi.features)).toEqual([{ check: 'locations.id', severity: 'pass', message: 'Every location has an id: 308 of 308', rule: [EDR.locationsList, RFC.featureId] }]);
     expect(locationIdFindings(knmi.features)[0].message).toBe('Every location has an id: 10 of 10');
     expect(locationIdFindings(meteocore.features)[0].message).toBe('Every location has an id: 5 of 5');
   });
@@ -19,7 +20,7 @@ describe('locationIdFindings', () => {
   it('makes an issue of locations with no id, once, at the first of them', () => {
     const features = [point('a', { edrqueryendpoint: ENDPOINT }), point(undefined, { edrqueryendpoint: ENDPOINT }), point('c'), point(undefined, { edrqueryendpoint: ENDPOINT })];
     expect(locationIdFindings(features)).toEqual([{
-      severity: 'warning',
+      check: 'locations.id', severity: 'warning',
       path: '/features/1',
       message: '2 of 4 locations have no id, so a client can\'t tell what to put in /locations/{locationId}',
       rule: [EDR.locationsQuery, EDR.locationsList, RFC.featureId],
@@ -31,7 +32,7 @@ describe('locationIdFindings', () => {
     const features = [point('a'), point(undefined, { edrqueryendpoint: ENDPOINT }), point(undefined), point(undefined, { edrqueryendpoint: '' })];
     expect(severities(features)).toEqual(['warning', 'info']);
     expect(locationIdFindings(features)[1]).toEqual({
-      severity: 'info',
+      check: 'locations.id-unreachable', severity: 'info',
       path: '/features/2',
       message: '2 of 4 locations have neither an id nor an edrqueryendpoint, so a client can\'t name or reach them',
       rule: EDR.locationsQuery,
@@ -71,5 +72,14 @@ describe('locationIdFindings', () => {
     expect(EDR12.locationsList.label).toBe('EDR 1.2 /req/edr/rc-locations B, test B.151');
     expect(EDR11.locationsList.label).toBe('EDR 1.1 /req/edr/rc-locations D, test B.159');
     expect(RFC.featureId).toEqual({ label: 'GeoJSON (RFC 7946) §3.2', url: 'https://www.rfc-editor.org/rfc/rfc7946.html#section-3.2' });
+  });
+});
+
+describe('locationIdFindings: their checks', () => {
+  it('gives every finding an id in the table', () => {
+    const features = [point('a'), point(undefined), point(undefined, { edrqueryendpoint: ENDPOINT })];
+    const found = [...locationIdFindings(features), ...locationIdFindings(fmi.features)];
+    expect(found.map(each => each.check)).toEqual(['locations.id', 'locations.id-unreachable', 'locations.id']);
+    for (const finding of found) expect(CHECK_IDS.has(finding.check), finding.message).toBe(true);
   });
 });

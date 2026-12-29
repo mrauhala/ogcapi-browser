@@ -6,7 +6,8 @@ import { i18nText } from '../utils/i18nText';
 import { NAMED } from './parameterChecks';
 import { parseTime } from '../utils/utcTime';
 import { COVJSON } from '../standards';
-import type { Rule, ValidationError } from '../types/api';
+import type { CheckedFinding, Rule } from '../types/api';
+import type { CheckId } from '../validation/checks';
 import type { SectionPlane } from './sectionCells';
 
 // A parsed CoverageJSON response in, what can be drawn out, or why not. It reads the response, and assumes nothing
@@ -101,6 +102,8 @@ export interface CellNote {
   // How Checks counts it, if it's about the response and not about how it's drawn: a guess or a fact is a note, what
   // the server should fix an issue, and a rule broken an error
   checks?: 'info' | 'warning' | 'error';
+  // What it checked, which Checks groups it by: every note with checks has one
+  check?: CheckId;
   // Where it is: a path, or else its parameter's first such value, by its place in the data, or its unit
   path?: string;
   at?: number | 'unit';
@@ -337,16 +340,16 @@ const definedIn = (coverage: Json, id: string, prefix: string) =>
   `${isObj(coverage.parameters) && coverage.parameters[id] !== undefined ? prefix : ''}/parameters/${pointerPart(id)}`;
 
 // What the picture found that Checks should say too, each with where it is in the response
-export function cellFindings(reading: CellsReading | null): ValidationError[] {
+export function cellFindings(reading: CellsReading | null): CheckedFinding[] {
   if (!reading?.drawable) return [];
   return reading.notes.flatMap(note => {
-    if (!note.checks) return [];
+    if (!note.checks || !note.check) return [];
     const parameter = note.parameter === undefined ? undefined : reading.parameters.find(each => each.id === note.parameter);
     const path = note.path
       ?? (parameter && note.at === 'unit' ? `${parameter.definedAt}/unit`
         : parameter && typeof note.at === 'number' ? parameter.rawAt(note.at % reading.cells, Math.floor(note.at / reading.cells)).pointer ?? undefined
           : undefined);
-    return [{ message: note.text, severity: note.checks, ...(path ? { path } : {}), ...(note.rule ? { rule: note.rule } : {}) }];
+    return [{ check: note.check, ...(note.parameter !== undefined ? { member: note.parameter } : {}), message: note.text, severity: note.checks, ...(path ? { path } : {}), ...(note.rule ? { rule: note.rule } : {}) }];
   });
 }
 
@@ -746,13 +749,13 @@ function readPoints(coverages: Json[], type: string, paramDefs: Json, topRef: un
   const each = sent?.each ?? 'coverage';
   if (isLattice) {
     const missing = product - n;
-    notes.push({ level: 'info', checks: 'info', text: `Sent as ${sentAs}, which line up as a ${count(distinctX.length)} × ${count(distinctY.length)} grid${missing ? `, with ${plural(missing, 'position')} missing` : ''}. A Grid domain would say that in a fraction of the size` });
+    notes.push({ level: 'info', check: 'coverage.sent-as-points', checks: 'info', text: `Sent as ${sentAs}, which line up as a ${count(distinctX.length)} × ${count(distinctY.length)} grid${missing ? `, with ${plural(missing, 'position')} missing` : ''}. A Grid domain would say that in a fraction of the size` });
   } else {
     const { spacing } = geometry as SamplesGeometry;
     notes.push({ level: 'info', text: `Sent as ${sentAs}, with ${count(distinctX.length)} different x and ${count(distinctY.length)} different y, so they aren't on lon/lat lines. Each is drawn at its own place${spacing.regular && spacing.km !== null ? `, about ${formatValue(spacing.km)} km apart` : ''}` });
   }
   if (repeats > 0) {
-    notes.push({ level: 'warn', checks: 'warning', path: sent ? sent.placeAt(firstRepeat) : `/coverages/${firstRepeat}`, text: `${count(repeats)} of the ${count(coverages.length)} ${each}s repeat${repeats === 1 ? 's' : ''} a place and time another one has. A number is drawn over a null${disagree ? `, and ${plural(disagree, 'pair')} of numbers disagree, where the first is drawn` : ', and no two numbers disagree'}` });
+    notes.push({ level: 'warn', check: 'coverage.repeated-places', checks: 'warning', path: sent ? sent.placeAt(firstRepeat) : `/coverages/${firstRepeat}`, text: `${count(repeats)} of the ${count(coverages.length)} ${each}s repeat${repeats === 1 ? 's' : ''} a place and time another one has. A number is drawn over a null${disagree ? `, and ${plural(disagree, 'pair')} of numbers disagree, where the first is drawn` : ', and no two numbers disagree'}` });
   }
   parameters.forEach(parameter => addParameterNotes(notes, parameter));
   return {
@@ -942,7 +945,7 @@ function readMultiPoint(coverage: Json, type: string, paramDefs: Json, topRef: u
     // makes that its error, so this only says how they're read, and where the rule is
     notes.push({
       level: 'warn', text: `The composite axis's coordinates are ${names.join(', ')}, not x, y${roles.z >= 0 ? ', z' : ''}. They're read by name: ${names[roles.x]} as x, ${names[roles.y]} as y${third}`,
-      checks: 'info', path: `${prefix}/domain/axes/composite/coordinates`,
+      check: 'coverage.composite-coordinates', checks: 'info', path: `${prefix}/domain/axes/composite/coordinates`,
       ...(/^multipoint(series)?$/i.test(type) ? { rule: /series$/i.test(type) ? COVJSON.multiPointSeriesComposite : COVJSON.multiPointComposite } : {}),
     });
   }
@@ -1034,7 +1037,7 @@ export function addParameterNotes(notes: CellNote[], parameter: CellParameter) {
   };
   if (figures.numbers === 0) {
     // All null is the summary's to say, from the response's own values
-    if (figures.notNumbers) notes.push({ level: 'warn', text: `${id} has no numbers: ${notNumbersText(figures.notNumbers, parameter.notNumbersAreText)}`, parameter: id, checks: 'info', at: first((_, at) => parameter.notNumberAt?.[at] === 1) });
+    if (figures.notNumbers) notes.push({ level: 'warn', text: `${id} has no numbers: ${notNumbersText(figures.notNumbers, parameter.notNumbersAreText)}`, parameter: id, check: 'coverage.no-numbers', checks: 'info', at: first((_, at) => parameter.notNumberAt?.[at] === 1) });
     else notes.push({ level: 'warn', text: `All ${plural(figures.total, 'value')} of ${id} are null`, parameter: id });
     return;
   }
@@ -1043,13 +1046,13 @@ export function addParameterNotes(notes: CellNote[], parameter: CellParameter) {
     const fill = looksLikeFill(apart.min) ? ', which looks like a fill value' : '';
     notes.push({
       level: 'warn', text: `${id} has ${plural(apart.count, 'value')} of ${value}${fill}, far from the rest (${formatValue(figures.lo!)} to ${formatValue(figures.hi!)})`, parameter: id,
-      checks: 'info', at: first(each => each >= apart.min && each <= apart.max),
+      check: 'coverage.far-values', checks: 'info', at: first(each => each >= apart.min && each <= apart.max),
     });
   }
   const { spike } = figures;
   if (spike && !figures.apart.some(apart => apart.min === spike.value && apart.max === spike.value) && figures.numbers >= 50) {
     const guess = spike.value !== 0 ? '. It may be a code and not a measurement' : '';
-    notes.push({ level: guess ? 'warn' : 'info', checks: 'info', at: first(each => each === spike.value), text: `${formatValue(spike.value)}${unit ? ` ${unit}` : ''} is in ${count(spike.count)} of ${count(figures.total)} ${id} values (${shareText(spike.count / figures.total)}), at the ${spike.atLow ? 'bottom' : 'top'} of the range${guess}`, parameter: id });
+    notes.push({ level: guess ? 'warn' : 'info', check: 'coverage.common-value', checks: 'info', at: first(each => each === spike.value), text: `${formatValue(spike.value)}${unit ? ` ${unit}` : ''} is in ${count(spike.count)} of ${count(figures.total)} ${id} values (${shareText(spike.count / figures.total)}), at the ${spike.atLow ? 'bottom' : 'top'} of the range${guess}`, parameter: id });
   }
   // A step with nothing sent isn't null: nothing was there to be
   const allNull = (slice: SliceFigures) => slice.numbers === 0 && slice.nulls + slice.notNumbers > 0;
@@ -1057,7 +1060,7 @@ export function addParameterNotes(notes: CellNote[], parameter: CellParameter) {
   if (empty > 0 && empty < figures.perSlice.length) {
     let at = figures.perSlice.findIndex(allNull) * cells;
     while (absentAt?.[at]) at++;
-    notes.push({ level: 'warn', text: `${plural(empty, 'step')} of ${id} ${empty === 1 ? 'is' : 'are'} all null`, parameter: id, checks: 'info', at });
+    notes.push({ level: 'warn', text: `${plural(empty, 'step')} of ${id} ${empty === 1 ? 'is' : 'are'} all null`, parameter: id, check: 'coverage.empty-steps', checks: 'info', at });
   }
   addUnitNote(notes, parameter);
 }
@@ -1068,7 +1071,7 @@ function addUnitNote(notes: CellNote[], { id, label, unit, figures }: CellParame
   const symbol = unit.toLowerCase();
   const lo = figures.lo!;
   const hi = figures.hi!;
-  const say = (text: string) => notes.push({ level: 'warn', text, parameter: id, checks: 'info', at: 'unit' });
+  const say = (text: string) => notes.push({ level: 'warn', text, parameter: id, check: 'coverage.unit-mismatch', checks: 'info', at: 'unit' });
   const values = `its values (${formatValue(lo)} to ${formatValue(hi)})`;
   if (NAMED.temperature.test(name)) {
     if (/°?c$|deg_?c|celsius/.test(symbol) && lo > 150) say(`${id} says ${unit}, and ${values} look like kelvin`);
@@ -1086,16 +1089,16 @@ function gridNotes({ xv, yv, crs, nx, ny, parameters, broken, prefix, referencin
 }): CellNote[] {
   const notes: CellNote[] = broken.map(({ problem }) => ({ level: 'error', text: problem }));
   // CoverageJSON: x, y and z MUST be referenced by a spatial coordinate reference system
-  if (!crs.declared) notes.push({ level: 'warn', text: `referencing says nothing about x and y. They're taken as ${crs.geographic ? 'lon/lat, since they fit' : 'plain numbers, since they don’t fit lon/lat'}`, checks: 'error', path: referencingAt, rule: COVJSON.spatialReferenced });
+  if (!crs.declared) notes.push({ level: 'warn', text: `referencing says nothing about x and y. They're taken as ${crs.geographic ? 'lon/lat, since they fit' : 'plain numbers, since they don’t fit lon/lat'}`, check: 'coverage.referencing-missing', checks: 'error', path: referencingAt, rule: COVJSON.spatialReferenced });
   // CoverageJSON 9.10: with longitude and latitude axes, "x" MUST refer to longitude and "y" to latitude, and 9.5.1.1:
   // in the defined domain types "x" is geodetic longitude and "y" geodetic latitude
-  if (crs.declared && crs.geographic && !crs.inDegrees) notes.push({ level: 'error', text: 'x or y is beyond what degrees can be, so they may be swapped or not in this CRS', checks: 'error', path: `${prefix}/domain/axes`, rule: [COVJSON.xIsLongitude, COVJSON.geographicAxes] });
+  if (crs.declared && crs.geographic && !crs.inDegrees) notes.push({ level: 'error', text: 'x or y is beyond what degrees can be, so they may be swapped or not in this CRS', check: 'coverage.degrees-beyond', checks: 'error', path: `${prefix}/domain/axes`, rule: [COVJSON.xIsLongitude, COVJSON.geographicAxes] });
   if (crs.geographic) {
     for (const [name, values] of [['x', xv], ['y', yv]] as const) {
       const drift = axisDrift(values);
       // Floating point noise is far below this. A true lon/lat grid has even steps
       if (drift && drift.spread > 0.0005 && drift.strayCells > 0.02) {
-        notes.push({ level: 'warn', text: `The ${name} steps aren't even: ${formatValue(drift.min)}° to ${formatValue(drift.max)}°. A lon/lat grid has even steps, so this may be a projected grid labelled lon/lat, where one axis can't place every row. Check a cell with position`, checks: 'info', path: `${prefix}/domain/axes/${name}/values` });
+        notes.push({ level: 'warn', text: `The ${name} steps aren't even: ${formatValue(drift.min)}° to ${formatValue(drift.max)}°. A lon/lat grid has even steps, so this may be a projected grid labelled lon/lat, where one axis can't place every row. Check a cell with position`, check: 'coverage.uneven-steps', checks: 'info', path: `${prefix}/domain/axes/${name}/values` });
         break;
       }
     }

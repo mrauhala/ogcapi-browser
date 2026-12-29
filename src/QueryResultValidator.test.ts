@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { QueryResultValidator, schemaRuleOf } from './QueryResultValidator';
 import { COVJSON, EDR, EDR11, EDR12 } from './standards';
+import { CHECK_IDS } from './validation/checks';
 
 const POLYTOPE = readFileSync('src/coverage/__fixtures__/polytope-op-multipoint-area.json', 'utf8');
 const edited = (edit: (json: Record<string, any>) => void) => { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -28,6 +29,9 @@ describe('QueryResultValidator: CoverageJSON', () => {
     const result = await validate(POLYTOPE);
     expect(result).toMatchObject({ matched: true, schemaName: 'CoverageJSON 1.0', valid: false });
     expect(result.errors).toEqual([{
+      check: 'schema.enum',
+      params: { allowedValues: [['x', 'y', 'z'], ['x', 'y']] },
+      data: ['latitude', 'longitude', 'levelist'],
       message: '/coverages/0/domain/axes/composite/coordinates: must be equal to one of the allowed values: ["x","y","z"], ["x","y"]',
       path: '/coverages/0/domain/axes/composite/coordinates',
       keyword: 'enum',
@@ -105,5 +109,26 @@ describe('QueryResultValidator: a schema the app couldn’t load', () => {
     } finally {
       vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(join('public', url), 'utf8')));
     }
+  });
+});
+
+describe('QueryResultValidator: the checks of its findings', () => {
+  it('gives each schema finding its keyword’s check, with the params and the data found at its place', async () => {
+    const result = await validate(edited(json => { json.coverages[0].domain.domainType = 5; delete json.coverages[0].ranges; }));
+    expect(result.errors!.length).toBeGreaterThan(0);
+    for (const error of result.errors!) {
+      expect(error.check, error.message).toBe(`schema.${error.keyword}`);
+      expect(CHECK_IDS.has(error.check!)).toBe(true);
+      expect(error.params).toBeDefined();
+      expect('data' in error).toBe(true);
+    }
+    const required = result.errors!.find(error => error.keyword === 'required');
+    expect(required).toMatchObject({ check: 'schema.required', member: (required!.params as { missingProperty: string }).missingProperty });
+  });
+
+  it('gives a body that isn’t JSON its own check', async () => {
+    const result = await QueryResultValidator.getInstance().validate('{"type":"Coverage",', 'application/prs.coverage+json');
+    expect(result.errors).toMatchObject([{ check: 'response.not-json' }]);
+    expect(CHECK_IDS.has(result.errors![0].check!)).toBe(true);
   });
 });

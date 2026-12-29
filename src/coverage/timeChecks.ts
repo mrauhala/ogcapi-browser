@@ -1,4 +1,5 @@
-import type { Temporal, ValidationError } from '../types/api';
+import type { CheckedFinding, Temporal, ValidationError } from '../types/api';
+import type { CheckId } from '../validation/checks';
 import { parseDuration } from '../utils/extents/temporal';
 import { parseTime } from '../utils/utcTime';
 import { COVJSON, EDR } from '../standards';
@@ -207,15 +208,15 @@ function referenceOf(json: Json, coverage: Json, c: number, prefix: (coverage: n
   return { system: null, path: listed ? listed[1] : fallback, other: null, listed: Boolean(listed) };
 }
 
-export function timeFindings(json: Json, coverages: Json[], prefix: (coverage: number) => string, context: TimeContext = {}): ValidationError[] {
+export function timeFindings(json: Json, coverages: Json[], prefix: (coverage: number) => string, context: TimeContext = {}): CheckedFinding[] {
   const times = sentTimes(coverages, prefix);
   if (times.length === 0) {
     const asked = askedDatetime(context.url);
-    return asked && asked !== 'unreadable' ? [{ message: `A datetime was asked for, ${asked.text}, and the response has no times`, path: `${prefix(0)}/domain/axes`, severity: 'info' }] : [];
+    return asked && asked !== 'unreadable' ? [{ check: 'asked.datetime-no-times', message: `A datetime was asked for, ${asked.text}, and the response has no times`, path: `${prefix(0)}/domain/axes`, severity: 'info' }] : [];
   }
-  const notes: ValidationError[] = [];
-  const note = (severity: ValidationError['severity'], message: string, path: string, rule?: ValidationError['rule']) => notes.push({ message, path, severity, ...(rule ? { rule } : {}) });
-  const against = (severity: 'error' | 'warning' | 'pass', message: string, path: string, rule?: ValidationError['rule']) => notes.push({ message, path, severity, source: 'collection', ...(rule ? { rule } : {}) });
+  const notes: CheckedFinding[] = [];
+  const note = (check: CheckId, severity: ValidationError['severity'], message: string, path: string, rule?: ValidationError['rule']) => notes.push({ check, message, path, severity, ...(rule ? { rule } : {}) });
+  const against = (check: CheckId, severity: 'error' | 'warning' | 'pass', message: string, path: string, rule?: ValidationError['rule']) => notes.push({ check, message, path, severity, source: 'collection', ...(rule ? { rule } : {}) });
 
   // ---- How t is referenced, per coverage that has times ----
   const timed = [...new Set(times.map(time => time.coverage))];
@@ -226,17 +227,17 @@ export function timeFindings(json: Json, coverages: Json[], prefix: (coverage: n
     const more = lacking.length > 1 ? `, and likewise in ${plural(lacking.length - 1, 'more coverage')}` : '';
     // CoverageJSON 9.10: "t MUST … be referenced by a temporal reference system", and where there's no referencing
     // member at all, 9.6.1: a domain "MUST have a "referencing" member" unless its collection has one
-    note('error', first.other ? `t is referenced by ${first.other}, not a temporal reference system${more}` : `t isn't referenced by a temporal reference system${more}`, first.path,
+    note('coverage.time-reference', 'error', first.other ? `t is referenced by ${first.other}, not a temporal reference system${more}` : `t isn't referenced by a temporal reference system${more}`, first.path,
       first.listed ? COVJSON.timeReferenced : [COVJSON.timeReferenced, COVJSON.referencing]);
   }
   const systems = [...references.values()].flatMap(reference => (reference.system ? [reference] : []));
   const temporalCrs = systems.find(reference => reference.system!.type === 'TemporalCRS');
   if (!lacking.length && !temporalCrs) {
     const { system, path } = systems[0];
-    note('pass', `t has a temporal reference system: ${system!.type}, calendar ${shown(system!.calendar)}`, path, COVJSON.timeReferenced);
+    note('coverage.time-reference', 'pass', `t has a temporal reference system: ${system!.type}, calendar ${shown(system!.calendar)}`, path, COVJSON.timeReferenced);
   }
   const utc = systems.find(reference => typeof reference.system!.timeScale === 'string' && /(^|\/)UTC$/i.test(reference.system!.timeScale as string));
-  if (utc) note('error', `timeScale is UTC, which is to be left out: UTC is what it is without one`, `${utc.path}/timeScale`, COVJSON.timeScale);
+  if (utc) note('coverage.time-scale', 'error', `timeScale is UTC, which is to be left out: UTC is what it is without one`, `${utc.path}/timeScale`, COVJSON.timeScale);
 
   // ---- Which times can be read, and how ----
   // A calendar other than Gregorian, or numbers by an unknown unit, can't be placed in time
@@ -255,14 +256,14 @@ export function timeFindings(json: Json, coverages: Json[], prefix: (coverage: n
     // CoverageJSON 9.5.2: "The only currently defined value of it is "TemporalRS"". In 1.0 any other is a custom type, and
     // 9.7.2: "The custom value of those members SHOULD be either an absolute URI or a compact URI", which TemporalCRS
     // isn't: a SHOULD, an issue. The 1.0.1 draft defines it, but a draft isn't a standard
-    note('warning', `t is referenced by a TemporalCRS (${id}), with numbers for times. CoverageJSON 1.0 has no such type, and a type of one's own should be a URI; it's in the 1.0.1 draft. ${unix
+    note('coverage.time-temporal-crs', 'warning', `t is referenced by a TemporalCRS (${id}), with numbers for times. CoverageJSON 1.0 has no such type, and a type of one's own should be a URI; it's in the 1.0.1 draft. ${unix
       ? 'They are read as seconds since 1970-01-01T00:00:00Z'
       : `This can't place them in time${comparing ? ', so they aren\'t checked against the datetime asked for or the collection\'s extent' : ''}`}`, temporalCrs.path,
     [COVJSON.temporalRsType, COVJSON.customValue]);
   }
   const otherCalendar = systems.find(reference => reference.system!.type === 'TemporalRS' && reference.system!.calendar !== 'Gregorian');
   if (otherCalendar) {
-    note('info', `t's calendar is ${shown(otherCalendar.system!.calendar)}, not Gregorian: its times aren't checked for their form${comparing ? ', or against the datetime asked for or the collection\'s extent' : ''}`, `${otherCalendar.path}/calendar`, COVJSON.calendar);
+    note('coverage.time-calendar', 'info', `t's calendar is ${shown(otherCalendar.system!.calendar)}, not Gregorian: its times aren't checked for their form${comparing ? ', or against the datetime asked for or the collection\'s extent' : ''}`, `${otherCalendar.path}/calendar`, COVJSON.calendar);
   }
 
   // ---- Their form, by the Gregorian calendar's rule: a MUST under it, a SHOULD without a reference system ----
@@ -274,9 +275,9 @@ export function timeFindings(json: Json, coverages: Json[], prefix: (coverage: n
     const what = misformed.length === 1 ? `t ${shown(first.raw)} isn't` : `${plural(misformed.length, 'time')} aren't`;
     const firstOf = misformed.length === 1 ? '' : `, the first ${shown(first.raw)}`;
     const must = Boolean(references.get(first.coverage)!.system);
-    note(must ? 'error' : 'warning', `${what} in the Gregorian form YYYY-MM-DDTHH:MM:SS[.F]Z${firstOf}${why}`, first.path, must ? COVJSON.timeFormsMust : COVJSON.timeFormsShould);
+    note('coverage.time-form', must ? 'error' : 'warning', `${what} in the Gregorian form YYYY-MM-DDTHH:MM:SS[.F]Z${firstOf}${why}`, first.path, must ? COVJSON.timeFormsMust : COVJSON.timeFormsShould);
   } else if (formed.length) {
-    note('pass', `Every time is in the Gregorian form YYYY-MM-DDTHH:MM:SS[.F]Z, like ${shown(formed[0].raw)}`, formed[0].path,
+    note('coverage.time-form', 'pass', `Every time is in the Gregorian form YYYY-MM-DDTHH:MM:SS[.F]Z, like ${shown(formed[0].raw)}`, formed[0].path,
       formed.some(time => references.get(time.coverage)!.system) ? COVJSON.timeFormsMust : COVJSON.timeFormsShould);
   }
 
@@ -327,13 +328,13 @@ export function timeFindings(json: Json, coverages: Json[], prefix: (coverage: n
   }
   if (backwards) {
     const [before, now, kind] = backwards;
-    if (kind === 'axis') note('error', `Times aren't in order: ${shown(now.raw)} comes after ${shown(before.raw)}`, now.path, COVJSON.monotonic);
-    else if (kind === 'Trajectory' || kind === 'Section') note('error', `A ${kind}'s points must follow the order of t, and ${shown(now.raw)} comes after ${shown(before.raw)}`, now.path, kind === 'Trajectory' ? COVJSON.trajectoryOrder : COVJSON.sectionOrder);
-    else note('info', `The composite axis's points aren't in time order: ${shown(now.raw)} comes after ${shown(before.raw)}`, now.path);
+    if (kind === 'axis') note('coverage.time-order', 'error', `Times aren't in order: ${shown(now.raw)} comes after ${shown(before.raw)}`, now.path, COVJSON.monotonic);
+    else if (kind === 'Trajectory' || kind === 'Section') note('coverage.time-path-order', 'error', `A ${kind}'s points must follow the order of t, and ${shown(now.raw)} comes after ${shown(before.raw)}`, now.path, kind === 'Trajectory' ? COVJSON.trajectoryOrder : COVJSON.sectionOrder);
+    else note('coverage.time-composite-order', 'info', `The composite axis's points aren't in time order: ${shown(now.raw)} comes after ${shown(before.raw)}`, now.path);
   }
   // A time twice on one axis: whether "monotonically, that is, increasing or decreasing" allows a step of none isn't
   // said, so no MUST is shown broken, but two values for one time are the server's to fix: an issue
-  if (twice) note('warning', `t has ${shown(twice.raw)} twice`, twice.path);
+  if (twice) note('coverage.time-twice', 'warning', `t has ${shown(twice.raw)} twice`, twice.path);
 
   // ---- Against the datetime asked for, or what the server chose without one ----
   const distinct = (list: SentTime[]) => {
@@ -346,16 +347,16 @@ export function timeFindings(json: Json, coverages: Json[], prefix: (coverage: n
   if (asked === null && context.url !== undefined && read.length) {
     const sent = distinct(read).sort((a, b) => spans.get(a)![0] - spans.get(b)![0]);
     const span = sent.length === 1 ? shown(sent[0].raw) : `${shown(sent[0].raw)} to ${shown(sent[sent.length - 1].raw)}`;
-    note('info', `No datetime was asked for. The server sent ${plural(sent.length, 'time')}: ${span}`, read[0].path);
+    note('asked.datetime-chosen', 'info', `No datetime was asked for. The server sent ${plural(sent.length, 'time')}: ${span}`, read[0].path);
   } else if (asked && asked !== 'unreadable') {
     const instant = asked.span[0] === asked.span[1];
     const outside = distinct(read.filter(time => !meets(spans.get(time)!, asked.span)));
     if (outside.length) {
       const [first] = outside;
       const what = outside.length === 1 ? `t ${shown(first.raw)} ${instant ? "isn't" : 'is outside'}` : `${plural(outside.length, 'time')} ${instant ? "aren't" : 'are outside'}`;
-      note('error', `${what} the datetime asked for, ${asked.text}${outside.length === 1 ? '' : `: the first is ${shown(first.raw)}`}`, first.path, EDR.datetimeResponse);
+      note('asked.datetime', 'error', `${what} the datetime asked for, ${asked.text}${outside.length === 1 ? '' : `: the first is ${shown(first.raw)}`}`, first.path, EDR.datetimeResponse);
     } else if (all) {
-      note('pass', instant ? `Every time is the datetime asked for, ${asked.text}` : `Every time is inside the datetime asked for, ${asked.text}`, read[0].path, EDR.datetimeResponse);
+      note('asked.datetime', 'pass', instant ? `Every time is the datetime asked for, ${asked.text}` : `Every time is inside the datetime asked for, ${asked.text}`, read[0].path, EDR.datetimeResponse);
     }
   }
 
@@ -367,28 +368,28 @@ export function timeFindings(json: Json, coverages: Json[], prefix: (coverage: n
     const outside = distinct(read.filter(time => !meets(spans.get(time)!, interval.span)));
     if (outside.length) {
       const what = outside.length === 1 ? `t ${shown(outside[0].raw)} is` : `${plural(outside.length, 'time')} are`;
-      against('error', `${what} outside the collection's extent, ${interval.text}${outside.length === 1 ? '' : `: the first is ${shown(outside[0].raw)}`}`, outside[0].path, EDR.extent);
+      against('coverage.time-extent', 'error', `${what} outside the collection's extent, ${interval.text}${outside.length === 1 ? '' : `: the first is ${shown(outside[0].raw)}`}`, outside[0].path, EDR.extent);
     } else if (all) {
-      against('pass', `Every time is inside the collection's extent, ${interval.text}`, read[0].path, EDR.extent);
+      against('coverage.time-extent', 'pass', `Every time is inside the collection's extent, ${interval.text}`, read[0].path, EDR.extent);
     }
   }
   const listed = listedValues(context.temporal);
   if (listed && 'unreadable' in listed) {
-    notes.push({ message: `The collection lists a time that can't be read, ${listed.unreadable}, so the times aren't checked against its list`, severity: 'info', source: 'collection', rule: EDR.temporalValues });
+    notes.push({ check: 'coverage.time-list-unreadable', message: `The collection lists a time that can't be read, ${listed.unreadable}, so the times aren't checked against its list`, severity: 'info', source: 'collection', rule: EDR.temporalValues });
   } else if (listed?.notIso.length) {
     // Only EDR's informative Annex C describes values: "An array of ISO 8601 datestrings which details the time
     // intervals available in the collection, each member of the array can either be a single time, an ISO 8601 time
     // interval or an ISO 8601 time duration". No requirement says what form they take
-    notes.push({ message: `The collection lists its times as ${listed.notIso[0]}${listed.notIso.length > 1 ? ` and ${listed.notIso.length - 1} more like it` : ''}. EDR's informative Annex C describes them as ISO 8601 times, intervals or durations, and start/end/step is none of them: read as that`, severity: 'warning', source: 'collection', rule: EDR.temporalValues });
+    notes.push({ check: 'coverage.time-list-form', message: `The collection lists its times as ${listed.notIso[0]}${listed.notIso.length > 1 ? ` and ${listed.notIso.length - 1} more like it` : ''}. EDR's informative Annex C describes them as ISO 8601 times, intervals or durations, and start/end/step is none of them: read as that`, severity: 'warning', source: 'collection', rule: EDR.temporalValues });
   }
   if (listed && 'test' in listed) {
     const among = listed.test;
     const unlisted = distinct(read.filter(time => !among(spans.get(time)!)));
     if (unlisted.length) {
       const what = unlisted.length === 1 ? `t ${shown(unlisted[0].raw)} isn't` : `${plural(unlisted.length, 'time')} aren't`;
-      against('warning', `${what} among the times the collection lists${unlisted.length === 1 ? '' : `: the first is ${shown(unlisted[0].raw)}`}`, unlisted[0].path);
+      against('coverage.time-listed', 'warning', `${what} among the times the collection lists${unlisted.length === 1 ? '' : `: the first is ${shown(unlisted[0].raw)}`}`, unlisted[0].path);
     } else if (all) {
-      against('pass', 'Every time is among the times the collection lists', read[0].path);
+      against('coverage.time-listed', 'pass', 'Every time is among the times the collection lists', read[0].path);
     }
   }
   return notes;

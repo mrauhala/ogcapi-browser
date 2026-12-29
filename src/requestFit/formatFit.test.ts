@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { askedFormatFindings } from './formatFit';
 import { EDR, EDR11, EDR12 } from '../standards';
+import { CHECK_IDS } from '../validation/checks';
 import type { Collection } from '../types/api';
 import fmi from './__fixtures__/fmi-ecmwf-collection.json';
 import fmiUpper from './__fixtures__/fmi-ecmwf-temperature-upper.json';
@@ -16,14 +17,14 @@ const messages = (found: { message: string }[]) => found.map(each => each.messag
 describe('askedFormatFindings, with f', () => {
   it('passes a response in the format f names, in any letter case', () => {
     expect(askedFormatFindings(fmiUpper, COVJSON, { url: withF('CoverageJSON'), collection: null })).toEqual([
-      { severity: 'pass', message: 'f=CoverageJSON, and the response is CoverageJSON', rule: EDR.fResponseA },
+      { check: 'asked.f', severity: 'pass', message: 'f=CoverageJSON, and the response is CoverageJSON', rule: EDR.fResponseA },
     ]);
     expect(messages(askedFormatFindings(fmiGeojson, 'application/geo+json', { url: withF('geojson'), collection: null }))).toEqual(['f=geojson, and the response is GeoJSON']);
   });
 
   it('makes an issue of a response in another format, by its body: f’s rule is a SHOULD', () => {
     expect(askedFormatFindings(fmiUpper, COVJSON, { url: withF('GeoJSON'), collection: FMI })).toEqual([
-      { severity: 'warning', message: "f=GeoJSON, and the response isn't GeoJSON: it's CoverageJSON", rule: EDR.fResponseA },
+      { check: 'asked.f', severity: 'warning', message: "f=GeoJSON, and the response isn't GeoJSON: it's CoverageJSON", rule: EDR.fResponseA },
     ]);
     expect(messages(askedFormatFindings(fmiGeojson, 'application/geo+json', { url: withF('CoverageJSON'), collection: null }))).toEqual(["f=CoverageJSON, and the response isn't CoverageJSON: it's GeoJSON"]);
     // Whatever its Content-Type says, which its media type's own check looks at
@@ -69,13 +70,13 @@ describe('askedFormatFindings, with f', () => {
 describe('askedFormatFindings, without f', () => {
   it('passes the query’s default_output_format, as the collection gives it', () => {
     expect(askedFormatFindings(fmiUpper, COVJSON, { url: URL_, collection: FMI })).toEqual([
-      { severity: 'pass', message: "No f was asked for, and the response is CoverageJSON, the query's default_output_format", rule: EDR.fResponseC },
+      { check: 'asked.f', severity: 'pass', message: "No f was asked for, and the response is CoverageJSON, the query's default_output_format", rule: EDR.fResponseC },
     ]);
   });
 
   it('makes an issue of another format: C is a SHOULD', () => {
     expect(askedFormatFindings(fmiGeojson, 'application/geo+json', { url: URL_, collection: FMI })).toEqual([
-      { severity: 'warning', message: "No f was asked for, and the response isn't CoverageJSON, the query's default_output_format: it's GeoJSON", rule: EDR.fResponseC },
+      { check: 'asked.f', severity: 'warning', message: "No f was asked for, and the response isn't CoverageJSON, the query's default_output_format: it's GeoJSON", rule: EDR.fResponseC },
     ]);
   });
 
@@ -106,5 +107,18 @@ describe('the rules for f', () => {
     expect(EDR12.fResponseC.label).toBe('EDR 1.2 /req/edr/REQ_rc-f-response C, test B.59');
     expect(EDR12.parameterNameResponseA.label).toBe('EDR 1.2 /req/edr/parameter-name-response A, test B.51');
     expect(EDR11.parameterObject.label).toBe('EDR 1.1 Annex C.12 (informative)');
+  });
+});
+
+describe('askedFormatFindings: their checks', () => {
+  it('gives every finding an id in the table, with f, without it and against the default', () => {
+    const found = [
+      ...askedFormatFindings(fmiUpper, COVJSON, { url: withF('CoverageJSON'), collection: null }),
+      ...askedFormatFindings(fmiUpper, COVJSON, { url: withF('GeoJSON'), collection: FMI }),
+      ...askedFormatFindings(fmiUpper, COVJSON, { url: URL_, collection: FMI }),
+      ...askedFormatFindings(fmiGeojson, 'application/geo+json', { url: URL_, collection: FMI }),
+    ];
+    expect(found.map(each => each.severity)).toEqual(['pass', 'warning', 'pass', 'warning']);
+    for (const finding of found) expect(CHECK_IDS.has(finding.check), finding.message).toBe(true);
   });
 });

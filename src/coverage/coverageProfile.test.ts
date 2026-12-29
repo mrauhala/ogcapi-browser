@@ -154,7 +154,7 @@ describe('coverageToProfile: levels', () => {
     expect(profile.missing).toEqual([925]);
     expect(profile.missingFrom).toBe('collection');
     expect(profile.notes.find(note => note.message.startsWith('Level 925'))).toEqual({
-      message: "Level 925 hPa is in the collection's extent, and isn't in the response", path: '/coverages/0/domain/axes/z/values', severity: 'warning', source: 'collection',
+      message: "Level 925 hPa is in the collection's extent, and isn't in the response", path: '/coverages/0/domain/axes/z/values', check: 'coverage.levels-missing', severity: 'warning', source: 'collection',
     });
   });
 
@@ -163,7 +163,7 @@ describe('coverageToProfile: levels', () => {
     expect(profile.missing).toEqual([925]);
     expect(profile.missingFrom).toBe('collection');
     expect(profile.notes.find(note => note.message.startsWith('Level 925'))).toEqual({
-      message: "Level 925 hPa is in the collection's extent, and isn't in the response", path: '/coverages/0/domain/axes/z/values', severity: 'warning', source: 'collection', rule: EDR.zAllLevels,
+      message: "Level 925 hPa is in the collection's extent, and isn't in the response", path: '/coverages/0/domain/axes/z/values', check: 'coverage.levels-missing', severity: 'warning', source: 'collection', rule: EDR.zAllLevels,
     });
   });
 
@@ -413,7 +413,7 @@ describe('coverageToProfile: what kind of finding each is', () => {
   it('says which findings rest on the collection, and links only those the response is part of', () => {
     const notes = profileOf(fmiEcmwf1tAll, FMI).notes;
     const of = (message: string) => notes.find(note => note.message === message);
-    expect(of("The collection's vrs gives z's direction: down")).toEqual({ message: "The collection's vrs gives z's direction: down", severity: 'pass', source: 'collection' });
+    expect(of("The collection's vrs gives z's direction: down")).toEqual({ message: "The collection's vrs gives z's direction: down", check: 'coverage.vrs-direction', severity: 'pass', source: 'collection' });
     expect(of("The collection's vrs gives z's unit: hPa")).not.toHaveProperty('path');
     expect(of("Every level in the response is among those in the collection's extent")).toMatchObject({ source: 'collection', path: '/coverages/0/domain/axes/z/values' });
     expect(of("z's direction isn't in the response: assumed down, as usual for pressure")).not.toHaveProperty('source');
@@ -472,7 +472,7 @@ describe('coverageToProfile: what kind of finding each is', () => {
   it('passes every declared level being there when nothing was asked, citing EDR’s rule for when no z is asked, and not when one is missing', () => {
     const declared = { values: ['1000', '850', '500'] };
     expect(profileOf(mcIfsZunsorted, declared, 'x').notes.find(note => note.message === "Every level in the collection's extent is in the response")).toEqual({
-      message: "Every level in the collection's extent is in the response", path: '/coverages/0/domain/axes/z/values', severity: 'pass', source: 'collection', rule: EDR.zAllLevels,
+      message: "Every level in the collection's extent is in the response", path: '/coverages/0/domain/axes/z/values', check: 'coverage.levels-missing', severity: 'pass', source: 'collection', rule: EDR.zAllLevels,
     });
     expect(kinds(profileOf(mcIfsZunsorted, { values: ['1000', '925', '850', '500'] }, 'x'))["Every level in the collection's extent is in the response"]).toBeUndefined();
   });

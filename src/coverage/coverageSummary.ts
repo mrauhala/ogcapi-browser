@@ -1,4 +1,5 @@
-import type { ValidationError } from '../types/api';
+import type { CheckedFinding } from '../types/api';
+import type { CheckId } from '../validation/checks';
 import { axisLength, coverageParameters, distinctLabel, isTimeSeriesCoverage, parameterLabel, parameterUnit } from '../utils/coverageTimeSeries';
 import { parseTime, utcMoment } from '../utils/utcTime';
 import { axisFault } from './coverageCells';
@@ -66,7 +67,7 @@ export interface CoverageSummary {
   profile: CoverageProfile | null;
   // If it's along a path, read as frames × levels × positions, or why it can't be
   section: SectionResult;
-  notes: ValidationError[];
+  notes: CheckedFinding[];
 }
 
 type Json = Record<string, unknown>;
@@ -216,7 +217,7 @@ function describeAxes(coverage: Json): string[] {
 
 // CoverageJSON: an axis's values MUST be ordered monotonically, rising or falling. The same in many coverages is said
 // once, with how many more
-function axisOrderFindings(coverages: Json[], prefix: (coverage: number) => string, names: string[]): ValidationError[] {
+function axisOrderFindings(coverages: Json[], prefix: (coverage: number) => string, names: string[]): CheckedFinding[] {
   const found = new Map<string, { message: string; path: string; more: number }>();
   coverages.forEach((coverage, c) => {
     const axes = axesOf(coverage);
@@ -241,7 +242,7 @@ function axisOrderFindings(coverages: Json[], prefix: (coverage: number) => stri
     }
   });
   return [...found.values()].map(({ message, path, more }) => ({
-    message: more ? `${message}, and likewise in ${plural(more, 'more coverage')}` : message, path, severity: 'error', rule: COVJSON.monotonic,
+    message: more ? `${message}, and likewise in ${plural(more, 'more coverage')}` : message, path, severity: 'error', rule: COVJSON.monotonic, check: 'coverage.axis-order',
   }));
 }
 
@@ -365,8 +366,8 @@ function buildSeries(coverages: Json[], tallies: Map<string, Tally>): { series: 
 
 // Every range against its domain, whatever the response is: a schema can't check that its axisNames and shape are
 // the domain's axes. The same fault in many coverages is said once
-function rangeFindings(coverages: Json[], prefix: (coverage: number) => string): ValidationError[] {
-  const faults = new Map<string, { message: string; path: string; rule: RangeMisfit['rule']; more: number }>();
+function rangeFindings(coverages: Json[], prefix: (coverage: number) => string): CheckedFinding[] {
+  const faults = new Map<string, { check: CheckId; message: string; path: string; rule: RangeMisfit['rule']; more: number }>();
   let fitting = 0;
   let unchecked = 0;
   coverages.forEach((coverage, c) => {
@@ -386,13 +387,14 @@ function rangeFindings(coverages: Json[], prefix: (coverage: number) => string):
       const key = `${id}\u0000${misfit.member}`;
       const known = faults.get(key);
       if (known) known.more++;
-      else faults.set(key, { message: misfit.message, path: `${prefix(c)}/ranges/${pointerPart(id)}/${misfit.member}`, rule: misfit.rule, more: 0 });
+      else faults.set(key, { check: misfit.check, message: misfit.message, path: `${prefix(c)}/ranges/${pointerPart(id)}/${misfit.member}`, rule: misfit.rule, more: 0 });
     }
   });
   if (faults.size === 0) {
-    return fitting > 0 && unchecked === 0 ? [{ message: "Every parameter's values fit its shape and axes", path: `${prefix(0)}/ranges`, severity: 'pass', rule: COVJSON.rangesFitDomain }] : [];
+    return fitting > 0 && unchecked === 0 ? [{ check: 'coverage.range-fit', message: "Every parameter's values fit its shape and axes", path: `${prefix(0)}/ranges`, severity: 'pass', rule: COVJSON.rangesFitDomain }] : [];
   }
-  return [...faults.values()].map(({ message, path, rule, more }) => ({
+  return [...faults.values()].map(({ check, message, path, rule, more }) => ({
+    check,
     message: more ? `${message}, and likewise in ${plural(more, 'more coverage')}` : message,
     path,
     severity: 'error',
@@ -421,8 +423,8 @@ export function summarizeCoverage(json: unknown, context: SummaryContext = {}): 
   const built = buildSeries(coverages, tallies);
   const parameterCount = plural(tallies.size, 'parameter');
 
-  const notes: ValidationError[] = [];
-  const note = (message: string, path: string) => notes.push({ message, path, severity: 'info' });
+  const notes: CheckedFinding[] = [];
+  const note = (check: CheckId, message: string, path: string) => notes.push({ check, message, path, severity: 'info' });
 
   notes.push(...rangeFindings(coverages, prefix));
   notes.push(...timeFindings(json, coverages, prefix, context));
@@ -435,13 +437,13 @@ export function summarizeCoverage(json: unknown, context: SummaryContext = {}): 
     if (!firstNull || profile) continue;
     const path = `${prefix(firstNull.coverage)}/ranges/${pointerPart(id)}/values/${firstNull.index}`;
     if (nulls === count) {
-      note(`All ${plural(count, 'value')} of ${id} are null`, path);
+      note('coverage.all-null', `All ${plural(count, 'value')} of ${id} are null`, path);
       continue;
     }
     const time = built?.coverageTimes[firstNull.coverage]?.[firstNull.index];
     const where = time === undefined ? '' : `${nulls === 1 ? ', at ' : ', first at '}${utcMoment(time)}`;
     const place = built && built.series.locations.length > 1 ? ` (${built.series.locations[firstNull.coverage]})` : '';
-    note(`${plural(nulls, 'null')} in ${id}${where}${where ? place : ''}`, path);
+    note('coverage.nulls', `${plural(nulls, 'null')} in ${id}${where}${where ? place : ''}`, path);
   }
 
   if (built) {
@@ -452,10 +454,10 @@ export function summarizeCoverage(json: unknown, context: SummaryContext = {}): 
       return `${prefix(coverage)}/domain/axes/t/values/${index}`;
     };
     if (runs.length > MOST_RUNS_NAMED) {
-      note(`Time step changes ${runs.length - 1} times, first at ${utcMoment(runs[1].from)}`, pathTo(runs[1].from));
+      note('coverage.time-step-change', `Time step changes ${runs.length - 1} times, first at ${utcMoment(runs[1].from)}`, pathTo(runs[1].from));
     } else {
       runs.slice(1).forEach((run, index) => {
-        note(`Time step changes from ${stepLabel(runs[index].step)} to ${stepLabel(run.step)} at ${utcMoment(run.from)}`, pathTo(run.from));
+        note('coverage.time-step-change', `Time step changes from ${stepLabel(runs[index].step)} to ${stepLabel(run.step)} at ${utcMoment(run.from)}`, pathTo(run.from));
       });
     }
     const placeWord = /polygon/i.test(domainTypeOf(coverages, json)) ? 'polygon' : 'point';

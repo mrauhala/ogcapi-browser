@@ -222,8 +222,8 @@ describe('toSection: notes on the path', () => {
     expect(section).toMatchObject({ kind: 'line', colCount: 48 });
     expect(section.waypoints.map(({ label, col }) => [label, col])).toEqual([['A', 0], ['B', 42], ['C', null]]);
     expect(pathNotes(section)).toEqual([
-      { message: "The path ends 20.66 km from the line's last vertex", path: '/domain/axes/composite/values/47', severity: 'info' },
-      { message: 'Positions 43 to 48 are 14.75, 53.12, 2.95, 8.85 and 23.61 km apart, where the rest are 2.95', path: '/domain/axes/composite/values/42', severity: 'info' },
+      { message: "The path ends 20.66 km from the line's last vertex", path: '/domain/axes/composite/values/47', check: 'coverage.section-ends', severity: 'info' },
+      { message: 'Positions 43 to 48 are 14.75, 53.12, 2.95, 8.85 and 23.61 km apart, where the rest are 2.95', path: '/domain/axes/composite/values/42', check: 'coverage.section-gap', severity: 'info' },
     ]);
   });
 
@@ -290,15 +290,15 @@ describe('toSection: what it says of z, as a profile does', () => {
 
   it('passes a radar’s z, whose direction and unit are on its z axis', () => {
     expect(zOf(sectionOf(mcRadarFikorZ))).toEqual([
-      { message: "z's direction is in the response: up", path: '/domain/axes/z', severity: 'pass' },
-      { message: "z's unit is in the response: m", path: '/domain/axes/z', severity: 'pass' },
+      { message: "z's direction is in the response: up", path: '/domain/axes/z', check: 'coverage.z-direction', severity: 'pass' },
+      { message: "z's unit is in the response: m", path: '/domain/axes/z', check: 'coverage.z-unit', severity: 'pass' },
     ]);
   });
 
   it('makes issues of FMI’s z, said only in words, at its tuples', () => {
     expect(zOf(sectionOf(fmiEc2param))).toEqual([
-      { message: "z's direction isn't in the response: assumed down, as usual for pressure", path: '/coverages/0/domain/axes/composite', severity: 'warning' },
-      { message: "z's unit, hPa, is only in a description, and not in its reference system's axis", path: '/coverages/0/domain/axes/composite', severity: 'warning' },
+      { message: "z's direction isn't in the response: assumed down, as usual for pressure", path: '/coverages/0/domain/axes/composite', check: 'coverage.z-direction', severity: 'warning' },
+      { message: "z's unit, hPa, is only in a description, and not in its reference system's axis", path: '/coverages/0/domain/axes/composite', check: 'coverage.z-unit', severity: 'warning' },
     ]);
   });
 
@@ -306,7 +306,7 @@ describe('toSection: what it says of z, as a profile does', () => {
     const json = copy(mcRadarFikorZ);
     const referencing = (json.domain as { referencing: { coordinates: string[]; system: unknown }[] }).referencing;
     referencing.find(entry => entry.coordinates.includes('z'))!.system = { type: 'GeographicCRS', id: 'http://www.opengis.net/def/crs/OGC/1.3/CRS84' };
-    expect(zOf(sectionOf(json))).toContainEqual({ message: 'z is referenced to http://www.opengis.net/def/crs/OGC/1.3/CRS84, which has no vertical axis', path: '/domain/referencing', severity: 'error', rule: [COVJSON.spatialReferenced, COVJSON.referencedAxes] });
+    expect(zOf(sectionOf(json))).toContainEqual({ check: 'coverage.z-crs', message: 'z is referenced to http://www.opengis.net/def/crs/OGC/1.3/CRS84, which has no vertical axis', path: '/domain/referencing', severity: 'error', rule: [COVJSON.spatialReferenced, COVJSON.referencedAxes] });
   });
 
   it('says nothing of z where there’s none', () => {
@@ -324,7 +324,7 @@ describe('toSection: coverages that don’t share their positions', () => {
     values[0][coordinates.indexOf('x')] += 0.5;
     const section = sectionOf(json);
     expect(pathNotes(section).filter(note => /share their positions/.test(note.message))).toEqual([{
-      message: "The coverages don't share their positions: coverage 2's differ from coverage 1's, so the path is read in 2 parts", path: '/coverages/1/domain/axes/composite/values/0', severity: 'info',
+      message: "The coverages don't share their positions: coverage 2's differ from coverage 1's, so the path is read in 2 parts", path: '/coverages/1/domain/axes/composite/values/0', check: 'coverage.section-parts', severity: 'info',
     }]);
     expect(section.breaks.length).toBe(1);
   });
@@ -339,18 +339,18 @@ describe('toSection: coverages that don’t share their positions', () => {
 describe('toSection: notes on the levels and values', () => {
   it('says a level asked for isn’t in the response, and gives it a row with nothing in it', () => {
     const section = sectionOf(mcIfsBadlevel);
-    expect(pathNotes(section)).toEqual([{ message: "z=333 was asked for, and isn't in the response", path: '/domain/axes/z/values', severity: 'info' }]);
+    expect(pathNotes(section)).toEqual([{ message: "z=333 was asked for, and isn't in the response", path: '/domain/axes/z/values', check: 'asked.level-missing', severity: 'info' }]);
     expect(valueOf(section, 't', 0, 333, 0)).toBe(NOT_SENT);
     const fmi = copy(fmiEc2param);
     fmi.coverages.splice(1, 1);
     expect(pathNotes(sectionOf(fmi, 'https://x/trajectory?coords=LINESTRING(24%2060,25%2061,26%2062)&z=1000,850,500')))
-      .toEqual([{ message: "z=850 was asked for, and isn't in the response", path: '/coverages', severity: 'info' }]);
+      .toEqual([{ message: "z=850 was asked for, and isn't in the response", path: '/coverages', check: 'asked.level-missing', severity: 'info' }]);
   });
 
   it('says when none of the levels asked for came back, and adds no rows for them', () => {
     const section = sectionOf(mcRadarFikorZ);
     expect(pathNotes(section)).toEqual([{
-      message: "z=0.5, 1.5, 3, 8 were asked for, and none of them is among the response's levels, 0 to 9306.12 m", path: '/domain/axes/z/values', severity: 'info', rule: [EDR.zResponse, EDR.zIgnored],
+      message: "z=0.5, 1.5, 3, 8 were asked for, and none of them is among the response's levels, 0 to 9306.12 m", path: '/domain/axes/z/values', check: 'asked.levels-none', severity: 'info', rule: [EDR.zResponse, EDR.zIgnored],
     }]);
     expect(section.levels).toHaveLength(39);
     expect(messages(sectionOf(mcSingleNoz, `${urlOf(mcSingleNoz)}&z=850`))).toEqual(["z=850 was asked for, and isn't among what the response sent, which has no z"]);
@@ -358,7 +358,7 @@ describe('toSection: notes on the levels and values', () => {
 
   it('says a parameter is null at every position on a few levels', () => {
     const section = sectionOf(fmiEcFrames);
-    expect(pathNotes(section)).toEqual([{ message: 'windspeedms is null at every position on 2 levels: 50, 200 hPa', path: '/coverages/0/ranges/windspeedms/values/0', severity: 'info' }]);
+    expect(pathNotes(section)).toEqual([{ message: 'windspeedms is null at every position on 2 levels: 50, 200 hPa', path: '/coverages/0/ranges/windspeedms/values/0', check: 'coverage.parameter-null-levels', severity: 'info' }]);
   });
 
   // An issue, as a profile's and a grid's: the server's to fix, since a client can't tell which value is meant
@@ -369,7 +369,7 @@ describe('toSection: notes on the levels and values', () => {
     json.coverages.push(again);
     const section = sectionOf(json);
     expect(messages(section)).toEqual([]);
-    expect(section.notes.filter(note => note.message.includes('sent again'))).toEqual([{ message: '6 values are sent again for a position, level and time already sent. The first is used', path: '/coverages/3/ranges/temperature/values/0', severity: 'warning' }]);
+    expect(section.notes.filter(note => note.message.includes('sent again'))).toEqual([{ message: '6 values are sent again for a position, level and time already sent. The first is used', path: '/coverages/3/ranges/temperature/values/0', check: 'coverage.duplicate-values', severity: 'warning' }]);
     expect(valueOf(section, 'temperature', 0, 500, 0)).toBe(-23.1);
     expect(section.parameters[0].count).toBe(9);
   });

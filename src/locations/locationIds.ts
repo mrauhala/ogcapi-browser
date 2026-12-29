@@ -1,4 +1,4 @@
-import type { ValidationError } from '../types/api';
+import type { CheckedFinding } from '../types/api';
 import { EDR, RFC } from '../standards';
 
 // Whether a locations list names its locations. A client takes a location's id for /locations/{locationId}, and EDR asks
@@ -22,14 +22,15 @@ const hasEndpoint = (feature: Json) => {
 const ofAll = (count: number, total: number) => `${count.toLocaleString('en')} of ${total.toLocaleString('en')}`;
 const have = (count: number) => (count === 1 ? 'has' : 'have');
 
-export function locationIdFindings(features: readonly unknown[]): ValidationError[] {
+export function locationIdFindings(features: readonly unknown[]): CheckedFinding[] {
   if (features.length === 0) return [];
   const items = features.map(each => (isObject(each) ? each : {}));
   const unnamed = items.flatMap((feature, index) => (hasId(feature) ? [] : [index]));
   if (unnamed.length === 0) {
-    return [{ severity: 'pass', message: `Every location has an id: ${ofAll(features.length, features.length)}`, rule: [EDR.locationsList, RFC.featureId] }];
+    return [{ check: 'locations.id', severity: 'pass', message: `Every location has an id: ${ofAll(features.length, features.length)}`, rule: [EDR.locationsList, RFC.featureId] }];
   }
-  const findings: ValidationError[] = [{
+  const findings: CheckedFinding[] = [{
+    check: 'locations.id',
     severity: 'warning',
     path: `/features/${unnamed[0]}`,
     message: `${ofAll(unnamed.length, features.length)} locations ${have(unnamed.length)} no id, so a client can't tell what to put in /locations/{locationId}`,
@@ -38,6 +39,7 @@ export function locationIdFindings(features: readonly unknown[]): ValidationErro
   const unreachable = unnamed.filter(index => !hasEndpoint(items[index]));
   if (unreachable.length > 0) {
     findings.push({
+      check: 'locations.id-unreachable',
       severity: 'info',
       path: `/features/${unreachable[0]}`,
       message: `${ofAll(unreachable.length, features.length)} locations ${have(unreachable.length)} neither an id nor an edrqueryendpoint, so a client can't name or reach them`,

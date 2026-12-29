@@ -1,4 +1,5 @@
-import type { ValidationError, Vertical } from '../types/api';
+import type { CheckedFinding, ValidationError, Vertical } from '../types/api';
+import type { CheckId } from '../validation/checks';
 import { coverageParameters, distinctLabel, parameterLabel, parameterUnit } from '../utils/coverageTimeSeries';
 import { parseTime, utcMoment } from '../utils/utcTime';
 import { axisFault, axisValues, pointerPart } from './coverageCells';
@@ -65,7 +66,7 @@ export interface CoverageProfile {
   times: ProfileTime[];
   parameters: ProfileParameter[];
   cellOf: (parameterId: string, location: number, time: number, row: number) => ProfileCell | null;
-  notes: ValidationError[];
+  notes: CheckedFinding[];
 }
 
 export type NoProfileReason = 'notCoverage' | 'empty' | 'composite' | 'noZ' | 'zNotNumbers' | 'notIncluded' | 'grid' | 'oneLevel';
@@ -332,13 +333,13 @@ export function coverageToProfile(json: unknown, context: ProfileContext = {}): 
   // A note is what's there to see. An issue is the server's to fix: its metadata and its data disagree, or it leaves
   // out what a client needs. An error breaks CoverageJSON. A pass is what was checked and found right. Kept apart, for
   // an audit of the service
-  const notes: ValidationError[] = [];
-  const note = (message: string, path: string, severity: ValidationError['severity'] = 'info') => notes.push({ message, path, severity });
-  const issue = (message: string, path: string) => note(message, path, 'warning');
-  const pass = (message: string, path: string) => note(message, path, 'pass');
+  const notes: CheckedFinding[] = [];
+  const note = (check: CheckId, message: string, path: string, severity: ValidationError['severity'] = 'info', member?: string) => notes.push({ check, message, path, severity, ...(member !== undefined ? { member } : {}) });
+  const issue = (check: CheckId, message: string, path: string) => note(check, message, path, 'warning');
+  const pass = (check: CheckId, message: string, path: string) => note(check, message, path, 'pass');
   // Against the collection's metadata. With a path where it's the response that's off, and none where it's about the
   // collection alone
-  const against = (severity: 'warning' | 'pass', message: string, path?: string, rule?: ValidationError['rule']) => notes.push({ message, ...(path ? { path } : {}), severity, source: 'collection', ...(rule ? { rule } : {}) });
+  const against = (check: CheckId, severity: 'warning' | 'pass', message: string, path?: string, rule?: ValidationError['rule']) => notes.push({ check, message, ...(path ? { path } : {}), severity, source: 'collection', ...(rule ? { rule } : {}) });
   const zPath = `${prefix(0)}/domain/axes/z`;
   const listed = (values: number[]) => `${values.slice(0, 5).join(', ')}${values.length > 5 ? ` and ${values.length - 5} more` : ''}`;
   const one = (count: number, singular: string, plural: string) => (count === 1 ? singular : plural);
@@ -349,12 +350,12 @@ export function coverageToProfile(json: unknown, context: ProfileContext = {}): 
   const first = coverages[0].json;
   notes.push(...zFindings(axis, zPath, isObject(first.domain) && Array.isArray(first.domain.referencing) ? `${prefix(0)}/domain/referencing` : '/referencing'));
   if (vrs?.direction && vrs.direction !== axis.direction) {
-    against('warning', axis.directionSource === 'response'
+    against('coverage.vrs-direction', 'warning', axis.directionSource === 'response'
       ? `The response says z runs ${axis.direction}, and the collection's vrs says ${vrs.direction}`
       : `The collection's vrs says z runs ${vrs.direction}, and ${axis.direction} is assumed for the response`, zPath);
-  } else if (vrs?.direction) against('pass', `The collection's vrs gives z's direction: ${vrs.direction}`);
-  if (vrs?.unit && axis.unit && vrs.unit !== axis.unit) against('warning', `z's unit is ${axis.unit} in the response, and ${vrs.unit} in the collection's vrs`, zPath);
-  else if (vrs?.unit) against('pass', `The collection's vrs gives z's unit: ${vrs.unit}`);
+  } else if (vrs?.direction) against('coverage.vrs-direction', 'pass', `The collection's vrs gives z's direction: ${vrs.direction}`);
+  if (vrs?.unit && axis.unit && vrs.unit !== axis.unit) against('coverage.vrs-unit', 'warning', `z's unit is ${axis.unit} in the response, and ${vrs.unit} in the collection's vrs`, zPath);
+  else if (vrs?.unit) against('coverage.vrs-unit', 'pass', `The collection's vrs gives z's unit: ${vrs.unit}`);
 
   // The levels: what was asked for, what the collection has, and what it says its extent is
   // Asked for is the request's, and declared is the collection's
@@ -362,28 +363,28 @@ export function coverageToProfile(json: unknown, context: ProfileContext = {}): 
   // EDR /req/edr/z-response only limits what's returned to what meets z: nothing asks for every level asked to be there,
   // and the server may have no data at one. A note, as on a path
   if (missing.length && asked?.kind === 'list') {
-    note(`z=${listed(missing)} ${one(missing.length, 'was', 'were')} asked for, and ${one(missing.length, "isn't", "aren't")} in the response`, zValues);
+    note('asked.level-missing', `z=${listed(missing)} ${one(missing.length, 'was', 'were')} asked for, and ${one(missing.length, "isn't", "aren't")} in the response`, zValues);
   } else if (missing.length) {
     // EDR /req/edr/z-response: "If the z parameter is not provided, the server SHOULD return data at all available
     // vertical levels". With a range asked for, that doesn't apply, and no rule is cited
-    against('warning', `${one(missing.length, 'Level', 'Levels')} ${listed(missing)}${axis.unit ? ` ${axis.unit}` : ''} ${one(missing.length, 'is', 'are')} in the collection's extent, and ${one(missing.length, "isn't", "aren't")} in the response`, zValues, asked ? undefined : EDR.zAllLevels);
+    against('coverage.levels-missing', 'warning', `${one(missing.length, 'Level', 'Levels')} ${listed(missing)}${axis.unit ? ` ${axis.unit}` : ''} ${one(missing.length, 'is', 'are')} in the collection's extent, and ${one(missing.length, "isn't", "aren't")} in the response`, zValues, asked ? undefined : EDR.zAllLevels);
   } else if (asked?.kind === 'list' && asked.values.some(value => levelSet.has(value))) {
-    pass(`Every level asked for is in the response: ${listed(asked.values)}`, zValues);
+    pass('asked.level-missing', `Every level asked for is in the response: ${listed(asked.values)}`, zValues);
   } else if (!asked && declaredFits(declared, levels)) {
-    against('pass', "Every level in the collection's extent is in the response", zValues, EDR.zAllLevels);
+    against('coverage.levels-missing', 'pass', "Every level in the collection's extent is in the response", zValues, EDR.zAllLevels);
   }
-  if (undeclared.length) against('warning', `z ${listed(undeclared)} ${one(undeclared.length, "isn't", "aren't")} among the levels in the collection's extent`, zValues);
-  else if (declaredFits(declared, levels)) against('pass', "Every level in the response is among those in the collection's extent", zValues);
+  if (undeclared.length) against('coverage.levels-undeclared', 'warning', `z ${listed(undeclared)} ${one(undeclared.length, "isn't", "aren't")} among the levels in the collection's extent`, zValues);
+  else if (declaredFits(declared, levels)) against('coverage.levels-undeclared', 'pass', "Every level in the response is among those in the collection's extent", zValues);
   const interval = declaredInterval(context.vertical);
   const outside = interval ? levels.filter(value => value < interval[0] || value > interval[1]) : [];
-  if (interval && outside.length) against('warning', `z ${listed(outside)} ${one(outside.length, 'is', 'are')} outside the collection's extent, ${interval[0]} to ${interval[1]}`, zValues);
-  else if (interval) against('pass', `Every level is inside the collection's extent, ${interval[0]} to ${interval[1]}`, zValues);
+  if (interval && outside.length) against('coverage.levels-outside', 'warning', `z ${listed(outside)} ${one(outside.length, 'is', 'are')} outside the collection's extent, ${interval[0]} to ${interval[1]}`, zValues);
+  else if (interval) against('coverage.levels-outside', 'pass', `Every level is inside the collection's extent, ${interval[0]} to ${interval[1]}`, zValues);
   // CoverageJSON: an axis's values MUST be ordered monotonically
-  if (outOfOrder) notes.push({ message: `Levels aren't in order: ${outOfOrder.values.join(', ')}`, path: outOfOrder.path, severity: 'error', rule: COVJSON.monotonic });
-  if (mostLevels !== levels.length) note(`The levels change from time to time: ${levels.length} in all, at most ${mostLevels} at a time`, `${zPath}/values`);
+  if (outOfOrder) notes.push({ check: 'coverage.levels-order', message: `Levels aren't in order: ${outOfOrder.values.join(', ')}`, path: outOfOrder.path, severity: 'error', rule: COVJSON.monotonic });
+  if (mostLevels !== levels.length) note('coverage.levels-change', `The levels change from time to time: ${levels.length} in all, at most ${mostLevels} at a time`, `${zPath}/values`);
   // Two values for one place, time and level: no rule, but the server's to fix, since a client can't tell which is meant.
   // An issue, as on a path and in a grid of points
-  if (duplicates) issue(`${plural(duplicates, 'value')} sent again for a level already sent. The first is used`, `${prefix(0)}/ranges`);
+  if (duplicates) issue('coverage.duplicate-values', `${plural(duplicates, 'value')} sent again for a level already sent. The first is used`, `${prefix(0)}/ranges`);
 
   // The values. A parameter can lack levels the others have: a server may drop a level it has no value for, where a
   // null would say so. No rule asks for either, so each is a note
@@ -394,21 +395,21 @@ export function coverageToProfile(json: unknown, context: ProfileContext = {}): 
     });
     const askedLacking = asked?.kind === 'list' ? lacking.filter(level => asked.values.includes(level)) : [];
     if (askedLacking.length) {
-      note(`${parameter.id} isn't at z=${listed(askedLacking)}, which ${one(askedLacking.length, 'was', 'were')} asked for`, `${zValues}`);
+      note('asked.parameter-level', `${parameter.id} isn't at z=${listed(askedLacking)}, which ${one(askedLacking.length, 'was', 'were')} asked for`, `${zValues}`, 'info', parameter.id);
     } else if (lacking.length) {
-      note(`${parameter.id} has ${levels.length - lacking.length} of the ${levels.length} levels: not ${listed(lacking)}`, `${zValues}`);
+      note('coverage.parameter-levels', `${parameter.id} has ${levels.length - lacking.length} of the ${levels.length} levels: not ${listed(lacking)}`, `${zValues}`, 'info', parameter.id);
     }
     const first = parameter.nulls > 0 ? firstNull(parameter.values) : null;
     const at = first && cellOf(parameter.id, first.location, first.time, first.row);
     if (!first || !at) continue;
     if (parameter.nulls === parameter.count) {
-      note(`All ${plural(parameter.count, 'value')} of ${parameter.id} are null`, at.path);
+      note('coverage.all-null', `All ${plural(parameter.count, 'value')} of ${parameter.id} are null`, at.path);
       continue;
     }
     const time = timeList[first.time];
     const when = timeList.length > 1 && Number.isFinite(time.at) ? `, ${utcMoment(time.at)}` : '';
     const where = locations.length > 1 ? ` (${locations[first.location].label})` : '';
-    note(`${plural(parameter.nulls, 'null')} in ${parameter.id}, ${parameter.nulls === 1 ? 'at' : 'first at'} ${levelText(rows[first.row])}${when}${where}`, at.path);
+    note('coverage.nulls', `${plural(parameter.nulls, 'null')} in ${parameter.id}, ${parameter.nulls === 1 ? 'at' : 'first at'} ${levelText(rows[first.row])}${when}${where}`, at.path);
   }
 
   const domainTypes = new Set(coverages.map(({ json: coverage }) => (isObject(coverage.domain) ? coverage.domain.domainType : undefined) ?? json.domainType));

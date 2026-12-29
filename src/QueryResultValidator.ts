@@ -4,6 +4,7 @@ import { withInheritedDomainType } from './coverage/inheritedDomainType';
 import { COVJSON, EDR } from './standards';
 import { ValidationError } from './types/api';
 import { condenseAjvErrors } from './validation/ajvErrors';
+import { schemaCheck } from './validation/checks';
 import { appFault } from './validation/severity';
 import { locationsSchemaRuleOf } from './validation/locationsValidator';
 import { publicUrl } from './utils/publicUrl';
@@ -124,7 +125,7 @@ export class QueryResultValidator {
         matched: true,
         schemaName: schema.displayName,
         valid: false,
-        errors: [{ message: 'Failed to parse response as JSON', type: 'schema', ...(schema.notJsonRule ? { rule: schema.notJsonRule } : {}) }],
+        errors: [{ message: 'Failed to parse response as JSON', type: 'schema', check: 'response.not-json', ...(schema.notJsonRule ? { rule: schema.notJsonRule } : {}) }],
       };
     }
 
@@ -150,6 +151,9 @@ export class QueryResultValidator {
       message: `${err.instancePath || ''}: ${err.message}${allowedValues(err)}`,
       path: err.instancePath || 'root',
       keyword: err.keyword,
+      ...schemaCheck(err.keyword, err.params, err.data),
+      params: err.params,
+      data: err.data,
       schema: schema.displayName,
       section: 'Query Result',
       type: 'schema' as const,

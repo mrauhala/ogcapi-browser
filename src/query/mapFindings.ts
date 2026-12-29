@@ -6,7 +6,8 @@
 // can tell whether the request or the server is at fault. What's about the request rather than the server goes apart and
 // counts for nothing, as does whether the browser could read the headers, which is the server's CORS. The format is
 // checked against the Accept the request was sent with, which Maps 1.0 negotiates it by. Pure.
-import type { Citation, Collection, ValidationError } from '../types/api';
+import type { CheckedFinding, Citation, Collection, ValidationError } from '../types/api';
+import type { CheckId } from '../validation/checks';
 import type { ResponseHeader } from '../api/sendRequest';
 import type { MapLimits } from '../validation/openapi/operationIndex';
 import { COMMON1, MAPS1 } from '../standards';
@@ -60,8 +61,8 @@ export interface MapFindings {
 }
 
 type Severity = NonNullable<ValidationError['severity']>;
-const finding = (severity: Severity, message: string, rule?: Citation | readonly Citation[]): ValidationError =>
-  ({ severity, message, ...(rule && (!Array.isArray(rule) || rule.length) ? { rule } : {}) });
+const finding = (check: CheckId, severity: Severity, message: string, rule?: Citation | readonly Citation[], member?: string): CheckedFinding =>
+  ({ check, ...(member !== undefined ? { member } : {}), severity, message, ...(rule && (!Array.isArray(rule) || rule.length) ? { rule } : {}) });
 
 // ---- What the server said ----
 
@@ -510,30 +511,30 @@ function refusalFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
     const what = `406 for Accept: ${accept.sent}`;
     if (meets.classes.length) {
       const makes = meets.classes.length > 1 ? 'make' : 'makes';
-      found.map.push(finding('error', `${what}, though ${classList(meets.classes)}, which the API declares, ${makes} maps in ${meets.classTypes.join(' and ')}${says(message)}`, meets.tests));
+      found.map.push(finding('map.accept-refused', 'error', `${what}, though ${classList(meets.classes)}, which the API declares, ${makes} maps in ${meets.classTypes.join(' and ')}${says(message)}`, meets.tests));
     } else if (meets.types.length) {
-      found.map.push(finding('warning', `${what}, though the API definition's f lists ${meets.types.join(', ')}${says(message)}`));
+      found.map.push(finding('map.accept-refused', 'warning', `${what}, though the API definition's f lists ${meets.types.join(', ')}${says(message)}`));
     } else if (ctx.offer.classes === null && !ctx.offer.apiDocs) {
-      found.request.push(finding('info', `${what}: the API's conformance and its API definition aren't known here, so nothing says whether it should have worked${says(message)}`));
+      found.request.push(finding('map.accept-refused', 'info', `${what}: the API's conformance and its API definition aren't known here, so nothing says whether it should have worked${says(message)}`));
     } else {
-      found.map.push(finding('pass', `${what}, which takes no format the API declares or its API definition lists: content negotiation failed${says(message)}`, COMMON1.notAcceptable));
+      found.map.push(finding('map.accept-refused', 'pass', `${what}, which takes no format the API declares or its API definition lists: content negotiation failed${says(message)}`, COMMON1.notAcceptable));
     }
     return;
   }
   const refusals = refusalsAsked(ctx);
   if (refusals.length) {
     for (const refusal of refusals) {
-      found.map.push(finding(refusal.notFound && status !== 404 ? 'error' : 'pass', `${status} for ${refusalSaid(refusal)}${says(message)}`, refusal.rule));
+      found.map.push(finding('map.refusal', refusal.notFound && status !== 404 ? 'error' : 'pass', `${status} for ${refusalSaid(refusal)}${says(message)}`, refusal.rule, refusal.what));
       // An axis the API docs or the draft name: by them, it should have worked
       if (refusal.namedBy?.some(each => each.kind === 'api-docs')) {
-        found.map.push(finding('warning', `${refusal.what} is in the API definition's subset, which names the axis: by the server's own docs, it should have worked`));
+        found.map.push(finding('map.refusal-named-axis', 'warning', `${refusal.what} is in the API definition's subset, which names the axis: by the server's own docs, it should have worked`, undefined, refusal.what));
       } else if (refusal.namedBy?.length) {
         const part = parsePart(refusal.what.slice('subset='.length));
         const axis = 'error' in part ? '' : part.axis;
         const picks = axis === 'vertical' ? 'a level' : axis === 'reference_time' ? 'a model run' : 'it';
         const listed = 'error' in part ? '' : levelSaid(ctx.collection, axis, part.values);
-        found.map.push(finding('info', `${refusal.what} should have worked by the MetOcean Maps draft, which picks ${picks} with subset=${axis}(…)${listed}. `
-          + `The draft isn't a standard yet; in Maps 1.0, general-subsetting, which the API doesn't declare, would make ${axis} an axis`));
+        found.map.push(finding('map.refusal-named-axis', 'info', `${refusal.what} should have worked by the MetOcean Maps draft, which picks ${picks} with subset=${axis}(…)${listed}. `
+          + `The draft isn't a standard yet; in Maps 1.0, general-subsetting, which the API doesn't declare, would make ${axis} an axis`, undefined, refusal.what));
       }
     }
     return;
@@ -544,7 +545,7 @@ function refusalFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
   const flaggedNames = new Set(flagged.map(issue => issue.field.split(':')[0]));
   if (flagged.length) {
     const rules = flagged.flatMap(issue => (issue.rule === undefined ? [] : Array.isArray(issue.rule) ? issue.rule : [issue.rule as Citation]));
-    found.request.push(finding('info', `${status}, which the form expected: before sending, it said ${flagged.map(issue => issue.message.replace(/\.$/, '')).join('; ')}${says(message)}`,
+    found.request.push(finding('map.refusal-flagged', 'info', `${status}, which the form expected: before sending, it said ${flagged.map(issue => issue.message.replace(/\.$/, '')).join('; ')}${says(message)}`,
       [...new Set(rules)]));
   }
   // What the server's message names that the form found nothing wrong with: what said it works
@@ -553,23 +554,23 @@ function refusalFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
     && !flaggedNames.has(basis.what.startsWith('the style') ? 'style' : basis.what.split('=')[0]));
   for (const basis of named) {
     if (basis.said === null) {
-      found.request.push(finding('info', ctx.offer.classes === null && !ctx.offer.apiDocs
+      found.request.push(finding('map.refusal-unnamed', 'info', ctx.offer.classes === null && !ctx.offer.apiDocs
         ? `${status} for ${basis.what}: the API's conformance and its API definition aren't known here, so nothing says whether it should have worked${says(message)}`
-        : `${status} for ${basis.what}, which nothing the API declares names${says(message)}`));
+        : `${status} for ${basis.what}, which nothing the API declares names${says(message)}`, undefined, basis.what));
     } else {
-      found.map.push(finding(basis.severity, `${status} for ${basis.what}, though ${basis.said}${basis.aside ? `. ${basis.aside}` : ''}${says(message)}`, basis.rule));
+      found.map.push(finding('map.refusal-declared', basis.severity, `${status} for ${basis.what}, though ${basis.said}${basis.aside ? `. ${basis.aside}` : ''}${says(message)}`, basis.rule, basis.what));
     }
   }
   if (named.length || flagged.length) return;
   if (!bases.length) {
-    found.map.push(finding('error', `${status} for the collection's own map, with nothing asked of it: Maps 1.0 says every map SHALL be available at its /map${says(message)}`, MAPS1.mapOperation));
+    found.map.push(finding('map.refusal-own-map', 'error', `${status} for the collection's own map, with nothing asked of it: Maps 1.0 says every map SHALL be available at its /map${says(message)}`, MAPS1.mapOperation));
     return;
   }
   // The message names nothing the request has: what the API says of each, for the developer to compare
   const supported = bases.filter(basis => basis.said !== null);
   const each = supported.map(basis => `${basis.what}: ${basis.said}`).join('; ');
   const rules = [...new Set(supported.flatMap(basis => (basis.rule === undefined ? [] : Array.isArray(basis.rule) ? basis.rule : [basis.rule as Citation])))];
-  found.map.push(finding('warning', `${status} for a request the form found nothing wrong with, and the server's message names none of its parameters${says(message)}${each ? `. What the API says of each: ${each}` : ''}`, rules));
+  found.map.push(finding('map.refusal-unexplained', 'warning', `${status} for a request the form found nothing wrong with, and the server's message names none of its parameters${says(message)}${each ? `. What the API says of each: ${each}` : ''}`, rules));
 }
 
 // ---- A success ----
@@ -598,19 +599,19 @@ function successFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
   const notFound = refusals.filter(refusal => refusal.notFound);
   if (status === 204) {
     found.map.push(...(notFound.length
-      ? notFound.map(refusal => finding('pass', `204, no map, for ${refusalSaid(refusal)}`, refusal.rule))
-      : [finding('error', '204, no map: a successful map is a 200', MAPS1.mapResponseA)]));
+      ? notFound.map(refusal => finding('map.no-content', 'pass', `204, no map, for ${refusalSaid(refusal)}`, refusal.rule, refusal.what))
+      : [finding('map.no-content', 'error', '204, no map: a successful map is a 200', MAPS1.mapResponseA)]));
     return;
   }
-  found.map.push(status === 200 ? finding('pass', 'Status 200', MAPS1.mapResponseA) : finding('error', `Status ${status}: a successful map is a 200`, MAPS1.mapResponseA));
+  found.map.push(status === 200 ? finding('map.status', 'pass', 'Status 200', MAPS1.mapResponseA) : finding('map.status', 'error', `Status ${status}: a successful map is a 200`, MAPS1.mapResponseA));
   for (const refusal of refusals) {
     if (refusal.strict) {
-      found.map.push(finding('error', `${status} for ${refusalSaid(refusal)}`, refusal.rule));
+      found.map.push(finding('map.not-refused', 'error', `${status} for ${refusalSaid(refusal)}`, refusal.rule, refusal.what));
     } else if (refusal.namedBy?.length) {
       const by = refusal.namedBy.some(each => each.kind === 'api-docs') ? "the API definition's subset names" : 'the MetOcean Maps draft names';
-      found.map.push(finding('info', `${status} for ${refusal.what}, an axis ${by}, though ${refusal.why}, where ${refusal.asks}: general-subsetting would make it Maps 1.0's`));
+      found.map.push(finding('map.not-refused', 'info', `${status} for ${refusal.what}, an axis ${by}, though ${refusal.why}, where ${refusal.asks}: general-subsetting would make it Maps 1.0's`, undefined, refusal.what));
     } else {
-      found.map.push(finding('info', `${status} for ${refusal.what}, though ${refusal.why}: ${refusal.tolerated ?? 'the server took it'}`, refusal.rule));
+      found.map.push(finding('map.not-refused', 'info', `${status} for ${refusal.what}, though ${refusal.why}: ${refusal.tolerated ?? 'the server took it'}`, refusal.rule, refusal.what));
     }
   }
 
@@ -625,32 +626,32 @@ function successFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
   const clash = !!asked && !!accept && !acceptsType(accept.ranges, asked);
   const as = byF && byAccept ? ', as f and Accept asked' : byF ? ', as f asked' : byAccept ? ', as Accept asked' : '';
   if (accept && clash && (byF || byAccept)) {
-    found.request.push(finding('info', `f=${asked} and Accept: ${accept.sent} ask for different formats: the server sent ${typed}, as ${byF ? 'f' : 'Accept'} asked`, MAPS1.formatNegotiation));
+    found.request.push(finding('map.format-clash', 'info', `f=${asked} and Accept: ${accept.sent} ask for different formats: the server sent ${typed}, as ${byF ? 'f' : 'Accept'} asked`, MAPS1.formatNegotiation));
   } else if (accept && !byAccept) {
     const said = `Accept: ${accept.sent} asked, and the Content-Type is ${typed || 'none'}`;
     const meets = acceptMeets(ctx, accept);
     if (meets.offered.length && !meets.types.length) {
-      found.request.push(finding('info', `${said}: Accept takes no format the API declares or its API definition lists, and HTTP lets a server disregard an Accept it can't meet (RFC 9110, 12.5.1)`));
+      found.request.push(finding('map.accept-not-followed', 'info', `${said}: Accept takes no format the API declares or its API definition lists, and HTTP lets a server disregard an Accept it can't meet (RFC 9110, 12.5.1)`));
     } else {
-      found.map.push(finding('error', said, [MAPS1.mapResponseI, ...meets.tests]));
+      found.map.push(finding('map.accept-not-followed', 'error', said, [MAPS1.mapResponseI, ...meets.tests]));
     }
   }
   if (!typed.startsWith('image/')) {
-    if (byF || byAccept) found.map.push(finding('pass', `Content-Type ${typed}${as}`, MAPS1.mapResponseI));
+    if (byF || byAccept) found.map.push(finding('map.content-type', 'pass', `Content-Type ${typed}${as}`, MAPS1.mapResponseI));
     else {
       const start = message ? `: it starts with ${message.slice(0, 60)}` : '';
-      found.map.push(finding('error', `Content-Type ${typed || 'none'}: a map's 200 is the map itself, encoded as an image${start}`, MAPS1.mapResponseI));
+      found.map.push(finding('map.content-type', 'error', `Content-Type ${typed || 'none'}: a map's 200 is the map itself, encoded as an image${start}`, MAPS1.mapResponseI));
     }
   } else {
     const format = typedFormat(input.contentType);
-    if (asked && !byF && !(clash && byAccept)) found.map.push(finding('warning', `f=${asked} asked, and the Content-Type is ${typed}`, MAPS1.mapResponseI));
-    if (!format) found.map.push(finding('pass', `Content-Type ${typed}${as}: an image, whose bytes the app doesn't read`, MAPS1.mapResponseI));
+    if (asked && !byF && !(clash && byAccept)) found.map.push(finding('map.content-type', 'warning', `f=${asked} asked, and the Content-Type is ${typed}`, MAPS1.mapResponseI));
+    if (!format) found.map.push(finding('map.content-type', 'pass', `Content-Type ${typed}${as}: an image, whose bytes the app doesn't read`, MAPS1.mapResponseI));
     else if (!image || image.format === null) {
-      found.map.push(finding('error', `Content-Type ${typed}, and the body isn't a ${format}: it starts with ${image?.start ?? 'nothing'}`, CONTENT_RULES[format] ?? MAPS1.mapResponseI));
+      found.map.push(finding('map.body-format', 'error', `Content-Type ${typed}, and the body isn't a ${format}: it starts with ${image?.start ?? 'nothing'}`, CONTENT_RULES[format] ?? MAPS1.mapResponseI));
     } else if (image.format !== format) {
-      found.map.push(finding('error', `Content-Type ${typed}, and the body is a ${image.format}`, CONTENT_RULES[format] ?? MAPS1.mapResponseI));
+      found.map.push(finding('map.body-format', 'error', `Content-Type ${typed}, and the body is a ${image.format}`, CONTENT_RULES[format] ?? MAPS1.mapResponseI));
     } else {
-      found.map.push(finding('pass', `Content-Type ${typed}${as}, and the body is a ${format}`, CONTENT_RULES[format] ? [MAPS1.mapResponseI, CONTENT_RULES[format]!] : MAPS1.mapResponseI));
+      found.map.push(finding('map.body-format', 'pass', `Content-Type ${typed}${as}, and the body is a ${format}`, CONTENT_RULES[format] ? [MAPS1.mapResponseI, CONTENT_RULES[format]!] : MAPS1.mapResponseI));
     }
   }
   if (!image) {
@@ -668,8 +669,8 @@ function successFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
   const rulesB = sides.map(side => (side.name === 'width' ? MAPS1.widthDefinitionB : MAPS1.heightDefinitionB));
   if (sized && sides.length) {
     const names = sides.map(side => side.name).join(' and ');
-    if (sides.every(side => side.asked === side.got)) found.map.push(finding('pass', `The image is ${image.width} × ${image.height}, the ${names} asked`, rulesB));
-    else found.map.push(finding('error', `The image is ${image.width} × ${image.height}, not the ${sides.map(side => `${side.name} ${side.asked}`).join(' and ')} asked`, rulesB));
+    if (sides.every(side => side.asked === side.got)) found.map.push(finding('map.size', 'pass', `The image is ${image.width} × ${image.height}, the ${names} asked`, rulesB));
+    else found.map.push(finding('map.size', 'error', `The image is ${image.width} × ${image.height}, not the ${sides.map(side => `${side.name} ${side.asked}`).join(' and ')} asked`, rulesB));
   }
   const { box, pixel, crs } = reading;
   const square = sized && box && pixel ? Math.max(1, Math.round(image.width! * (box[3] - box[1]) / (box[2] - box[0]))) : null;
@@ -677,13 +678,13 @@ function successFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
   if (square !== null && sides.length < 2) {
     const left = ['width', 'height'].filter(name => !sides.some(side => side.name === name)).join(' or ');
     found.map.push(square === image.height
-      ? finding('pass', `With no ${left} asked, the server chose ${image.width} × ${image.height}, which keeps pixels square`, MAPS1.mapOp)
-      : finding('warning', `With no ${left} asked, the server chose ${image.width} × ${image.height}, whose pixels aren't square: ${size}. ${square} tall would keep the box's shape`, MAPS1.mapOp));
+      ? finding('map.square-pixels', 'pass', `With no ${left} asked, the server chose ${image.width} × ${image.height}, which keeps pixels square`, MAPS1.mapOp)
+      : finding('map.square-pixels', 'warning', `With no ${left} asked, the server chose ${image.width} × ${image.height}, whose pixels aren't square: ${size}. ${square} tall would keep the box's shape`, MAPS1.mapOp));
   }
   const boxAsAsked = headerFindings(input, ctx, reading.box, found);
   // The size asked, drawn as asked over the box asked, isn't the box's shape: the request's doing
   if (square !== null && square !== image.height && sides.length === 2 && sides.every(side => side.asked === side.got) && boxAsAsked) {
-    found.request.push(finding('info', `Pixels aren't square: ${size}, since ${image.width} × ${image.height} isn't the box's shape. ${square} tall would keep it`));
+    found.request.push(finding('map.square-pixels', 'info', `Pixels aren't square: ${size}, since ${image.width} × ${image.height} isn't the box's shape. ${square} tall would keep it`));
   }
 }
 
@@ -709,18 +710,18 @@ function headerFindings(input: MapFindingsInput, ctx: Context, box: Box | null, 
   if (crsHeader !== null) {
     reached.push('Content-Crs');
     if (isUnsafeCurie(crs)) {
-      found.map.push(finding('error', `Content-Crs ${crs} is an unsafe CURIE: Maps 1.0 asks for the URI or a safe CURIE, [${crs}]`, MAPS1.mapResponseC));
+      found.map.push(finding('map.content-crs-curie', 'error', `Content-Crs ${crs} is an unsafe CURIE: Maps 1.0 asks for the URI or a safe CURIE, [${crs}]`, MAPS1.mapResponseC));
     } else if (!out) {
-      found.map.push(finding('pass', `Content-Crs ${shortCrs(crs)}`, MAPS1.mapResponseC));
+      found.map.push(finding('map.content-crs', 'pass', `Content-Crs ${shortCrs(crs)}`, MAPS1.mapResponseC));
     } else if (sameCrs(crs, out.crs)) {
-      found.map.push(finding('pass', `Content-Crs is ${expectedSaid(out.said)}, ${shortCrs(out.crs)}`, [MAPS1.mapResponseC, out.rule]));
+      found.map.push(finding('map.content-crs', 'pass', `Content-Crs is ${expectedSaid(out.said)}, ${shortCrs(out.crs)}`, [MAPS1.mapResponseC, out.rule]));
     } else {
-      found.map.push(finding('error', `Content-Crs is ${shortCrs(crs)}, not ${expectedSaid(out.said)}, ${shortCrs(out.crs)}`, out.rule));
+      found.map.push(finding('map.content-crs', 'error', `Content-Crs is ${shortCrs(crs)}, not ${expectedSaid(out.said)}, ${shortCrs(out.crs)}`, out.rule));
     }
   } else if (surelyMissing(exposure, 'content-crs')) {
     found.map.push(!out || sameCrs(out.crs, CRS84_URI)
-      ? finding('warning', 'No Content-Crs: the map reads as CRS84, which Maps 1.0 recommends saying too', MAPS1.contentCrs)
-      : finding('error', `No Content-Crs, so the map reads as CRS84, where ${expectedSaid(out.said)} is ${shortCrs(out.crs)}`, [MAPS1.mapResponseC, out.rule]));
+      ? finding('map.content-crs-missing', 'warning', 'No Content-Crs: the map reads as CRS84, which Maps 1.0 recommends saying too', MAPS1.contentCrs)
+      : finding('map.content-crs-missing', 'error', `No Content-Crs, so the map reads as CRS84, where ${expectedSaid(out.said)} is ${shortCrs(out.crs)}`, [MAPS1.mapResponseC, out.rule]));
   } else {
     unread.push('Content-Crs');
   }
@@ -734,14 +735,14 @@ function headerFindings(input: MapFindingsInput, ctx: Context, box: Box | null, 
     const known = KNOWN[code ?? ''];
     const latitudes = known?.unit === '°' && parts.length === 4 ? (known.northFirst ? [0, 2] : [1, 3]).map(i => Number(parts[i])) : [];
     if (parts.length !== 4 || parts.some(part => !part || !Number.isFinite(Number(part)))) {
-      found.map.push(finding('error', `Content-Bbox ${bboxHeader} isn't four numbers`, MAPS1.mapResponseE));
+      found.map.push(finding('map.content-bbox-form', 'error', `Content-Bbox ${bboxHeader} isn't four numbers`, MAPS1.mapResponseE));
     } else if (latitudes.some(value => Math.abs(value) > 90)) {
-      found.map.push(finding('error', `Content-Bbox ${bboxHeader} isn't in ${shortCrs(crs)}'s order: ${latitudes.find(value => Math.abs(value) > 90)} can't be a latitude, which ${shortCrs(crs)} has ${known!.northFirst ? 'first' : 'second'}`, MAPS1.mapResponseE));
+      found.map.push(finding('map.content-bbox-order', 'error', `Content-Bbox ${bboxHeader} isn't in ${shortCrs(crs)}'s order: ${latitudes.find(value => Math.abs(value) > 90)} can't be a latitude, which ${shortCrs(crs)} has ${known!.northFirst ? 'first' : 'second'}`, MAPS1.mapResponseE));
     } else if (box) {
       boxAsAsked = bboxFindings(url, collection, crs, box, image, found);
     }
   } else if (surelyMissing(exposure, 'content-bbox')) {
-    found.map.push(finding('error', 'No Content-Bbox: the map has no box to be placed by', MAPS1.mapResponseD));
+    found.map.push(finding('map.content-bbox-missing', 'error', 'No Content-Bbox: the map has no box to be placed by', MAPS1.mapResponseD));
   } else {
     unread.push('Content-Bbox');
   }
@@ -754,7 +755,7 @@ function headerFindings(input: MapFindingsInput, ctx: Context, box: Box | null, 
     reached.push('Content-Datetime');
     datetimeFindings(timeHeader, askedT, found);
   } else if (hasTime && surelyMissing(exposure, 'content-datetime')) {
-    found.map.push(finding('error', `No Content-Datetime, though ${askedT ? `${askedT.from} asked ${askedT.text}` : 'the collection has a temporal extent'}`, MAPS1.mapResponseF));
+    found.map.push(finding('map.content-datetime-missing', 'error', `No Content-Datetime, though ${askedT ? `${askedT.from} asked ${askedT.text}` : 'the collection has a temporal extent'}`, MAPS1.mapResponseF));
   } else if (hasTime) {
     unread.push('Content-Datetime');
   }
@@ -765,10 +766,10 @@ function headerFindings(input: MapFindingsInput, ctx: Context, box: Box | null, 
   const exposed = exposure.said !== null ? `: Access-Control-Expose-Headers: ${exposure.said}` : '';
   if (unread.length) {
     const they = unread.length > 1 ? 'them' : 'it';
-    found.browser.push(finding('info', `${listed(unread)} didn't reach the browser: the server didn't send ${they}, or didn't expose ${they} with Access-Control-Expose-Headers${exposure.said !== null ? ` (${exposure.said})` : ''}. Not checked`, cors));
-    if (reached.length) found.browser.push(finding('pass', `${listed(reached)} reached the browser`, cors));
+    found.browser.push(finding('map.headers-unread', 'info', `${listed(unread)} didn't reach the browser: the server didn't send ${they}, or didn't expose ${they} with Access-Control-Expose-Headers${exposure.said !== null ? ` (${exposure.said})` : ''}. Not checked`, cors));
+    if (reached.length) found.browser.push(finding('map.headers-reached', 'pass', `${listed(reached)} reached the browser`, cors));
   } else if (reached.length) {
-    found.browser.push(finding('pass', `${listed(reached)} reached the browser${exposed}`, cors));
+    found.browser.push(finding('map.headers-reached', 'pass', `${listed(reached)} reached the browser${exposed}`, cors));
   }
   return boxAsAsked;
 }
@@ -782,7 +783,7 @@ function bboxFindings(url: string, collection: Collection | null, crs: string, b
   const compared = comparedBox(url, collection, crs);
   const short = shortCrs(crs);
   if ('none' in compared) {
-    found.map.push(finding('pass', `Content-Bbox has four numbers, in ${short}`, structure));
+    found.map.push(finding('map.content-bbox-form', 'pass', `Content-Bbox has four numbers, in ${short}`, structure));
     return true;
   }
   // The box compared with, in the response's CRS, east first: converted where both CRSs are ones the app knows
@@ -792,7 +793,7 @@ function bboxFindings(url: string, collection: Collection | null, crs: string, b
     : sameCrs(compared.crs, crs) ? eastFirst(compared.box, compared.crs) : null;
   const asked = compared.said === 'bbox asked';
   if (!other) {
-    found.map.push(finding('pass', `Content-Bbox has four numbers, in ${short}; the ${compared.said} is in ${shortCrs(compared.crs)}, which the app can't turn into ${short} to compare`, structure));
+    found.map.push(finding('map.content-bbox-form', 'pass', `Content-Bbox has four numbers, in ${short}; the ${compared.said} is in ${shortCrs(compared.crs)}, which the app can't turn into ${short} to compare`, structure));
     return true;
   }
   const sized = image?.width && image.height ? image : null;
@@ -806,57 +807,57 @@ function bboxFindings(url: string, collection: Collection | null, crs: string, b
       const swapped: Box = [box[1], box[0], box[3], box[2]];
       const known = KNOWN[code ?? crsCode(crs) ?? ''];
       if (known && edgePixels(other, swapped, [pixel[1], pixel[0]]).every(apart => Math.abs(apart) < SAME)) {
-        found.map.push(finding('error', `Content-Bbox ${paramOfBox(box, crs)} is the bbox asked in the other axis order: ${short} has ${known.unit === '°' ? (known.northFirst ? 'latitude' : 'longitude') : `its ${known.northFirst ? 'north' : 'east'} axis`} first`, MAPS1.mapResponseE));
+        found.map.push(finding('map.content-bbox-swapped', 'error', `Content-Bbox ${paramOfBox(box, crs)} is the bbox asked in the other axis order: ${short} has ${known.unit === '°' ? (known.northFirst ? 'latitude' : 'longitude') : `its ${known.northFirst ? 'north' : 'east'} axis`} first`, MAPS1.mapResponseE));
         return false;
       }
-      found.map.push(finding('error', "Content-Bbox doesn't meet the bbox asked: the map is of somewhere else", MAPS1.spatialMapSuccess));
+      found.map.push(finding('map.content-bbox-asked', 'error', "Content-Bbox doesn't meet the bbox asked: the map is of somewhere else", MAPS1.spatialMapSuccess));
       return false;
     }
     const apart = edgePixels(other, box, pixel).map(Math.abs);
     const off = EDGE.filter((_, i) => !(apart[i] < SAME));
     const text = paramOf(url, 'bbox')?.trim() ?? '';
     if (!off.length) {
-      found.map.push(finding('pass', `Content-Bbox has four numbers, and is the bbox asked, ${text}`, [...structure, MAPS1.spatialMapSuccess]));
+      found.map.push(finding('map.content-bbox-asked', 'pass', `Content-Bbox has four numbers, and is the bbox asked, ${text}`, [...structure, MAPS1.spatialMapSuccess]));
       return true;
     }
-    found.map.push(finding('pass', `Content-Bbox has four numbers, in ${short}`, structure));
-    found.map.push(finding('info', `Content-Bbox isn't quite the bbox asked: ${edgesSaid(off)}${by(Math.max(...apart))}`, MAPS1.spatialMapSuccess));
+    found.map.push(finding('map.content-bbox-form', 'pass', `Content-Bbox has four numbers, in ${short}`, structure));
+    found.map.push(finding('map.content-bbox-asked', 'info', `Content-Bbox isn't quite the bbox asked: ${edgesSaid(off)}${by(Math.max(...apart))}`, MAPS1.spatialMapSuccess));
     return false;
   }
   // None asked: the whole map, which should cover the extent. An edge short of it by a tenth of a pixel or more
   const short_ = [other[0] - box[0], other[1] - box[1], box[2] - other[2], box[3] - other[3]].map((gap, i) => -gap / pixel[i % 2]);
   const off = EDGE.filter((_, i) => short_[i] >= SAME);
   if (!off.length) {
-    found.map.push(finding('pass', `Content-Bbox has four numbers, and with no box asked covers the ${compared.said}`, [...structure, MAPS1.wholeMap]));
+    found.map.push(finding('map.content-bbox-extent', 'pass', `Content-Bbox has four numbers, and with no box asked covers the ${compared.said}`, [...structure, MAPS1.wholeMap]));
     return true;
   }
-  found.map.push(finding('pass', `Content-Bbox has four numbers, in ${short}`, structure));
-  found.map.push(finding('warning', `With no box asked, Content-Bbox leaves out part of the ${compared.said}: ${edgesSaid(off)}${by(Math.max(...short_))}`, MAPS1.wholeMap));
+  found.map.push(finding('map.content-bbox-form', 'pass', `Content-Bbox has four numbers, in ${short}`, structure));
+  found.map.push(finding('map.content-bbox-extent', 'warning', `With no box asked, Content-Bbox leaves out part of the ${compared.said}: ${edgesSaid(off)}${by(Math.max(...short_))}`, MAPS1.wholeMap));
   return false;
 }
 
 function datetimeFindings(received: string, asked: ReturnType<typeof askedTime>, found: MapFindings) {
   const got = readSpan(received);
   if (!got) {
-    found.map.push(finding('error', `Content-Datetime ${received} isn't an RFC 3339 time, or two with a / between`, [MAPS1.mapResponseG, MAPS1.mapResponseH]));
+    found.map.push(finding('map.content-datetime-form', 'error', `Content-Datetime ${received} isn't an RFC 3339 time, or two with a / between`, [MAPS1.mapResponseG, MAPS1.mapResponseH]));
     return;
   }
   const wanted = asked ? readSpan(asked.text) : null;
   if (!asked || !wanted) {
-    found.map.push(finding('pass', `Content-Datetime ${received}, the server's choice with ${asked ? `a ${asked.from} it can't be compared with` : 'no time asked'}`, [MAPS1.mapResponseF, MAPS1.mapResponseH]));
+    found.map.push(finding('map.content-datetime', 'pass', `Content-Datetime ${received}, the server's choice with ${asked ? `a ${asked.from} it can't be compared with` : 'no time asked'}`, [MAPS1.mapResponseF, MAPS1.mapResponseH]));
     return;
   }
   const what = asked.from === 'datetime' ? 'datetime' : 'subset time';
   if (wanted.start === got.start && wanted.end === got.end) {
-    found.map.push(finding('pass', `Content-Datetime is the ${what} asked`, [MAPS1.mapResponseF, MAPS1.datetimeMapSuccess]));
+    found.map.push(finding('map.content-datetime', 'pass', `Content-Datetime is the ${what} asked`, [MAPS1.mapResponseF, MAPS1.datetimeMapSuccess]));
   } else if (wanted.instant && !got.instant && got.start <= wanted.start && wanted.start <= got.end) {
-    found.map.push(finding('pass', `Content-Datetime ${received}, an interval holding the ${what} asked`, [MAPS1.mapResponseF, MAPS1.datetimeMapSuccess]));
+    found.map.push(finding('map.content-datetime', 'pass', `Content-Datetime ${received}, an interval holding the ${what} asked`, [MAPS1.mapResponseF, MAPS1.datetimeMapSuccess]));
   } else if (wanted.instant) {
-    found.map.push(finding('info', `Content-Datetime ${received}, not the ${asked.text} asked: a server may draw the closest time, or the last before it, that it has`, MAPS1.datetimeClosest));
+    found.map.push(finding('map.content-datetime', 'info', `Content-Datetime ${received}, not the ${asked.text} asked: a server may draw the closest time, or the last before it, that it has`, MAPS1.datetimeClosest));
   } else if (wanted.start <= got.start && got.end <= wanted.end) {
-    found.map.push(finding('pass', `Content-Datetime ${received}, inside the interval asked`, [MAPS1.mapResponseF, MAPS1.datetimeResponse]));
+    found.map.push(finding('map.content-datetime', 'pass', `Content-Datetime ${received}, inside the interval asked`, [MAPS1.mapResponseF, MAPS1.datetimeResponse]));
   } else {
-    found.map.push(finding('error', `Content-Datetime ${received} is outside the interval asked, ${asked.text}`, [MAPS1.datetimeResponse, MAPS1.datetimeMapSuccess]));
+    found.map.push(finding('map.content-datetime', 'error', `Content-Datetime ${received} is outside the interval asked, ${asked.text}`, [MAPS1.datetimeResponse, MAPS1.datetimeMapSuccess]));
   }
 }
 
@@ -868,7 +869,7 @@ export function mapFindings(input: MapFindingsInput): MapFindings {
   if (input.status >= 200 && input.status < 300) successFindings(input, ctx, found);
   else if (input.status >= 400 && input.status < 500) refusalFindings(input, ctx, found);
   else if (input.status >= 500) {
-    found.map.push(finding('warning', `${input.status}: the server failed on the request${says(serverMessage(input.body))}`));
+    found.map.push(finding('map.server-error', 'warning', `${input.status}: the server failed on the request${says(serverMessage(input.body))}`));
   }
   return found;
 }

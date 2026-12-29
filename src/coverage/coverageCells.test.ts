@@ -924,7 +924,7 @@ describe('readCells: notes', () => {
 
   it('doesn’t suspect a zero of being a code', () => {
     const notes = drawn(grid({ x: counting(200), y: [60], values: [...new Array(100).fill(0), ...counting(100, 1)], id: 'rain', unit: 'mm' })).notes;
-    expect(notes).toContainEqual({ level: 'info', text: '0 mm is in 100 of 200 rain values (50%), at the bottom of the range', parameter: 'rain', checks: 'info', at: 0 });
+    expect(notes).toContainEqual({ level: 'info', check: 'coverage.common-value', text: '0 mm is in 100 of 200 rain values (50%), at the bottom of the range', parameter: 'rain', checks: 'info', at: 0 });
   });
 
   it('says a parameter is all null, and doesn’t go on about it', () => {
@@ -1061,7 +1061,7 @@ describe('cellFindings: what Checks says of the picture', () => {
 
   it('makes an error of x and y with no coordinate system, pointing at the referencing that should have one, with its rule', () => {
     expect(find(grid({ referencing: [] }), /referencing says nothing/)).toEqual({
-      message: "referencing says nothing about x and y. They're taken as lon/lat, since they fit", severity: 'error', path: '/domain/referencing', rule: COVJSON.spatialReferenced,
+      message: "referencing says nothing about x and y. They're taken as lon/lat, since they fit", check: 'coverage.referencing-missing', severity: 'error', path: '/domain/referencing', rule: COVJSON.spatialReferenced,
     });
     const none = grid() as Json;
     delete none.domain.referencing;

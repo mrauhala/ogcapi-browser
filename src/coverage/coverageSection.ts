@@ -1,5 +1,6 @@
 import { EDR } from '../standards';
-import type { ValidationError } from '../types/api';
+import type { CheckedFinding, ValidationError } from '../types/api';
+import type { CheckId } from '../validation/checks';
 import { coverageParameters, distinctLabel, parameterLabel, parameterUnit } from '../utils/coverageTimeSeries';
 import { parseTime } from '../utils/utcTime';
 import { waypointLetter } from '../utils/waypointLetter';
@@ -88,7 +89,7 @@ export interface SectionData {
   beamFloor: BeamFloor | null;
   // Why one that's there isn't drawn
   beamFloorFault: string | null;
-  notes: ValidationError[];
+  notes: CheckedFinding[];
   // Where a cell's value is in the response, and the value as sent. Null where nothing was sent
   cellAt: (parameterId: string, frame: number, cell: number) => SectionCell | null;
 }
@@ -543,8 +544,8 @@ function readSection(json: unknown, requestUrl: string | undefined): SectionResu
   // set"), which these don't check: they say whether the path reaches each vertex, which a server may rightly not where
   // its data ends ----
 
-  const notes: ValidationError[] = [];
-  const note = (message: string, path: string, rule?: ValidationError['rule']) => notes.push({ message, path, severity: 'info', ...(rule ? { rule } : {}) });
+  const notes: CheckedFinding[] = [];
+  const note = (check: CheckId, message: string, path: string, rule?: ValidationError['rule']) => notes.push({ check, message, path, severity: 'info', ...(rule ? { rule } : {}) });
 
   // Waypoints: the request's vertices, found in order among the positions, within 0.6 of their usual spacing. Looser,
   // and the closed path's dropped vertex was "found" among the positions on the way back
@@ -552,7 +553,7 @@ function readSection(json: unknown, requestUrl: string | undefined): SectionResu
   // Coverages that don't share their positions are read as parts of the path, which only a MULTILINESTRING asks for
   if (partList.length > Math.max(1, lines.length)) {
     const [firstPart, second] = partList;
-    note(`The coverages don't share their positions: coverage ${second.coverage + 1}'s differ from coverage ${firstPart.coverage + 1}'s, so the path is read in ${plural(partList.length, 'part')}`, placeOf(second.start));
+    note('coverage.section-parts', `The coverages don't share their positions: coverage ${second.coverage + 1}'s differ from coverage ${firstPart.coverage + 1}'s, so the path is read in ${plural(partList.length, 'part')}`, placeOf(second.start));
   }
   const waypoints: Waypoint[] = lines.flatMap((line, l) => line.map(([lon, lat]) => ({ label: '', line: l, lon, lat, col: null, km: null })));
   waypoints.forEach((waypoint, i) => (waypoint.label = waypointLetter(i)));
@@ -575,7 +576,7 @@ function readSection(json: unknown, requestUrl: string | undefined): SectionResu
             vertex.col = end;
             after = end;
           } else {
-            note(`${said(i === 0 ? 'starts' : 'ends', l)} ${kmText(off)} km from ${whose(i === 0 ? 'first' : 'last', l)}`, placeOf(end));
+            note('coverage.section-ends', `${said(i === 0 ? 'starts' : 'ends', l)} ${kmText(off)} km from ${whose(i === 0 ? 'first' : 'last', l)}`, placeOf(end));
           }
           return;
         }
@@ -592,7 +593,7 @@ function readSection(json: unknown, requestUrl: string | undefined): SectionResu
           vertex.col = best;
           after = best;
         } else {
-          note(`Vertex ${vertex.label} isn't among the positions: the nearest is ${kmText(bestKm)} km from it`, placeOf(best));
+          note('coverage.section-vertex', `Vertex ${vertex.label} isn't among the positions: the nearest is ${kmText(bestKm)} km from it`, placeOf(best));
         }
       });
     }
@@ -625,13 +626,13 @@ function readSection(json: unknown, requestUrl: string | undefined): SectionResu
     const usual = rest.length === 0 ? '' : `, where the rest are ${span(rest)}`;
     const others = stretches.length - 1;
     const more = others > 0 ? `, and ${count(others)} more ${one(others, 'stretch is', 'stretches are')} like it` : '';
-    note(`Positions ${from} ${to - from === 1 ? 'and' : 'to'} ${to} are ${apart} km apart${usual}${more}`, placeOf(gaps[a].col - 1));
+    note('coverage.section-gap', `Positions ${from} ${to - from === 1 ? 'and' : 'to'} ${to} are ${apart} km apart${usual}${more}`, placeOf(gaps[a].col - 1));
   }
 
   if (repeats.length > 0) {
     const [{ col, path }] = repeats;
     const others = repeats.length - 1;
-    note(`Position ${col + 1} repeats position ${col}${others > 0 ? `, and ${plural(others, 'more position')} ${one(others, 'repeats the one before it', 'repeat the one before them')}` : ''}`, path);
+    note('coverage.section-repeat', `Position ${col + 1} repeats position ${col}${others > 0 ? `, and ${plural(others, 'more position')} ${one(others, 'repeats the one before it', 'repeat the one before them')}` : ''}`, path);
   }
 
   // Levels: what was asked for and not sent, or none of it, where the response's z is another axis
@@ -663,11 +664,11 @@ function readSection(json: unknown, requestUrl: string | undefined): SectionResu
     ? `${coverages[0].where}/domain/axes/z/values`
     : isCollection ? '/coverages' : '/domain/axes/composite/values';
   if (notBack.length > 0) {
-    note(`z=${levelsListed(notBack)} ${one(notBack.length, 'was', 'were')} asked for, and ${one(notBack.length, "isn't", "aren't")} in the response`, levelsAt);
+    note('asked.level-missing', `z=${levelsListed(notBack)} ${one(notBack.length, 'was', 'were')} asked for, and ${one(notBack.length, "isn't", "aren't")} in the response`, levelsAt);
   } else if (asked?.kind === 'list' && !asked.values.some(level => sentLevels.has(level))) {
     const span = hasZ ? `, ${formatValue(sent[0])} to ${withUnit(formatValue(sent[sent.length - 1]), unit)}` : '';
     const theirs = hasZ ? "the response's levels" : 'what the response sent, which has no z';
-    note(asked.values.length === 1
+    note('asked.levels-none', asked.values.length === 1
       ? `z=${asked.values[0]} was asked for, and isn't among ${theirs}${span}`
       : `z=${levelsListed(asked.values)} were asked for, and none of them is among ${theirs}${span}`, hasZ ? levelsAt : `${coverages[0].where}/domain/axes`,
     // EDR /req/edr/z-response: "only resources that have a vertical geometry that intersects the vertical information
@@ -677,7 +678,7 @@ function readSection(json: unknown, requestUrl: string | undefined): SectionResu
     [EDR.zResponse, EDR.zIgnored]);
   }
   // Two values for one position, level and time: the server's to fix, since a client can't tell which is meant
-  if (duplicates > 0) notes.push({ message: `${plural(duplicates, 'value')} ${one(duplicates, 'is', 'are')} sent again for a position, level and time already sent. The first is used`, path: firstDuplicate, severity: 'warning' });
+  if (duplicates > 0) notes.push({ check: 'coverage.duplicate-values', message: `${plural(duplicates, 'value')} ${one(duplicates, 'is', 'are')} sent again for a position, level and time already sent. The first is used`, path: firstDuplicate, severity: 'warning' });
 
   // A parameter null all along some levels, as FMI's windspeedms is at 50 and 200 hPa. Only a few levels: on most of
   // them it's the response's nulls, which the summary counts
@@ -702,7 +703,7 @@ function readSection(json: unknown, requestUrl: string | undefined): SectionResu
         }
       }
       if (empty.length > 0 && empty.length < sent.length / 3) {
-        note(`${parameter.id} is null at every position on ${plural(empty.length, 'level')}: ${levelsListed(empty)}${unit ? ` ${unit}` : ''}`, path);
+        note('coverage.parameter-null-levels', `${parameter.id} is null at every position on ${plural(empty.length, 'level')}: ${levelsListed(empty)}${unit ? ` ${unit}` : ''}`, path);
       }
     }
   }

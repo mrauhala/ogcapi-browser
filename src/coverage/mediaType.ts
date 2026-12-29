@@ -1,4 +1,4 @@
-import type { ValidationError } from '../types/api';
+import type { CheckedFinding } from '../types/api';
 import { COVJSON, EDR, EDR12 } from '../standards';
 
 // What the Content-Type says of a CoverageJSON response, against CoverageJSON 10: "The CoverageJSON media type SHALL be
@@ -40,14 +40,15 @@ function firstAtUrl(json: unknown): { path: string; what: string } | null {
   return null;
 }
 
-export function mediaTypeFindings(contentType: string, json: unknown): ValidationError[] {
+export function mediaTypeFindings(contentType: string, json: unknown): CheckedFinding[] {
   const { type, profiles } = readContentType(contentType);
-  const findings: ValidationError[] = [];
+  const findings: CheckedFinding[] = [];
   if (type === COVJSON_TYPE) {
     // EDR 1.1's /definition names the other type, so the pass cites only 1.2's
-    findings.push({ severity: 'pass', message: `Content-Type is ${COVJSON_TYPE}`, rule: [COVJSON.mediaType, { edr: { '1.2': EDR12.covjsonDefinition } }] });
+    findings.push({ check: 'response.media-type', severity: 'pass', message: `Content-Type is ${COVJSON_TYPE}`, rule: [COVJSON.mediaType, { edr: { '1.2': EDR12.covjsonDefinition } }] });
   } else if (type === EDR_1_1_TYPE) {
     findings.push({
+      check: 'response.media-type',
       // Where the standards differ: CoverageJSON, EDR's /definition, and 1.2's /content A, which still names this type
       severity: 'info', rule: [COVJSON.mediaType, EDR.covjsonDefinition, { edr: { '1.2': EDR12.covjsonContentA } }],
       message: `Content-Type is ${EDR_1_1_TYPE}. That's EDR 1.1's, and CoverageJSON's before OGC. CoverageJSON 1.0 and EDR 1.2 have ${COVJSON_TYPE}, so the standards differ`,
@@ -57,15 +58,15 @@ export function mediaTypeFindings(contentType: string, json: unknown): Validatio
     // which one response sent as another type doesn't show it lacks: the server's to fix, an issue rather than an error,
     // as for a locations list's GeoJSON
     const sent = type ? `Content-Type is ${type}` : 'The response has no Content-Type';
-    findings.push({ severity: 'warning', message: `${sent}. CoverageJSON's is ${COVJSON_TYPE}`, rule: [COVJSON.mediaType, EDR.covjsonDefinition] });
+    findings.push({ check: 'response.media-type', severity: 'warning', message: `${sent}. CoverageJSON's is ${COVJSON_TYPE}`, rule: [COVJSON.mediaType, EDR.covjsonDefinition] });
   }
   if (profiles.includes(STANDALONE)) {
     // The profile "asserts" that every domain and range is embedded, with no SHALL or MUST of its own: a header that
     // says what the body doesn't do is the server's to fix, an issue
     const atUrl = firstAtUrl(json);
     findings.push(atUrl
-      ? { severity: 'warning', message: `The profile says every domain and range is in the response, but ${atUrl.what} is at a URL`, path: atUrl.path, rule: COVJSON.standalone }
-      : { severity: 'pass', message: 'Every domain and range is in the response, as its profile says', rule: COVJSON.standalone });
+      ? { check: 'response.standalone-profile', severity: 'warning', message: `The profile says every domain and range is in the response, but ${atUrl.what} is at a URL`, path: atUrl.path, rule: COVJSON.standalone }
+      : { check: 'response.standalone-profile', severity: 'pass', message: 'Every domain and range is in the response, as its profile says', rule: COVJSON.standalone });
   }
   return findings;
 }

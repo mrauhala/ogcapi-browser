@@ -3,6 +3,7 @@ import fixture from './__fixtures__/meteocore-map-checks.json';
 import type { Citation, Collection, Rule, ValidationError } from '../types/api';
 import type { ResponseHeader } from '../api/sendRequest';
 import type { ResolvedParam } from '../validation/openapi/operationIndex';
+import { CHECK_IDS } from '../validation/checks';
 import { apiDocsParams, type ApiDocsParam } from './declared';
 import { readImageBytes, type ImageBytes } from './mapResponse';
 import { mapCheckContext, mapFindings, mentions, refusalsAsked, serverMessage, type MapFindings, type MapFindingsInput } from './mapFindings';
@@ -638,5 +639,51 @@ describe('refusalsAsked', () => {
     // Of a collection not known, nothing says which CRSs it has
     expect(whats(`${bare}?crs=http://www.opengis.net/def/crs/EPSG/0/2393`, { collection: null })).toEqual([]);
     expect(whats(`${bare}?foo=1`, { apiDocs: null })).toEqual([]);
+  });
+});
+
+describe('the checks of a map response', () => {
+  // Every response of the fixture as sent, and as a server might change it: no headers, odd ones, another status, a format
+  // asked by Accept, and an API whose conformance and definition aren't known
+  const changes: Change[] = [
+    {},
+    { status: 204, image: null, body: null },
+    { status: 406, image: null, accept: 'image/gif' },
+    { status: 406, image: null, accept: 'image/jpeg', conformsTo: null, apiDocs: null },
+    { status: 500, image: null },
+    { status: 404, image: null, body: '{"detail":"nothing"}' },
+    { conformsTo: null, apiDocs: null },
+    { conformsTo: GENERAL },
+    { conformsTo: CORS, headers: { 'access-control-expose-headers': '*' } },
+    { accept: 'image/jpeg' },
+    { accept: 'image/png' },
+    { image: null, body: '<html>', headers: { 'content-type': 'text/html' } },
+    { headers: { 'content-crs': null, 'content-bbox': null, 'content-datetime': null } },
+    { headers: { 'content-crs': null, 'content-bbox': null, 'content-datetime': null, 'access-control-expose-headers': '*' } },
+    { headers: { 'content-crs': 'EPSG:4326', 'content-bbox': '1,2,3', 'content-datetime': 'tomorrow' } },
+    { headers: { 'content-bbox': '100,0,110,10', 'content-datetime': '2020-01-01T00:00:00Z' } },
+    { headers: { 'content-bbox': '10,20,30,40', 'content-crs': M4326 } },
+    { headers: { 'content-bbox': null, 'access-control-expose-headers': 'Content-Crs' } },
+    { url: 'https://meteocore.app.meteo.fi/collections/fmi-radar-composite-dbz/map?f=image/jpeg&width=0&bbox=1,2,3,4&center=5,6&scale-denominator=1000' },
+  ];
+
+  it('gives every finding it makes an id in the table, in the map, the request and the browser lists', () => {
+    const seen = new Set<string>();
+    for (const name of Object.keys(fixture.responses) as Name[]) {
+      for (const change of changes) {
+        const found = run(name, change);
+        for (const finding of [...found.map, ...found.request, ...found.browser]) {
+          expect(CHECK_IDS.has(finding.check!), `${finding.check} for "${finding.message}"`).toBe(true);
+          seen.add(finding.check!);
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThan(25);
+  });
+
+  it('keeps one refusal apart from another by what it refused, where nothing in the response says', () => {
+    const found = run('bboxCenter').map.filter(finding => finding.check === 'map.refusal');
+    expect(found.length).toBeGreaterThan(0);
+    for (const finding of found) expect(finding.member).toBeTruthy();
   });
 });
