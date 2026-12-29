@@ -310,29 +310,31 @@ collection, form, drawn geometry, GeoJSON layers, validation results and the res
 Response pane. Layers added from a Maps collection stay on the map until you remove them in the layer
 manager.
 
-If a request fails, the application keeps what it got and reports the failure in the API pane and
-the validation results. For the landing page:
+If a request fails, the application keeps what it got and reports the failure in the API's checks
+([9.5](#95-validating-the-service)). A failed landing page or collections request is also reported
+where the collections list would be, in the same words. For the landing page:
 
 | Failure | Reported as |
 |---|---|
-| The API does not allow cross-origin requests | **CORS Error**, an issue, with possible solutions |
-| No connection | **Connection Failed**, a note. A browser cannot tell a CORS failure from a server that is down, and the cause may be your network or the address. |
-| HTTP 404 | **Not Found**, an error |
-| HTTP 401 or 403 | **Authentication Error**, a note: check the service's credentials |
+| The API does not allow cross-origin requests | **CORS error**, an issue |
+| No connection | **Connection failed**, a note. A browser cannot tell a CORS failure from a server that is down, and the cause may be your network or the address. |
+| HTTP 404 | **Not found**, an error |
+| HTTP 401 or 403 | **Authentication error**, a note: check the service's credentials |
 | Any other failure | **Error**, an error, with the message |
 
 A failure of the collections request is reported the same way, with titles such as **Collections
-CORS Error**, **Collections Not Found** and **Collections Unreachable**. Once the landing page has
-answered, a link that gets no connection is the server's to fix: an issue, not a note.
+CORS error**, **Collections not found** and **Collections unreachable**. Once the landing page has
+answered, a link that gets no connection is the server's to fix: an issue, not a note. A collections
+response without a `collections` array is reported as **No collections list**.
 
-A failed conformance request (**Conformance CORS Error**, **Conformance Not Found**, **Conformance
-Unreachable**) does not stop the load: the collections are still listed.
+A failed conformance request (**Conformance CORS error**, **Conformance not found**, **Conformance
+unreachable**) does not stop the load: the collections are still listed.
 
 ## 5. Exploring an API
 
 ### 5.1 The API pane
 
-<img src="images/manual/api-pane.webp" alt="The API pane for MeteoCore EDR: the service selector, the resource strip, the landing page information, conformance classes, service links, validation status and the first collections" width="360">
+<img src="images/manual/api-pane.webp" alt="The API pane for MeteoCore EDR: the service selector, the resource strip, the landing page information, conformance classes, service links and the first collections" width="360">
 
 *Figure 5. The API pane for MeteoCore EDR.*
 
@@ -340,7 +342,7 @@ From top to bottom, the API pane has:
 
 1. **OGC API Service**, **API URL**, **Reload** and **View API docs**.
 2. The resource strip.
-3. The service information: landing page, conformance classes, service links and schema validation.
+3. The service information: landing page, conformance classes and service links.
 4. The collections list.
 
 ### 5.2 The resource strip
@@ -366,10 +368,10 @@ Click a button to open the resource's response in the Response pane, with its fi
 - **Conformance Classes (N):** the declared OGC API conformance classes, with readable names. Hover a
   class for its URI. Click a class to read its page in the standard, in a new tab.
 - **Service Links (N):** the landing page's links, with their relation, media type and URL.
-- **Schema Validation Status:** the result of the schema validation of the landing page, conformance
-  and collections. The header shows **N issues**, or **Skipped** when no schema could be loaded.
-  Open it for each section's result and the schemas used; **Show details** lists the differences
-  found.
+
+What was found checking the API, and the schemas it was checked against, are in its checks: the
+shield in the top bar ([9.5](#95-validating-the-service)). When the landing page says nothing of
+the API, as after a failed load, the service information is left out.
 
 ### 5.4 API docs
 
@@ -378,8 +380,10 @@ Swagger UI, where you can read every operation, its parameters and its responses
 
 ### 5.5 The collections list
 
-The line above the list says how many collections were found. Alerts above it report problems with
-the conformance or collections links, such as **Unknown Conformance Class**.
+The line above the list says how many collections were found. When the load failed, it says why
+instead, in the words the API's checks use, such as **Not found** with the URL that answered 404, or
+**No collections list**. Other findings about the landing page, its links, conformance and the
+collections are in the checks ([9.5](#95-validating-the-service)).
 
 Each row shows:
 
@@ -1025,7 +1029,7 @@ Features items, Records, STAC and IWXXM responses are not checked in the Respons
 
 ### 9.5 Validating the service
 
-<img src="images/manual/validation.webp" alt="The checks of FMI Open Data: 10 causes from 1,922 findings, and a cause open with what was found and expected, its collections, its first places, Show all 131 places and Open in Raw" width="380">
+<img src="images/manual/validation.webp" alt="The checks of FMI Open Data: 10 causes from 1,922 findings, a cause open with what was found and expected, its collections and its first places, and under the list what the API was checked against" width="380">
 
 *Figure 18. The checks of FMI's EDR API, with one cause open.*
 
@@ -1042,7 +1046,10 @@ JSON schemas of the standards it declares:
 | `ogcapi-records-1/1.0/conf/core` | Records Part 1 |
 | `ogcapi-maps-1/1.0/conf/core` | Maps Part 1 |
 
-When no class matches, the EDR 1.1 schemas are used, and the results say that EDR 1.1 was assumed.
+When no class matches, the EDR 1.1 schemas are used, and the checks say that EDR 1.1 was assumed.
+When no schema can be loaded, the landing page, conformance and collections are **not checked**, and
+the checks say **Not checked: the app couldn't load its schemas. Reload to try again.** under **The
+app's**.
 
 A collection in the collections response is checked only with the schemas of the standard it is
 served under, as in its **Show validation**. On an API that declares EDR and Maps, a Maps collection
@@ -1051,7 +1058,7 @@ also checked with the Features schemas, and every collection with Common Part 2'
 served under none of the standards the API declares is checked with every schema, as before, and so
 is the rest of the response, such as its links. An assumed EDR 1.1 checks every collection.
 A conformance class that the application cannot read, under a standard it checks, is an issue:
-**Unknown Conformance Class**. Examples are a class with a patch version, such as `1.0.1`, or with
+**Unknown conformance class**. Examples are a class with a patch version, such as `1.0.1`, or with
 `/req/` in place of `/conf/`. A well-formed class of a version the application does not know yet is
 marked **the app's**, since the application may be the one behind. Either finding says what was
 left unchecked.
@@ -1085,6 +1092,15 @@ in one way, at one kind of place. The same fault in 131 places in 22 collections
   folded in** that findings saying only that another form the schema allows failed too were counted
   with it. The notes are folded under **N notes**. The app's own faults are listed apart under
   **The app's**. After 50 rows, **Show N more causes** lists the rest.
+- At the bottom, **Checked against …** says what the API was checked against: the schemas of the
+  standards it declares, its API definition's OpenAPI version, and the API definition against the
+  collections. For FMI: **Checked against EDR 1.2 and EDR 1.0 (1.0.1 corrigendum), Common 1 and
+  Common 2 (not yet published); OpenAPI 3.1; the API definition against the collections.** Where
+  the EDR 1.1 schemas were assumed, it says **Checked against EDR 1.1, assumed: the API declares no
+  class the app knows**.
+
+When a load fails, its cause is also said where the collections list would be, in the same words as
+its row here.
 
 A cause cites only the standards the API declares. An OpenAPI document checked for EDR, Common Part 1
 and Features Part 1 cites those of them the API declares. Where the API declares none of them, the
@@ -1135,7 +1151,7 @@ Common findings and what to do:
 | CORS error | Send `Access-Control-Allow-Origin`, and `Access-Control-Expose-Headers` for the headers a client needs to read. |
 | Content-Type is not `application/vnd.cov+json` | Send CoverageJSON with the media type the standard gives. |
 | A parameter has no unit | Give every parameter a unit, with a UCUM symbol where one exists. |
-| Unknown Conformance Class | Declare the class exactly as the standard writes it: `…/spec/{standard}/{major.minor}/conf/{class}`. |
+| Unknown conformance class | Declare the class exactly as the standard writes it: `…/spec/{standard}/{major.minor}/conf/{class}`. |
 | Times outside the collection's extent | Make the extent cover the data, or the data fit the extent. |
 | No datetime was asked for. The server sent N times | A note: check that the default is what you intend. |
 
@@ -1200,17 +1216,17 @@ In search: `↑`, `↓` to move, `Enter` to choose, `Tab` to change tabs, `Esc` 
 
 | Problem | Cause | What to do |
 |---|---|---|
-| **CORS Error**, or **CORS blocked** | The API does not allow requests from other sites. | Ask the API's provider to send `Access-Control-Allow-Origin`. See [4.4](#44-local-and-private-apis). |
-| **Connection Failed**, or **Network error** | The API is down, unreachable, or blocking CORS. A browser cannot tell these apart. | Open the URL in a browser tab. Check the VPN or network. |
+| **CORS error**, or **CORS blocked** | The API does not allow requests from other sites. | Ask the API's provider to send `Access-Control-Allow-Origin`. See [4.4](#44-local-and-private-apis). |
+| **Connection failed**, or **Network error** | The API is down, unreachable, or blocking CORS. A browser cannot tell these apart. | Open the URL in a browser tab. Check the VPN or network. |
 | An `http://` API does not load from the online application | The browser blocks plain HTTP from an HTTPS page. | Use `localhost`, or run the application with npx or Docker. |
 | Chrome asks to access devices on your local network | Chrome's local network permission. | Allow it. |
-| **Authentication Error**, or **Authentication failed** | Missing or wrong credentials. | Add or check the custom service's credentials ([4.3](#43-custom-services-and-authentication)). |
+| **Authentication error**, or **Authentication failed** | Missing or wrong credentials. | Add or check the custom service's credentials ([4.3](#43-custom-services-and-authentication)). |
 | **Too many requests (429)** | The server limits the rate of requests. | Wait, then **Try again**. |
 | Clicks on the map add no point | The click is outside the collection's spatial extent, or the collection has none. | Click inside the dashed extent. |
 | **Send** is orange | The form has missing values or errors. | Read the tooltip, or the line under the query row. You can still send. |
 | **The form can't read this. It's sent as typed** | The URL has a value the form cannot hold. | Nothing, if it is intended. |
-| **Schema Validation Status: Skipped** | No schema could be loaded. | Reload the page. If it persists, report an issue. |
-| **Unknown Conformance Class** | A declared class has a typo, a patch version or `/req/` in place of `/conf/`. | Fix the class URI in the server's conformance document. |
+| **Not checked: the app couldn't load its schemas** | No schema could be loaded. | Press **Reload**. If it persists, report an issue. |
+| **Unknown conformance class** | A declared class has a typo, a patch version or `/req/` in place of `/conf/`. | Fix the class URI in the server's conformance document. |
 | A finding marked **the app's** | A fault in the application. | Report an issue from the settings drawer. |
 | The picture of cells looks upside down | The server may write its rows in another order than its axes say. | Compare with **Try it**, **Flipped N–S**, and **Check with position**. |
 
