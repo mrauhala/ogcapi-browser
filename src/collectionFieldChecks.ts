@@ -379,9 +379,18 @@ export function collectionFieldFindings(collection: Collection, conformsTo: read
   ];
 }
 
+// What a collection's own document's causes count of what its field checks found: all but what one of the document's
+// schema findings reports already, whose cause counts it, as the load counts an entry's
+export function countedFieldFindings(collection: Collection, conformsTo: readonly string[] | null, version: CitedEdr['version'], schemaFindings: readonly ValidationError[]): CheckedFinding[] {
+  const line = (check: string | undefined, title: string | undefined) => `${check ?? ''}\u0000${title ?? ''}`;
+  const reported = new Set(fieldsFound(collection, conformsTo, version).found.filter(found => reportedBy(found, schemaFindings).length > 0).map(found => line(found.check, found.title)));
+  return collectionFieldFindings(collection, conformsTo, version).filter(finding => finding.field === undefined || !reported.has(line(finding.check, finding.field)));
+}
+
 // The schema findings that report what a field check found wrong, of the same collection: what it's about missing, where
 // it isn't given, or wrong at it or within it, where it is. Only a problem reports it, as a note says nothing's wrong.
-// Their pointers are within the collection, or within its entry in the list
+// Their pointers are within the collection, or within its entry in the list. The collection's own root, which its own
+// document's findings call root, is the empty pointer
 const REPORTS_MISSING: ReadonlySet<string> = new Set(['schema.required', 'schema.dependentRequired', 'schema.dependencies']);
 export function reportedBy(found: FieldFound, findings: readonly ValidationError[]): ValidationError[] {
   if (found.severity === 'pass') return [];
@@ -390,7 +399,7 @@ export function reportedBy(found: FieldFound, findings: readonly ValidationError
   const last = found.at.slice(cut + 1);
   return findings.filter(finding => {
     if (!isProblem(finding) || finding.check?.startsWith('fields.')) return false;
-    const path = (finding.path ?? '').replace(IN_ENTRY, '');
+    const path = (finding.path === 'root' ? '' : finding.path ?? '').replace(IN_ENTRY, '');
     if (path === parent && finding.member === last && finding.check !== undefined && REPORTS_MISSING.has(finding.check)) return true;
     return path === found.at || (found.given && path.startsWith(`${found.at}/`));
   });

@@ -31,8 +31,8 @@ const MONO = { fontFamily: 'monospace', fontSize: '0.75rem', lineHeight: '18px' 
 const TOGGLE = { height: 26, px: 1, py: 0, textTransform: 'none', fontSize: '0.75rem' } as const;
 const SMALL_TOGGLE = { '& .MuiToggleButton-root': TOGGLE };
 const NOTE_ICONS = {
-  warn: <WarningAmberIcon fontSize="small" color="warning" aria-label="Worth a look" />,
-  error: <ErrorOutlineIcon fontSize="small" color="error" aria-label="Wrong" />,
+  warn: <WarningAmberIcon fontSize="small" color="warning" aria-label="Issue" />,
+  error: <ErrorOutlineIcon fontSize="small" color="error" aria-label="Error" />,
   info: <InfoOutlinedIcon fontSize="small" color="action" aria-label="Note" />,
 };
 

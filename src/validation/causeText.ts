@@ -42,9 +42,10 @@ function allowedWords(finding: ValidationError): string | null {
 }
 
 // Where a member is missing, in words, by the last member its generalised place names: " in variables" of
-// /data_queries/*/link/variables. Nothing where it's the document or the entry itself
+// /data_queries/*/link/variables. Nothing where it's the document or the entry itself, in /collections as a response
+// has it too (/collections/*)
 function missingIn(where: string): string {
-  const named = where.split('/').filter(segment => segment !== '' && segment !== '*');
+  const named = where.replace(/^\/collections\/\*(?=\/|$)/, '').split('/').filter(segment => segment !== '' && segment !== '*');
   return named.length > 0 ? ` in ${named[named.length - 1].replace(/~1/g, '/').replace(/~0/g, '~')}` : '';
 }
 
@@ -146,7 +147,8 @@ export function causePlaces(cause: Cause): string {
   }
   const inCollections = `${collections.toLocaleString('en')} collections`;
   if (count === collections) return inCollections;
-  if (cause.document === 'collectionEntry') {
+  // In the entries of /collections, at load or sent
+  if (cause.document === 'collectionEntry' || cause.document === 'response') {
     for (const [under, name] of NAMED) {
       if (!under.test(cause.where)) continue;
       const keys = new Set(cause.places.map(place => under.exec(place.path ?? '')?.[1]).filter(key => key !== undefined));

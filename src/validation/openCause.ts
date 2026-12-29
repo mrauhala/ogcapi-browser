@@ -82,11 +82,16 @@ export function placeFindings(cause: Cause): ValidationError[] {
   });
 }
 
-// What opens a cause's document in Raw, its places marked, at the place asked for or else its first
-export function rawDetail(cause: Cause, source: CauseSource, at?: Place) {
+// A cause's places as Raw marks them, and where it opens: at the place asked for, or else at its first
+export function rawPlaces(cause: Cause, at?: Place): { errors: ValidationError[]; scrollToPath?: string } {
   const errors = placeFindings(cause);
   const scrollToPath = at?.path ?? errors[0]?.path;
-  return { ...source, errors, ...(scrollToPath !== undefined ? { scrollToPath } : {}), tab: 'raw' as const };
+  return { errors, ...(scrollToPath !== undefined ? { scrollToPath } : {}) };
+}
+
+// What opens a cause's document in Raw, its places marked, at the place asked for or else its first
+export function rawDetail(cause: Cause, source: CauseSource, at?: Place) {
+  return { ...source, ...rawPlaces(cause, at), tab: 'raw' as const };
 }
 
 export function openInRaw(cause: Cause, source: CauseSource, at?: Place) {

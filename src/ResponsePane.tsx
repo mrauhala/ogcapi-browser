@@ -51,7 +51,7 @@ import { askedFormatFindings } from './requestFit/formatFit';
 import { askedParameterFindings } from './requestFit/parameterFit';
 import { isEdrGeojsonSchema } from './validation/locationsValidator';
 import { schemaRuleOf } from './QueryResultValidator';
-import { collectionFieldFindings } from './collectionFieldChecks';
+import { collectionFieldFindings, countedFieldFindings } from './collectionFieldChecks';
 import { apiDocumentOf } from './validation/apiDocument';
 import { agreementFindings, listingEntryOf } from './validation/collectionAgreement';
 import { collectionStandard } from './validation/collectionStandard';
@@ -60,6 +60,10 @@ import { collectionIdOf } from './query/requestLink';
 import { checksCount, responseTabs, shownTab, type ResponseTab } from './responseTabs';
 import type { ResponseDetails } from './api/sendRequest';
 import type { Collection, ValidationError } from './DataRetrievalAPI';
+import type { Place } from './types/api';
+import type { Cause } from './validation/causes';
+import { causeTitle } from './validation/causeText';
+import { rawPlaces } from './validation/openCause';
 import { useContentTypeDetection } from './hooks/useContentTypeDetection';
 import { useXSLTTransform } from './hooks/useXSLTTransform';
 import type { GeoJsonFeature } from './featureRows';
@@ -105,6 +109,8 @@ function jsonOrNull(text: string): unknown {
   }
 }
 
+const NO_FINDINGS: ValidationError[] = [];
+
 const TAB_NAMES: Record<Exclude<ResponseTab, 'checks'>, string> = {
   data: 'Data',
   raw: 'Raw',
@@ -127,7 +133,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   error,
   onRetry,
   url,
-  validationErrors = [],
+  validationErrors = NO_FINDINGS,
   validationSchemaName = null,
   validationSchemaRule = null,
   scrollToPath,
@@ -190,17 +196,20 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   const { version: citedVersion } = useCitedEdr(url);
   const apiDocument = useMemo(() => apiDocumentOf(url, apiUrl), [url, apiUrl]);
   const listing = captured.collections;
-  const documentFindings = useMemo((): ValidationError[] => {
-    if (!answered || apiDocument?.kind !== 'collection' || typeof bodyJson !== 'object' || bodyJson === null || Array.isArray(bodyJson)) return [];
+  // Every field is listed, and its causes count what a schema finding of the document doesn't report already, as the
+  // load counts an entry's
+  const documentFindings = useMemo((): { shown: ValidationError[]; counted: ValidationError[] } => {
+    if (!answered || apiDocument?.kind !== 'collection' || typeof bodyJson !== 'object' || bodyJson === null || Array.isArray(bodyJson)) return { shown: [], counted: [] };
     const collection = bodyJson as Collection;
     const entry = listingEntryOf(listing?.text, apiDocument.id);
-    return [
-      ...collectionFieldFindings(collection, conformsTo, citedVersion),
-      ...(entry === undefined || !listing ? [] : agreementFindings(collection, entry, {
-        id: apiDocument.id, standard: collectionStandard(collection, conformsTo), documentUrl: url, listingUrl: listing.url,
-      })),
-    ];
-  }, [answered, apiDocument, bodyJson, listing, conformsTo, citedVersion, url]);
+    const agreement = entry === undefined || !listing ? [] : agreementFindings(collection, entry, {
+      id: apiDocument.id, standard: collectionStandard(collection, conformsTo), documentUrl: url, listingUrl: listing.url,
+    });
+    return {
+      shown: [...collectionFieldFindings(collection, conformsTo, citedVersion), ...agreement],
+      counted: [...countedFieldFindings(collection, conformsTo, citedVersion, validationErrors), ...agreement],
+    };
+  }, [answered, apiDocument, bodyJson, listing, conformsTo, citedVersion, url, validationErrors]);
   const asked = useMemo((): { format: ValidationError[]; data: ValidationError[] } => {
     if (!answered) return { format: [], data: [] };
     const context = { url, collection: checkedAgainst };
@@ -254,6 +263,16 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
 
   // A line a note in Checks sent the reader to. Not a flagged line: a note isn't a fault in the response
   const [noteLine, setNoteLine] = useState<number | null>(null);
+  // A cause opened from Checks: Raw flags its places, and steps through them, in place of every finding's. Only for the
+  // response it was opened in
+  const [opened, setOpened] = useState<{ data: string | null; findings: ValidationError[]; title: string; places: ValidationError[]; at?: string } | null>(null);
+  const openedHere = opened && opened.data === data && opened.findings === validationErrors ? opened : null;
+  const openCause = useCallback((cause: Cause, at?: Place) => {
+    const { errors: places, scrollToPath: first } = rawPlaces(cause, at);
+    setOpened({ data, findings: validationErrors, title: causeTitle(cause), places, at: first });
+    setNoteLine(null);
+    setPreferredTab('raw');
+  }, [data, validationErrors, setOpened, setNoteLine, setPreferredTab]);
 
   // The map draws what this pane holds, and clears the moment a new request is sent
   const openInRaw = useCallback((pointer: string) => {
@@ -271,21 +290,22 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
 
   const {
     errorLineList, errorLines, gutterRanges,
-    currentErrorIdx, currentError, scrollLine, handlePrevError, handleNextError, goToError,
-  } = useValidationErrorNavigation(validationErrors, formattedData, contentType, scrollToPath, open && tab === 'raw');
+    currentErrorIdx, currentError, scrollLine, handlePrevError, handleNextError,
+  } = useValidationErrorNavigation(openedHere?.places ?? validationErrors, formattedData, contentType, openedHere ? openedHere.at : scrollToPath, open && tab === 'raw');
 
   // Stepping through the flagged lines leaves the note's behind
   useEffect(() => setNoteLine(null), [currentErrorIdx]);
 
-  const flaggedColor = checksCount(errorLineList.flatMap(entry => entry.errors))?.color ?? 'info';
+  const flaggedColor = useMemo(() => checksCount(errorLineList.flatMap(entry => entry.errors))?.color ?? 'info', [errorLineList]);
 
   // What the picture found joins what the summary did. It leaves out what the summary says already: nulls and ranges
   const { reading } = useResponseCells();
   // And whether a locations list names its locations, and the data the parameters asked for
-  const coverageNotes = useMemo(
-    () => [...(coverage?.notes ?? []), ...cellFindings(reading), ...(locations ? locationIdFindings(locations) : []), ...asked.data, ...documentFindings],
-    [coverage, reading, locations, asked, documentFindings],
+  const dataFindings = useMemo(
+    () => [...(coverage?.notes ?? []), ...cellFindings(reading), ...(locations ? locationIdFindings(locations) : []), ...asked.data],
+    [coverage, reading, locations, asked],
   );
+  const coverageNotes = useMemo(() => [...dataFindings, ...documentFindings.shown], [dataFindings, documentFindings]);
   // The media type of what's checked as CoverageJSON, or of a locations list, and the format asked for. Checks is only
   // there with the response's details, and so its Content-Type
   const formatFindings = useMemo(
@@ -296,10 +316,10 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
     ],
     [locations, validationSchemaName, contentType, parsedJson, asked],
   );
-  // A map's findings about the request count for nothing
+  // What the tab counts, by cause: a map's findings about the request count for nothing
   const allFindings = useMemo(
-    () => [...validationErrors, ...formatFindings, ...coverageNotes, ...(mapChecks ? [...mapChecks.findings.map, ...mapChecks.findings.browser] : [])],
-    [validationErrors, formatFindings, coverageNotes, mapChecks],
+    () => [...validationErrors, ...formatFindings, ...dataFindings, ...documentFindings.counted, ...(mapChecks ? [...mapChecks.findings.map, ...mapChecks.findings.browser] : [])],
+    [validationErrors, formatFindings, dataFindings, documentFindings, mapChecks],
   );
   // Only when they're asked for: each is a walk through the whole of the text
   const showingChecks = tab === 'checks';
@@ -426,12 +446,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
             schemaRule={validationSchemaRule ?? schemaRuleOf(validationSchemaName)}
             checkedAs={validationSchemaName ? inheritedDomainType(parsedJson) : null}
             findings={validationErrors}
-            lines={errorLineList}
-            onGoToLine={index => {
-              setNoteLine(null);
-              goToError(index);
-              setPreferredTab('raw');
-            }}
+            onOpenCause={data ? openCause : undefined}
             formatNotes={formatNotes}
             dataNotes={dataNotes}
             collectionId={checkedAgainst ? String(checkedAgainst.id) : null}
@@ -498,7 +513,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
 
         {!isLoading && tab === 'raw' && data && (
           <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            {(errorLineList.length > 0 || tabs.length === 0) && (
+            {(errorLineList.length > 0 || tabs.length === 0 || openedHere) && (
               <Box role="toolbar" aria-label="The response's text" sx={{
                 px: 1,
                 py: 0.25,
@@ -511,7 +526,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
                 alignItems: 'center',
                 gap: 0.5,
               }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0 }}>
                   {errorLineList.length > 0 && (
                     <>
                       <Chip
@@ -548,6 +563,17 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
                           </IconButton>
                         </span>
                       </Tooltip>
+                    </>
+                  )}
+                  {/* The cause whose places are flagged, and the way back to every finding's */}
+                  {openedHere && (
+                    <>
+                      <Typography variant="caption" noWrap title={openedHere.title} sx={{ color: 'text.secondary', minWidth: 0, ml: 0.5 }}>
+                        {openedHere.title}
+                      </Typography>
+                      <Button size="small" onClick={() => setOpened(null)} sx={{ py: 0, minWidth: 0, flexShrink: 0, textTransform: 'none' }}>
+                        All findings
+                      </Button>
                     </>
                   )}
                 </Box>

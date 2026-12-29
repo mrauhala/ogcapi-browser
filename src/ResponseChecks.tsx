@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
@@ -9,15 +9,13 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined';
 import { checksCount } from './responseTabs';
-import { isAppFault } from './validation/severity';
+import { counted, isAppFault, tallyCauses, tallyText, toneOf, type Tally } from './validation/severity';
+import { causesOf, type Cause } from './validation/causes';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
+import { CauseList, CountChip, Folded } from './ValidationPopover';
 import { useCitedEdr } from './hooks/useCitedEdr';
-import { findingMessage, findingPath } from './findingText';
 import type { MapFindings } from './query/mapFindings';
-import type { ValidationError } from './types/api';
-
-// A long list says little more, and every finding is flagged in Raw anyway
-const MOST_SHOWN = 100;
+import type { Citation, Place, ValidationError } from './types/api';
 
 const SEVERITY_ICON = {
   error: <ErrorOutlineIcon fontSize="inherit" color="error" aria-label="Error" />,
@@ -26,7 +24,7 @@ const SEVERITY_ICON = {
   pass: <CheckIcon fontSize="inherit" color="success" aria-label="Passed" />,
 };
 // The app's own notice, such as a schema it couldn't load: not a finding about the server
-const APP_ICON = <BuildOutlinedIcon fontSize="inherit" color="action" aria-label="The app’s own notice" />;
+const APP_ICON = <BuildOutlinedIcon fontSize="inherit" color="action" aria-label="The app’s" />;
 const WORST_FIRST = ['error', 'warning', 'info', 'pass'] as const;
 // A finding about the data, and its line in Raw if it's about something there
 type DataNote = { message: string; field?: string; line?: number; severity?: ValidationError['severity']; source?: ValidationError['source']; rule?: ValidationError['rule'] };
@@ -50,8 +48,8 @@ const Heading = ({ children, sx }: { children: ReactNode; sx?: SxProps<Theme> })
   <Typography component="h3" variant="caption" sx={[{ display: 'block', color: 'text.secondary', fontWeight: 500, mb: 0.5 }, ...(Array.isArray(sx) ? sx : [sx])]}>{children}</Typography>
 );
 
-// The tab's name, with how many of the worst kind of finding there are
-export function ChecksTabLabel({ findings }: { findings: Pick<ValidationError, 'severity'>[] }) {
+// The tab's name, with its causes counted: the errors and issues, or else the notes
+export function ChecksTabLabel({ findings }: { findings: readonly ValidationError[] }) {
   const count = checksCount(findings);
   return (
     // One element, since a tab stacks what's in it
@@ -67,6 +65,7 @@ export function ChecksTabLabel({ findings }: { findings: Pick<ValidationError, '
               px: 0.75,
               borderRadius: 2,
               fontSize: '0.72rem',
+              whiteSpace: 'nowrap',
               backgroundColor: alpha(colour, 0.16),
               color: theme.palette.mode === 'dark' ? lighten(colour, 0.4) : darken(colour, 0.4),
             };
@@ -85,10 +84,11 @@ interface ResponseChecksProps {
   schemaRule?: ValidationError['rule'];
   // The domainType its coverages were checked as, if they inherit the collection's
   checkedAs?: string | null;
+  // What its format was found to have: what its schemas found, or the load found of the document. Listed by cause
   findings: ValidationError[];
-  // Each line with findings on it, in the order Raw steps through them
-  lines: { line: number; errors: ValidationError[] }[];
-  onGoToLine: (lineIndex: number) => void;
+  // Opens Raw with a cause's places marked and stepped through, at the place asked for or else its first. None where
+  // the response has no text for them
+  onOpenCause?: (cause: Cause, at?: Place) => void;
   // What's worth knowing about the format beyond its schema, such as its media type, each where it is in Raw
   formatNotes?: DataNote[];
   // What's worth knowing about the data itself, each where it is in Raw: what's wrong with it, and what's right
@@ -102,9 +102,30 @@ interface ResponseChecksProps {
   map?: { findings: MapFindings; success: boolean } | null;
 }
 
+// A tally in words, as a collection's line says one: its errors and issues, or no faults found, and its notes
+function tallyWords(counts: Tally): string {
+  const notes = counts.notes > 0 ? ` · ${counted(counts.notes, 'note')}` : '';
+  return counts.problems > 0 ? `${tallyText(counts)}${notes}` : `No faults found${notes}`;
+}
+
+const citationKey = (rule: Citation) => JSON.stringify(rule);
+const flat = (rule: ValidationError['rule']): readonly Citation[] => (rule === undefined ? [] : Array.isArray(rule) ? rule : [rule as Citation]);
+
+// Its causes as listed: errors, then issues, and the notes apart. Each without the rules its schema's line cites already
+function listed(causes: readonly Cause[], schemaRule: ValidationError['rule']) {
+  const cited = new Set(flat(schemaRule).map(citationKey));
+  const own = (cause: Cause) => (cited.size === 0 || !cause.rules.some(rule => cited.has(citationKey(rule))) ? cause
+    : { ...cause, rules: cause.rules.filter(rule => !cited.has(citationKey(rule))) });
+  const of = (severity: Cause['severity']) => causes.filter(cause => cause.severity === severity).map(own);
+  return { problems: [...of('error'), ...of('warning')], notes: of('info') };
+}
+
 // What was checked about this response, and what that found
-export default function ResponseChecks({ schemaName, schemaRule, checkedAs, findings, lines, onGoToLine, formatNotes = [], dataNotes = [], onGoToNote, collectionId, url, map }: ResponseChecksProps) {
+export default function ResponseChecks({ schemaName, schemaRule, checkedAs, findings, onOpenCause, formatNotes = [], dataNotes = [], onGoToNote, collectionId, url, map }: ResponseChecksProps) {
   const edr = useCitedEdr(url);
+  // Its format's findings by cause, as the API's checks list theirs: each fault once, with its places in this response
+  const causes = causesOf(findings, 'response');
+  const { problems, notes } = useMemo(() => listed(causes, schemaRule), [causes, schemaRule]);
   // A map's, each under its heading: the response against Maps 1.0, what's about the request and counts for nothing, and
   // what the browser could read
   const mapSections = map ? [
@@ -122,9 +143,9 @@ export default function ResponseChecks({ schemaName, schemaRule, checkedAs, find
 
   // A fault in the app, such as a schema it couldn't load, is said apart and counts for nothing against the server
   const appNotices = findings.filter(isAppFault);
-  const serverFindings = findings.filter(finding => !isAppFault(finding));
-  const count = checksCount(serverFindings);
+  const counts = tallyCauses(causes);
   const hasFormat = Boolean(schemaName) || findings.length > 0 || formatNotes.length > 0;
+  const openerOf = (cause: Cause) => (onOpenCause ? (at?: Place) => onOpenCause(cause, at) : undefined);
   // A field's note leads with the field, as the JSON spells it
   const noteItem = (note: DataNote) => (
     <Item key={`${note.field ?? ''}\u0000${note.message}`} icon={SEVERITY_ICON[note.severity ?? 'info']} line={note.line} onClick={() => note.line !== undefined && onGoToNote?.(note.line)}>
@@ -135,7 +156,7 @@ export default function ResponseChecks({ schemaName, schemaRule, checkedAs, find
   );
   return (
     <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: 2 }}>
-      <EdrVersionNote edr={edr} rules={[schemaRule, ...findings.map(finding => finding.rule), ...formatNotes.map(note => note.rule), ...dataNotes.map(note => note.rule)]} />
+      <EdrVersionNote edr={edr} rules={[schemaRule, ...causes.map(cause => cause.rules), ...formatNotes.map(note => note.rule), ...dataNotes.map(note => note.rule)]} />
       {mapSections.map((section, index) => (
         <Box key={section.heading}>
           <Heading sx={{ mt: index > 0 ? 2 : 0 }}>{section.heading}</Heading>
@@ -147,8 +168,8 @@ export default function ResponseChecks({ schemaName, schemaRule, checkedAs, find
       {hasFormat && <Heading sx={{ mt: mapSections.length ? 2 : 0 }}>The format</Heading>}
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
         {schemaName && (
-          <Item icon={appNotices.length > 0 ? APP_ICON : count ? SEVERITY_ICON[count.color] : <CheckIcon fontSize="inherit" color="success" aria-label="Passed" />}>
-            {schemaName} schema: {appNotices.length > 0 ? 'not checked' : count ? count.label : '0 errors'}
+          <Item icon={appNotices.length > 0 ? APP_ICON : counts.problems > 0 ? SEVERITY_ICON[toneOf(counts) as 'error' | 'warning'] : counts.notes > 0 ? SEVERITY_ICON.info : SEVERITY_ICON.pass}>
+            {schemaName} schema: {appNotices.length > 0 ? 'not checked' : tallyWords(counts)}
             <RuleLinks rule={schemaRule} edr={edr} />
             {checkedAs && (
               <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.75rem' }}>
@@ -166,27 +187,18 @@ export default function ResponseChecks({ schemaName, schemaRule, checkedAs, find
           </Item>
         ))}
         {worstFirst(formatNotes).map(noteItem)}
-        {serverFindings.slice(0, MOST_SHOWN).map((finding, index) => {
-          const lineIndex = lines.findIndex(entry => entry.errors.includes(finding));
-          return (
-            <Item
-              key={index}
-              icon={SEVERITY_ICON[finding.severity ?? 'error']}
-              line={lineIndex >= 0 ? lines[lineIndex].line : undefined}
-              onClick={() => onGoToLine(lineIndex)}
-            >
-              {finding.path && <Box component="span" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'text.secondary', mr: 1 }}>{findingPath(finding)}</Box>}
-              {findingMessage(finding)}
-              {/* Its schema's rule is on the schema's line */}
-              {finding.rule !== schemaRule && <RuleLinks rule={finding.rule} edr={edr} />}
-            </Item>
-          );
-        })}
       </Box>
-      {serverFindings.length > MOST_SHOWN && (
-        <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mt: 1 }}>
-          And {serverFindings.length - MOST_SHOWN} more, flagged in Raw.
-        </Typography>
+      {/* One row per cause, as the API's checks list them, its places in this response; its notes folded. The box's
+          bottom is its last row's */}
+      {(problems.length > 0 || notes.length > 0) && (
+        <Box role="region" aria-label="Causes in this response" sx={{ mt: 1, border: 1, borderBottom: 0, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+          {problems.length > 0 && <CauseList causes={problems} openerOf={openerOf} edr={edr} />}
+          {notes.length > 0 && (
+            <Folded heading={<CountChip count={notes.length} word="note" colour="info" />}>
+              <CauseList causes={notes} openerOf={openerOf} edr={edr} />
+            </Folded>
+          )}
+        </Box>
       )}
       {[
         // A collection's own document: its fields, and against its entry in the list of collections

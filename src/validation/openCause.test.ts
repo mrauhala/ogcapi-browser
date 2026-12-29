@@ -3,7 +3,7 @@ import type { CapturedResponse } from '../api/capture';
 import type { ResponseDetails } from '../api/sendRequest';
 import type { ValidationError } from '../types/api';
 import { causesOf } from './causes';
-import { canOpen, causeSource, placeFindings, rawDetail, type SourceInputs } from './openCause';
+import { canOpen, causeSource, placeFindings, rawDetail, rawPlaces, type SourceInputs } from './openCause';
 import { harvestedFindings, harvestedResult } from './__fixtures__/findings';
 
 const API = 'https://opendata.fmi.fi/edr';
@@ -75,5 +75,13 @@ describe('a cause’s places in Raw', () => {
     expect(first).toMatchObject({ url: source.url, data: source.data, response: source.response, tab: 'raw', scrollToPath: '/collections/0/extent/custom/0/values/0' });
     expect(first.errors).toHaveLength(131);
     expect(rawDetail(values, source, values.places[7]).scrollToPath).toBe(values.places[7].path);
+  });
+
+  it('marks the same places in a response the Response pane holds, as its own causes say them', () => {
+    const response = causesOf(values.findings, 'response')[0];
+    expect(rawPlaces(response)).toEqual({ errors: placeFindings(values), scrollToPath: '/collections/0/extent/custom/0/values/0' });
+    expect(rawPlaces(response, response.places[7]).scrollToPath).toBe(values.places[7].path);
+    // None to open at where no place has a pointer
+    expect(rawPlaces(causesOf([{ message: 'm', path: 'root', check: 'landing.data-link' }], 'response')[0])).toEqual({ errors: [] });
   });
 });

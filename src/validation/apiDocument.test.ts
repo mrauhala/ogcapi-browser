@@ -5,6 +5,9 @@ import SchemaValidator from '../SchemaValidator';
 import { COMMON1, EDR11, EDR12 } from '../standards';
 import { apiDocumentOf, validateApiDocument } from './apiDocument';
 import { appFault, isProblem } from './severity';
+import { causesOf } from './causes';
+import { causePlaces, causeTitle } from './causeText';
+import { recordedCollections } from './__fixtures__/findings';
 // Vedur's (IMO's) EDR 1.1 API, https://api.vedur.is/weather/rodeo, fetched 2026-12-18 with a generic User-Agent:
 // /collections/10min, its parameter_names cut to two and its custom extents' values to three
 import vedur from './__fixtures__/vedur-collection-10min.json';
@@ -99,6 +102,28 @@ describe('validateApiDocument', () => {
     } finally {
       check.mockRestore();
     }
+  });
+
+  it('checks the fields of each entry of /collections as the load does, as the classes the API declares ask', async () => {
+    const { collections, conformsTo } = recordedCollections('fmi');
+    await validator.loadSchemaBasedOnConformance([...conformsTo]);
+    const result = await validateApiDocument({ kind: 'collections' }, JSON.stringify({ collections }), conformsTo);
+    const fields = result.errors!.filter(finding => finding.check?.startsWith('fields.'));
+    // FMI's: 20 collections without a description, and 20 without keywords, each an issue, in its entry
+    const said = causesOf(fields, 'response').map(cause => `${cause.severity} ${causeTitle(cause)}: ${causePlaces(cause)}`);
+    expect(said).toEqual(['warning No description: 20 collections', 'warning No keywords: 20 collections']);
+    expect(fields.every(finding => finding.section === 'Collections' && /^\/collections\/\d+$/.test(finding.path!) && finding.collectionId)).toBe(true);
+    // After the schemas' findings, as the load lists them
+    expect(result.errors!.slice(-fields.length)).toEqual(fields);
+  });
+
+  it('adds no field finding for what the schemas found in an entry, which their cause counts', async () => {
+    const { collections, conformsTo } = recordedCollections('polytope');
+    await validator.loadSchemaBasedOnConformance([...conformsTo]);
+    const result = await validateApiDocument({ kind: 'collections' }, JSON.stringify({ collections }), conformsTo);
+    const outputFormats = causesOf(result.errors, 'response').filter(cause => causeTitle(cause) === 'No output_formats');
+    expect(outputFormats.map(cause => [cause.severity, cause.check, causePlaces(cause)])).toEqual([['error', 'schema.required', '9 collections']]);
+    expect(result.valid).toBe(false);
   });
 
   it('has nothing to check in a body that isn’t JSON', async () => {

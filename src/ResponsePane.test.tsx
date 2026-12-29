@@ -326,8 +326,8 @@ describe('ResponsePane', () => {
     });
 
     it('reads the body whatever its Content-Type, as the format asked for is judged by it', () => {
-      // CoverageJSON as text: f's pass, and the parameter's, where the media type is its own check's
-      expect(sent(`${URL_}&parameter-name=b`, { contentType: 'text/plain' })).toContain('>1 error<');
+      // CoverageJSON as text: f's pass, and the parameter's, where the media type is its own check's, an issue beside it
+      expect(sent(`${URL_}&parameter-name=b`, { contentType: 'text/plain' })).toContain('>1 error · 1 issue<');
     });
 
     it('checks nothing of a failure’s body, nor of an answer with no body', () => {
@@ -366,9 +366,9 @@ describe('ResponsePane', () => {
       const checked = { validationSchemaName: 'GeoJSON FeatureCollection (the API declares GeoJSON, not EDR GeoJSON)' };
       expect(list(checked)).toContain('>1 issue<');
       expect(list({ ...checked, contentType: 'application/geo+json' })).not.toContain('issue<');
-      // With what the schema found, the errors come first
+      // With what the schema found, the errors come first, and the media type's issue beside them
       const errors = [{ path: '/features/0/properties', message: "/features/*/properties: must have required property 'label' (10 of 10 features)", severity: 'error' as const }];
-      expect(list({ ...checked, validationErrors: errors })).toContain('>1 error<');
+      expect(list({ ...checked, validationErrors: errors })).toContain('>1 error · 1 issue<');
     });
 
     it('counts locations a client can’t name in Checks', () => {
@@ -602,8 +602,9 @@ describe('ResponsePane', () => {
 
     it('reads a 200 against Maps 1.0 where the API is another than the one loaded (made up)', () => {
       open.collection = maps.collection as unknown as Collection;
-      // width=0 drawn: an error by Maps 1.0, whichever classes the API declares, which aren't known
-      expect(checksLabel(map({}, MATCH.url.replace('width=478&height=721', 'width=0')))).toBe('Checks 1 error');
+      // width=0 drawn: an error by Maps 1.0, whichever classes the API declares, which aren't known. And the pixels the
+      // server chose, which aren't square, an issue
+      expect(checksLabel(map({}, MATCH.url.replace('width=478&height=721', 'width=0')))).toBe('Checks 1 error · 1 issue');
       open.collection = null;
     });
 
@@ -770,9 +771,22 @@ describe('ResponsePane: a collection’s own document of the loaded API', () => 
     // Its keywords left out, a SHOULD: the issue, beside the note on its link
     withApi(listing(JSON.stringify(vedurListing)), () => {
       expect(sent(vedur)).toContain('>1 issue<');
-      // A title that isn't the list's, which EDR asks to be the same
-      expect(sent({ ...vedur, title: 'Ten minutes' })).toContain('>1 error<');
+      // A title that isn't the list's, which EDR asks to be the same, beside the keywords
+      expect(sent({ ...vedur, title: 'Ten minutes' })).toContain('>1 error · 1 issue<');
       expect(sent({ ...vedur, keywords: ['weather'] })).toContain('>2 notes<');
+    });
+  });
+
+  it('counts a field once where its schema found the fault too, and still lists the field', () => {
+    // No crs: EDR's schema requires it, at the document's root, and its field check finds it missing
+    const { crs: _crs, ...withoutCrs } = vedur;
+    const required = { path: 'root', message: ": must have required property 'crs'", keyword: 'required', check: 'schema.required' as const, member: 'crs', params: { missingProperty: 'crs' }, section: 'Collection', schema: 'OGC API EDR Part 1 v1.1' };
+    withApi(listing(JSON.stringify(vedurListing)), () => {
+      const html = render({ url: DOCUMENT, data: JSON.stringify(withoutCrs, null, 2), contentType: 'application/json', response: JSON_OK, validationErrors: [required], validationSchemaName: 'OGC API EDR Part 1 v1.1' }, DOCUMENT);
+      // The error and the keywords' issue: not crs twice
+      expect(checksLabel(html)).toBe('Checks 1 error · 1 issue');
+      // As the tab counts it without the schema's finding
+      expect(checksLabel(sent(withoutCrs))).toBe('Checks 1 error · 1 issue');
     });
   });
 

@@ -102,6 +102,12 @@ describe('causeTitle', () => {
     expect(missing('description', { path: '/collections/2/data_queries/position/link/variables', ...entry, keyword: 'dependentRequired' })).toBe('No description in variables');
     // Another check's title names its own place
     expect(causeTitle(causeOf({ message: 'Not given.', title: 'No extent.spatial.crs', check: 'fields.extent-spatial', path: '/collections/0/extent/spatial', ...entry }))).toBe('No extent.spatial.crs');
+    // And so in /collections sent, whose places are said whole: an entry is no member the title names
+    const sent = (member: string, path: string) => causeTitle(causesOf([schema('required', { params: { missingProperty: member }, member, path, ...entry })], 'response')[0]);
+    expect(sent('description', '/collections/2')).toBe('No description');
+    expect(sent('description', '/collections/2/data_queries/position/link/variables')).toBe('No description in variables');
+    expect(sent('collections', '')).toBe('No collections');
+    expect(sent('href', '/collections/2/links/0')).toBe('No href in links');
   });
 
   it('lists the values allowed, up to six', () => {

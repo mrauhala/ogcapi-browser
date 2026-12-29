@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checksCount, responseTabs, shownTab } from './responseTabs';
+import type { ValidationError } from './types/api';
 
 const tabs = (hasDataView: boolean, hasImage = false) => responseTabs({ hasResponse: true, hasDataView, hasImage });
 
@@ -45,27 +46,46 @@ describe('shownTab', () => {
 });
 
 describe('checksCount', () => {
+  // Findings of different faults, each with its own place
+  const at = (path: string, severity?: ValidationError['severity'], extra: Partial<ValidationError> = {}): ValidationError => ({ message: `${path}: wrong`, path, ...(severity ? { severity } : {}), ...extra });
+
   it('has nothing to say with no findings', () => {
     expect(checksCount([])).toBeNull();
   });
 
-  it('names and counts each kind', () => {
-    expect(checksCount([{ severity: 'info' }, { severity: 'info' }])).toEqual({ label: '2 notes', color: 'info' });
-    expect(checksCount([{ severity: 'warning' }])).toEqual({ label: '1 issue', color: 'warning' });
-    expect(checksCount([{ severity: 'error' }, { severity: 'error' }])).toEqual({ label: '2 errors', color: 'error' });
+  it('gives the whole tally of errors and issues, coloured by the worst', () => {
+    expect(checksCount([at('/a', 'error'), at('/b', 'warning'), at('/c', 'error'), at('/d', 'info')])).toEqual({ label: '2 errors · 1 issue', color: 'error' });
+    expect(checksCount([at('/b', 'warning'), at('/d', 'info')])).toEqual({ label: '1 issue', color: 'warning' });
+    expect(checksCount([at('/a', 'error'), at('/c', 'error')])).toEqual({ label: '2 errors', color: 'error' });
+  });
+
+  it('gives the notes, in blue, only where there are no errors or issues', () => {
+    expect(checksCount([at('/a', 'info'), at('/b', 'info')])).toEqual({ label: '2 notes', color: 'info' });
+    expect(checksCount([at('/a', 'pass')])).toBeNull();
   });
 
   it('counts a finding without a severity as an error', () => {
-    expect(checksCount([{}])).toEqual({ label: '1 error', color: 'error' });
+    expect(checksCount([at('/a')])).toEqual({ label: '1 error', color: 'error' });
   });
 
   it('counts nothing of a fault in the app itself', () => {
-    expect(checksCount([{ severity: 'info', source: 'app' }])).toBeNull();
-    expect(checksCount([{ source: 'app' }, { severity: 'warning' }])).toEqual({ label: '1 issue', color: 'warning' });
+    expect(checksCount([at('/a', 'info', { source: 'app' })])).toBeNull();
+    expect(checksCount([at('/a', undefined, { source: 'app' }), at('/b', 'warning')])).toEqual({ label: '1 issue', color: 'warning' });
   });
 
-  it('counts only the worst kind, so a note is not called an error', () => {
-    expect(checksCount([{ severity: 'info' }, { severity: 'error' }, { severity: 'warning' }])).toEqual({ label: '1 error', color: 'error' });
-    expect(checksCount([{ severity: 'info' }, { severity: 'warning' }])).toEqual({ label: '1 issue', color: 'warning' });
+  it('counts a fault once, however many places and schemas found it', () => {
+    const type = (path: string, schema: string): ValidationError => ({
+      message: `${path}: must be string,null`, path, keyword: 'type', check: 'schema.type', member: 'number', params: { type: 'string,null' }, data: 180, schema, collectionId: path.split('/')[2],
+    });
+    const findings = [type('/collections/0/extent/custom/0/values/0', 'EDR 1.2'), type('/collections/0/extent/custom/0/values/1', 'EDR 1.2'), type('/collections/3/extent/custom/1/values/0', 'EDR 1.2'), type('/collections/0/extent/custom/0/values/0', 'EDR 1.0')];
+    expect(checksCount(findings)).toEqual({ label: '1 error', color: 'error' });
+  });
+
+  it('counts a member missing from every query type of every entry once, as the load does', () => {
+    const missing = (index: number, type: string): ValidationError => ({
+      message: `/collections/${index}/data_queries/${type}/link/variables: must have required property 'default_output_format'`, path: `/collections/${index}/data_queries/${type}/link/variables`,
+      keyword: 'required', check: 'schema.required', member: 'default_output_format', severity: 'warning', section: 'Collections', collectionId: `c${index}`,
+    });
+    expect(checksCount([missing(0, 'position'), missing(0, 'radius'), missing(1, 'position'), missing(1, 'area')])).toEqual({ label: '1 issue', color: 'warning' });
   });
 });

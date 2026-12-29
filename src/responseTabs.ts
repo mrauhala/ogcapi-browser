@@ -1,5 +1,6 @@
 import type { ValidationError } from './types/api';
-import { isAppFault } from './validation/severity';
+import { causesOf } from './validation/causes';
+import { counted, tallyCauses, tallyText } from './validation/severity';
 
 export type ResponseTab = 'data' | 'raw' | 'headers' | 'sizes' | 'checks';
 
@@ -21,19 +22,11 @@ export function shownTab(preferred: ResponseTab | null, tabs: ResponseTab[]): Re
   return tabs[0] ?? 'raw';
 }
 
-const WORST_FIRST = [
-  { severity: 'error', noun: 'error', color: 'error' },
-  { severity: 'warning', noun: 'issue', color: 'warning' },
-  { severity: 'info', noun: 'note', color: 'info' },
-] as const;
-
-// What the Checks tab says on it: how many of the worst kind of finding there are. The app's own faults aren't the
+// What the Checks tab says on it: the response's causes, counted as everywhere, the errors and issues in the colour of
+// the worst, or else its notes, in blue. Each fault once, however many places it has. The app's own faults aren't the
 // server's, so they aren't counted
-export function checksCount(findings: Pick<ValidationError, 'severity' | 'source'>[]): { label: string; color: 'error' | 'warning' | 'info' } | null {
-  const server = findings.filter(finding => !isAppFault(finding));
-  for (const { severity, noun, color } of WORST_FIRST) {
-    const count = server.filter(finding => (finding.severity ?? 'error') === severity).length;
-    if (count > 0) return { label: `${count} ${noun}${count === 1 ? '' : 's'}`, color };
-  }
-  return null;
+export function checksCount(findings: readonly ValidationError[]): { label: string; color: 'error' | 'warning' | 'info' } | null {
+  const counts = tallyCauses(causesOf(findings, 'response'));
+  if (counts.problems > 0) return { label: tallyText(counts), color: counts.errors > 0 ? 'error' : 'warning' };
+  return counts.notes > 0 ? { label: counted(counts.notes, 'note'), color: 'info' } : null;
 }

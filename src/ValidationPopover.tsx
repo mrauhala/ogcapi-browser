@@ -39,6 +39,7 @@ import { checkedAgainst } from './validation/checkedAgainst';
 import CauseDetails, { type DetailsView } from './validation/CauseDetails';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
 import { documentChecks, type FindingDocument } from './overview/apiResources';
+import type { CitedEdr } from './standards';
 
 const MONOSPACE = { fontFamily: 'monospace', fontSize: '0.72rem' } as const;
 
@@ -138,13 +139,15 @@ export function DocumentRow({ label, state, pressed = false, onClick }: { label:
 // One cause: its kind, its title, where its places are, the rules it rests on, and whether several schemas found it or
 // alternatives were folded into it. Opened, its places. The app's own have none, and don't open. Shown for one
 // collection (here), its places there are said out of all, and listed first
-export function CauseRow({ cause, onOpen, defaultOpen = false, view, here }: {
+export function CauseRow({ cause, onOpen, defaultOpen = false, view, here, edr }: {
   cause: Cause;
   // Opens its document in Raw, its places marked; none where the document can't be opened
   onOpen?: (at?: Place) => void;
   defaultOpen?: boolean;
   view?: DetailsView;
   here?: string;
+  // The EDR version its rules are cited in, where it isn't the loaded API's: a response from another API
+  edr?: CitedEdr;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
@@ -209,7 +212,7 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view, here }: {
         </Typography>
         <Typography variant="caption" component="span" sx={{ gridColumn: narrowOr('3', '3 / 5'), color: 'text.secondary', minWidth: 0, overflowWrap: 'anywhere' }}>
           {parts.flatMap((part, index) => (index > 0 ? [' · ', part] : [part]))}
-          <RuleLinks rule={cause.rules} declared />
+          <RuleLinks rule={cause.rules} declared edr={edr} />
           {also.map((word, index) => <React.Fragment key={word}>{parts.length > 0 || index > 0 ? ' · ' : ''}{word}</React.Fragment>)}
         </Typography>
       </Box>
@@ -223,13 +226,13 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view, here }: {
 }
 
 // Causes as rows, the first so many of them, and the rest on request
-function CauseList({ causes, openerOf }: { causes: readonly Cause[]; openerOf: CauseOpener }) {
+export function CauseList({ causes, openerOf, edr }: { causes: readonly Cause[]; openerOf: CauseOpener; edr?: CitedEdr }) {
   const [all, setAll] = useState(false);
   const shown = all ? causes : causes.slice(0, FIRST_SHOWN);
   return (
     <>
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {shown.map(cause => <CauseRow key={cause.key} cause={cause} onOpen={openerOf(cause)} />)}
+        {shown.map(cause => <CauseRow key={cause.key} cause={cause} onOpen={openerOf(cause)} edr={edr} />)}
       </Box>
       {shown.length < causes.length && (
         <Button size="small" onClick={() => setAll(true)} sx={{ mx: 1.5, my: 0.5 }}>

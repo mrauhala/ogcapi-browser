@@ -3,6 +3,8 @@ import type { ValidationError } from '../types/api';
 import { COMMON1, EDR } from '../standards';
 import { causesOf, MAX_FOUND, MAX_PLACES, type Cause } from './causes';
 import { appFault } from './severity';
+import { causePlaces, causeTitle } from './causeText';
+import { documentChecks } from '../overview/apiResources';
 import { harvestedFindings, type HarvestName } from './__fixtures__/findings';
 
 const count = (causes: readonly Cause[], severity: Cause['severity']) => causes.filter(cause => cause.severity === severity).length;
@@ -300,6 +302,63 @@ describe('causesOf: places', () => {
     const [cause] = causesOf(values.map((data, i) => entry(i, '/crs', { data, rule: i % 2 ? EDR.collectionsSuccessB : [EDR.collectionsSuccessB, { ...COMMON1.notEverything }] })));
     expect(cause.found).toEqual([1, '1', 2, { a: 1 }, null]);
     expect(cause.rules).toEqual([EDR.collectionsSuccessB, COMMON1.notEverything]);
+  });
+});
+
+describe('causesOf within a response', () => {
+  // A cause as both places say it: its kind, title, places in words and in numbers
+  const said = (cause: Cause) => [cause.severity, causeTitle(cause), causePlaces(cause), cause.placeCount, cause.collections.size].join(' | ');
+  // What the load found in one of its documents, as the strip opens it in the Response pane
+  const openedFrom = (name: HarvestName, document: 'collections' | 'openApi' | 'landingPage') => {
+    const harvested = harvestedFindings(name);
+    const load = documentChecks(causesOf(harvested), document).causes;
+    const of = new Set(load.flatMap(cause => cause.findings));
+    return { load, findings: harvested.filter(finding => of.has(finding)) };
+  };
+
+  it.each<[HarvestName, number]>([['fmi', 10], ['geomet', 3], ['knmi', 4], ['polytope', 11], ['meteocore', 1]])(
+    '%s: /collections has the causes the load counts in it, %i, said the same, each the response’s', (name, causes) => {
+      const { load, findings } = openedFrom(name, 'collections');
+      const response = causesOf(findings, 'response');
+      expect(response).toHaveLength(causes);
+      expect(response.map(said)).toEqual(load.map(said));
+      expect(response.every(cause => cause.document === 'response')).toBe(true);
+    },
+  );
+
+  it('folds the query types of every entry into one cause, and says its places whole', () => {
+    const { findings } = openedFrom('fmi', 'collections');
+    const variables = causesOf(findings, 'response').filter(cause => cause.where === '/collections/*/data_queries/*/link/variables');
+    expect(variables.map(cause => cause.member).sort()).toEqual(['crs_details', 'default_output_format', 'description', 'output_formats', 'title']);
+    const missing = one(variables, { member: 'default_output_format' });
+    expect(causePlaces(missing)).toBe('329 places: 7 query types in 47 collections');
+    expect(missing.places[0].path).toMatch(/^\/collections\/\d+\/data_queries\/[a-z]+\/link\/variables$/);
+    // Without the maps of the document it is, a cause per query type
+    const queries = ['position', 'radius'].map(type => entry(0, `/data_queries/${type}/link/variables`, { check: 'schema.required', member: 'title' }));
+    expect(causesOf(queries, 'response').map(cause => cause.where)).toEqual(['/collections/*/data_queries/*/link/variables']);
+    expect(causesOf([...queries, entry(1, '/parameter_names/T/unit'), entry(1, '/parameter_names/P/unit')], 'response')).toHaveLength(2);
+  });
+
+  it('folds an API definition’s paths and components as the load does', () => {
+    for (const name of ['geomet', 'polytope'] as const) {
+      const { load, findings } = openedFrom(name, 'openApi');
+      expect(load.length).toBeGreaterThan(0);
+      expect(causesOf(findings, 'response').map(said)).toEqual(load.map(said));
+    }
+  });
+
+  it('keeps apart what the load keeps apart: the member, the severity, the schemas’ alternatives folded in', () => {
+    const { load, findings } = openedFrom('geomet', 'landingPage');
+    const response = causesOf(findings, 'response');
+    expect(response.map(cause => [cause.where, cause.findings.length, cause.schemas.length, cause.folded])).toEqual(load.map(cause => [cause.where, cause.findings.length, cause.schemas.length, cause.folded]));
+  });
+
+  it('is worked out once per list, apart from the load’s', () => {
+    const { findings } = openedFrom('knmi', 'collections');
+    const response = causesOf(findings, 'response');
+    expect(causesOf(findings, 'response')).toBe(response);
+    expect(causesOf(findings)).not.toBe(response);
+    expect(causesOf(findings).every(cause => cause.document === 'collectionEntry')).toBe(true);
   });
 });
 

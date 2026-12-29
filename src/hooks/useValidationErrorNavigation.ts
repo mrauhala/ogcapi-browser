@@ -76,10 +76,11 @@ export function useValidationErrorNavigation(
   // Navigation state
   const [currentErrorIdx, setCurrentErrorIdx] = useState(0);
 
-  // Reset navigation index when errors change or when initially opened
+  // Reset navigation index when errors change or when initially opened: also where another list starts at the same index,
+  // as another cause's places do
   useEffect(() => {
     setCurrentErrorIdx(initialErrorIdx);
-  }, [initialErrorIdx]);
+  }, [initialErrorIdx, errorLineList]);
 
   const currentError = errorLineList[currentErrorIdx];
 

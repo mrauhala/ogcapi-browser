@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectionFieldFindings, entryFieldFindings, fieldsFound, NOT_CHECKED, reportedBy, type FieldFound } from './collectionFieldChecks';
+import { collectionFieldFindings, countedFieldFindings, entryFieldFindings, fieldsFound, NOT_CHECKED, reportedBy, type FieldFound } from './collectionFieldChecks';
 import { citedEdrOf, citedRules, EDR, FEATURES1 } from './standards';
 import type { Collection, ValidationError } from './types/api';
 import { causesOf } from './validation/causes';
@@ -552,6 +552,43 @@ describe('collectionFieldFindings', () => {
     const found = findings(coverage, FEATURES);
     expect(found[0]).toEqual({ title: 'Served under none of the standards checked', message: NOT_CHECKED, severity: 'info', source: 'fields', check: 'fields.standard' });
     expect(found.slice(1).every(finding => finding.severity === 'pass' || finding.severity === 'info')).toBe(true);
+  });
+});
+
+describe('countedFieldFindings: a collection’s own document, as its causes count its fields', () => {
+  // A schema's finding in the document, as validateCollection gives one: at its root, or within it
+  const schema = (path: string, keyword: string, extra: Partial<ValidationError> = {}): ValidationError => ({
+    message: `${path === 'root' ? '' : path}: ${keyword}`, keyword, check: `schema.${keyword}` as ValidationError['check'], path, section: 'Collection', schema: 'EDR 1.2', ...extra,
+  });
+  const missing = (member: string) => schema('root', 'required', { member, params: { missingProperty: member } });
+  const bare = { id: 'one', title: 't', description: 'd', keywords: [], output_formats: 'CoverageJSON', extent: { spatial: { bbox: [1, 2, 3, 4], crs: 'CRS84' } } } as unknown as Collection;
+  const faults = (found: readonly ValidationError[]) => found.filter(finding => finding.severity !== 'pass').map(finding => finding.field);
+
+  it('counts each field’s fault where no schema finding reports it, and lists every field still', () => {
+    const all = collectionFieldFindings(bare, EDR_1_2, '1.2');
+    expect(faults(all)).toEqual(['links', 'extent.spatial.bbox', 'extent.temporal', 'data_queries', 'crs', 'output_formats', 'parameter_names']);
+    expect(countedFieldFindings(bare, EDR_1_2, '1.2', [])).toEqual(all);
+  });
+
+  it('leaves out what a schema finding reports: a member missing at the document’s root, or wrong at it or within it', () => {
+    const reported = [
+      missing('links'), missing('data_queries'), missing('crs'), missing('parameter_names'),
+      schema('/output_formats', 'type', { member: 'string' }), schema('/extent/spatial/bbox/0', 'type', { member: 'number' }),
+    ];
+    const counted = countedFieldFindings(bare, EDR_1_2, '1.2', reported);
+    expect(faults(counted)).toEqual(['extent.temporal']);
+    // Every pass is kept, and the fields not reported
+    expect(counted.filter(finding => finding.severity === 'pass')).toEqual(collectionFieldFindings(bare, EDR_1_2, '1.2').filter(finding => finding.severity === 'pass'));
+    // A note reports nothing, nor a finding elsewhere
+    expect(faults(countedFieldFindings(bare, EDR_1_2, '1.2', reported.map(finding => ({ ...finding, severity: 'info' }))))).toHaveLength(7);
+    expect(faults(countedFieldFindings(bare, EDR_1_2, '1.2', [schema('/links/0/href', 'type')]))).toHaveLength(7);
+  });
+
+  it('reads the root as the document’s, as validateCollection names it', () => {
+    const line = fieldsFound(bare, EDR_1_2, '1.2').found.find(found => found.check === 'fields.crs')!;
+    expect(reportedBy(line, [missing('crs')])).toHaveLength(1);
+    expect(reportedBy(line, [{ ...missing('crs'), path: '' }])).toHaveLength(1);
+    expect(reportedBy(line, [missing('links')])).toEqual([]);
   });
 });
 

@@ -2,9 +2,11 @@ import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ResponseChecks, { ChecksTabLabel } from './ResponseChecks';
-import { findingMessage, findingPath } from './findingText';
 import type { Collection, ValidationError } from './types/api';
 import { COMMON2_UNPUBLISHED, COVJSON, EDR, EDR12, MAPS1 } from './standards';
+import { documentChecks } from './overview/apiResources';
+import { causesOf } from './validation/causes';
+import { harvestedFindings } from './validation/__fixtures__/findings';
 import type { MapFindings } from './query/mapFindings';
 import { appFault, notChecked } from './validation/severity';
 import { words } from './coverage/cellsTestData';
@@ -23,8 +25,18 @@ const EDR_1_1 = ['http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core'];
 const UNDECLARED = 'The API declares no EDR version; cited against EDR 1.1';
 
 const render = (props: Partial<ComponentProps<typeof ResponseChecks>>) => renderToStaticMarkup(
-  <ResponseChecks schemaName={null} findings={[]} lines={[]} onGoToLine={() => {}} {...props} />,
+  <ResponseChecks schemaName={null} findings={[]} {...props} />,
 );
+
+// What the load found in FMI's /collections, as the strip's Collections cell opens it in the pane: the findings of the
+// document's causes, in the order found
+const fmiCollections = () => {
+  const harvested = harvestedFindings('fmi');
+  const of = new Set(documentChecks(causesOf(harvested), 'collections').causes.flatMap(cause => cause.findings));
+  return harvested.filter(finding => of.has(finding));
+};
+// The rows listed, each as its kind, title and where its places are
+const rows = (html: string) => [...html.matchAll(/<li[^>]*data-severity="([a-z]+)"[^>]*>(.*?)<\/li>/g)].map(([, severity, row]) => `${severity}: ${words(row).replace(/\s+/g, ' ').trim()}`);
 
 const FINDING: ValidationError = { path: '/ranges/t', message: '/ranges/t: must be number', severity: 'error' };
 
@@ -35,71 +47,74 @@ describe('ResponseChecks', () => {
 
   it('says the schema found nothing', () => {
     const html = render({ schemaName: 'CoverageJSON 1.0' });
-    expect(html).toContain('CoverageJSON 1.0 schema: 0 errors');
+    expect(html).toContain('CoverageJSON 1.0 schema: No faults found');
     expect(html).toContain('aria-label="Passed"');
     expect(html).not.toContain('No schema applies');
   });
 
   it('says what the coverages were checked as, when they inherit the collection’s domainType', () => {
     // On the schema's own line, under what it found
-    expect(render({ schemaName: 'CoverageJSON 1.0', checkedAs: 'MultiPoint' })).toMatch(/schema: 0 errors<(?:(?!<li).)*>Each coverage checked as a MultiPoint, the collection&#x27;s domainType, which it inherits<\/span><\/div><\/li>/);
+    expect(render({ schemaName: 'CoverageJSON 1.0', checkedAs: 'MultiPoint' })).toMatch(/schema: No faults found<(?:(?!<li).)*>Each coverage checked as a MultiPoint, the collection&#x27;s domainType, which it inherits<\/span><\/div><\/li>/);
     expect(render({ schemaName: 'CoverageJSON 1.0' })).not.toContain('checked as');
     expect(render({ checkedAs: 'MultiPoint', findings: [FINDING] })).not.toContain('checked as');
   });
 
-  it('lists a finding with where it is, without repeating that in the message', () => {
-    const html = render({ schemaName: 'CoverageJSON 1.0', findings: [FINDING] });
-    expect(html).toContain('>/ranges/t</span>must be number');
+  it('lists a finding as its cause, said in words, where it is and how many places it has, not as the schema words it', () => {
+    const type = (path: string, data: unknown): ValidationError => ({
+      path, message: `${path}: must be number,null`, keyword: 'type', check: 'schema.type', member: typeof data, params: { type: 'number,null' }, data, schema: 'CoverageJSON 1.0', section: 'Query Result',
+    });
+    const html = render({ schemaName: 'CoverageJSON 1.0', findings: [type('/coverages/3/ranges/t/values/2', 'NaN'), type('/coverages/5/ranges/t/values/0', '-')] });
+    expect(rows(html)).toEqual(['error: A string, not a number or null 2 places /coverages/*/ranges/t/values/*']);
     expect(html).toContain('CoverageJSON 1.0 schema: 1 error');
+    expect(html).not.toContain('must be');
     expect(html).not.toContain('aria-label="Passed"');
+    // Opened, it says what was found and where; closed at first
+    expect(html).toContain('aria-expanded="false"');
   });
 
-  it("leaves just the colon out of a finding at the root, which has no path in its message", () => {
-    const html = render({ findings: [{ path: 'root', message: ': must match', severity: 'error' }] });
-    expect(html).toContain('>root</span>must match');
+  it('lists one row per cause in FMI’s /collections, where 1,960 findings were each a row, the first 100 of them', () => {
+    // FMI declares EDR 1.2
+    api.conformsTo = EDR_1_2;
+    const findings = fmiCollections();
+    expect(findings).toHaveLength(1960);
+    const html = render({ schemaName: 'OGC API EDR Part 1 v1.2, OGC API EDR Part 1 v1.0, OGC API Common Part 2: Collections (v1.0)', findings });
+    expect(rows(html)).toEqual([
+      'error: A number, not a string or null 44 places in 22 collections /collections/*/extent/custom/*/interval/*/* EDR 1.2 /req/collections/rc-md-success B, test B.10',
+      'error: A number, not a string or null 131 places in 22 collections /collections/*/extent/custom/*/values/* EDR 1.2 /req/collections/rc-md-success B, test B.10',
+      'warning: No default_output_format in variables 329 places: 7 query types in 47 collections /collections/*/data_queries/*/link/variables EDR 1.2 /req/edr/rc-common-variables D',
+      'warning: No description 20 collections /collections/* · Every Collection within a collections array SHOULD have a description parameter. EDR 1.2 /req/edr/rc-collection-info C, test B.14',
+      'warning: No keywords 20 collections /collections/* · Every Collection within a collections array SHOULD have a keywords parameter. EDR 1.2 /req/edr/rc-collection-info D, test B.14',
+      ...['title', 'description', 'output_formats'].map(member => expect.stringMatching(new RegExp(`^info: No ${member} in variables 329 places: 7 query types in 47 collections`))),
+      expect.stringMatching(/^info: No crs_details in variables 329 places/),
+      expect.stringMatching(/^info: Not a date-time 100 places in 47 collections \/collections\/\*\/extent\/temporal\/values\/\*/),
+    ]);
+    // The notes folded under their count, the rest open to see; and the count on the schema's line as on the tab
+    expect(words(html)).toContain('5 notes');
+    expect(html).toContain('schema: 2 errors · 3 issues · 5 notes');
+    expect(renderToStaticMarkup(<ChecksTabLabel findings={findings} />)).toContain('>2 errors · 3 issues<');
+    expect(html).not.toContain('more, flagged in Raw');
   });
 
-  it('keeps a message that does not start with its path whole', () => {
-    expect(render({ findings: [{ path: '/a', message: 'odd: really', severity: 'info' }] })).toContain('>/a</span>odd: really');
+  it('cites a cause’s own rule, and not again the one its schema’s line cites', () => {
+    api.conformsTo = EDR_1_2;
+    const html = render({ schemaName: 'OGC API EDR Part 1 v1.2', schemaRule: EDR12.collectionsSuccessB, findings: fmiCollections() });
+    // On the schema's line, and on no cause's, though 3 of them rest on it
+    expect(html.split('>EDR 1.2 /req/collections/rc-md-success B, test B.10</a>').length - 1).toBe(1);
+    expect(html.indexOf('>EDR 1.2 /req/collections/rc-md-success B, test B.10</a>')).toBeLessThan(html.search(/<li[^>]*data-severity/));
+    expect(html.split('>EDR 1.2 /req/edr/rc-common-variables D</a>').length - 1).toBe(1);
   });
 
-  // As the locations validator groups them: one per kind, with the first feature's path for its line
-  it('shows a finding grouped over an array’s items once, at the path they share', () => {
-    const grouped: ValidationError = { path: '/features/0/properties', message: "/features/*/properties: must have required property 'label' (10 of 10 features)", severity: 'error' };
-    const html = render({ schemaName: 'EDR 1.0 Locations', findings: [grouped] });
-    expect(html).toContain(">/features/*/properties</span>must have required property &#x27;label&#x27; (10 of 10 features)");
-    expect(html.split('/features/0/properties').length - 1).toBe(0);
-    expect(findingPath(grouped)).toBe('/features/*/properties');
-    expect(findingMessage(grouped)).toBe("must have required property 'label' (10 of 10 features)");
-  });
-
-  it('keeps its own path for a finding whose message starts with another', () => {
-    const elsewhere: ValidationError = { path: '/features/0/properties', message: '/features/*/geometry: must be object', severity: 'error' };
-    expect(findingPath(elsewhere)).toBe('/features/0/properties');
-    expect(findingMessage(elsewhere)).toBe('/features/*/geometry: must be object');
-    // An item's place has to be an index for a * to stand for it
-    expect(findingPath({ path: '/features/a/properties', message: '/features/*/properties: x' })).toBe('/features/a/properties');
-    expect(findingPath({ path: '/features/0', message: '/features/*/properties: x' })).toBe('/features/0');
-    expect(findingPath({ path: '/features/0/properties', message: '/features/*: x' })).toBe('/features/0/properties');
-    expect(findingPath({ path: '/features//properties', message: '/features/*/properties: x' })).toBe('/features//properties');
-    expect(findingPath({ path: '/features/0/properties', message: 'no path here' })).toBe('/features/0/properties');
-    expect(findingPath(FINDING)).toBe('/ranges/t');
-    expect(findingPath({ message: '/features/*/properties: x' })).toBeUndefined();
-  });
-
-  it('links a finding to its line in Raw', () => {
-    const html = render({ findings: [FINDING], lines: [{ line: 234, errors: [FINDING] }] });
-    expect(html).toMatch(/<button[^>]*>line 234<\/button>/);
+  it('counts a fault once on the schema’s line, however many schemas found it', () => {
+    const at = (schema: string): ValidationError => ({ path: '/links/0/href', message: '/links/0/href: must be string', keyword: 'type', check: 'schema.type', member: 'object', params: { type: 'string' }, data: { en: 'a' }, schema });
+    const html = render({ schemaName: 'Features 1, Common 1', findings: [at('Features 1'), at('Common 1')] });
+    expect(html).toContain('schema: 1 error');
+    expect(rows(html)).toEqual(['error: An object, not a string /links/0/href found by 2 schemas']);
   });
 
   it('names no schema when it was not told one', () => {
     const html = render({ findings: [FINDING] });
     expect(html).not.toContain('schema:');
-    expect(html).toContain('must be number');
-  });
-
-  it('has no link for a finding not on a line', () => {
-    expect(render({ findings: [FINDING] })).not.toContain('line ');
+    expect(html).toContain('Must be number');
   });
 
   it.each([['error', 'Error'], ['warning', 'Issue'], ['info', 'Note']] as const)('marks a finding as a %s', (severity, label) => {
@@ -110,9 +125,9 @@ describe('ResponseChecks', () => {
     expect(render({ findings: [{ message: 'bad' }] })).toContain('aria-label="Error"');
   });
 
-  it('says what the worst finding was on the schema\'s line', () => {
-    const html = render({ schemaName: 'CoverageJSON 1.0', findings: [{ ...FINDING, severity: 'info' }, { ...FINDING, severity: 'info' }] });
-    expect(html).toContain('CoverageJSON 1.0 schema: 2 notes');
+  it('says the notes on the schema\'s line, with no faults found', () => {
+    const html = render({ schemaName: 'CoverageJSON 1.0', findings: [{ ...FINDING, severity: 'info' }, { ...FINDING, path: '/ranges/u', message: '/ranges/u: must be integer', severity: 'info' }] });
+    expect(html).toContain('CoverageJSON 1.0 schema: No faults found · 2 notes');
   });
 
   describe('the format beyond its schema', () => {
@@ -376,13 +391,6 @@ describe('ResponseChecks', () => {
     });
   });
 
-  it('keeps a long list short', () => {
-    const findings = Array.from({ length: 103 }, (_, i) => ({ message: `finding ${i}` }));
-    const html = render({ findings });
-    expect(html).toContain('finding 99');
-    expect(html).not.toContain('finding 100');
-    expect(html).toContain('And 3 more');
-  });
 });
 
 describe('ResponseChecks: a map', () => {
@@ -434,12 +442,12 @@ describe('ResponseChecks: a fault in the app itself', () => {
     const shown = words(render({ schemaName: 'CoverageJSON 1.0', findings: [LOAD] }));
     expect(shown).toContain('CoverageJSON 1.0 schema: not checked');
     expect(shown).toContain('Failed to load schema: CoverageJSON 1.0 A fault in the app, not in the response: not counted against the server');
-    expect(shown).not.toContain('0 errors');
+    expect(shown).not.toContain('No faults found');
   });
 
   it('marks it as the app’s, and as none of the server’s classes', () => {
     const html = render({ schemaName: 'CoverageJSON 1.0', findings: [LOAD] });
-    expect(html.split('aria-label="The app’s own notice"').length - 1).toBe(2);
+    expect(html.split('aria-label="The app’s"').length - 1).toBe(2);
     for (const label of ['Passed', 'Error', 'Issue', 'Note']) expect(html, label).not.toContain(`aria-label="${label}"`);
   });
 
@@ -457,7 +465,7 @@ describe('ResponseChecks: a fault in the app itself', () => {
     const html = render({ findings: [crashed] });
     expect(words(html)).toContain("The format The response couldn't be checked: can't resolve reference #/definitions/x A fault in the app, not in the response: not counted against the server");
     expect(html).not.toContain('No schema applies');
-    expect(html).toContain('aria-label="The app’s own notice"');
+    expect(html).toContain('aria-label="The app’s"');
     for (const label of ['Passed', 'Error', 'Issue', 'Note']) expect(html, label).not.toContain(`aria-label="${label}"`);
     expect(renderToStaticMarkup(<ChecksTabLabel findings={[crashed]} />)).toBe('<span>Checks</span>');
   });
@@ -468,13 +476,14 @@ describe('ChecksTabLabel', () => {
     expect(renderToStaticMarkup(<ChecksTabLabel findings={[]} />)).toBe('<span>Checks</span>');
   });
 
-  it('adds the count, coloured by how bad it is', () => {
+  it('adds the whole tally, coloured by the worst, or the notes where there are only notes', () => {
     const colour = (severity: 'error' | 'warning' | 'info') => {
-      const html = renderToStaticMarkup(<ChecksTabLabel findings={[{ severity }]} />);
+      const html = renderToStaticMarkup(<ChecksTabLabel findings={[{ message: 'a', severity }]} />);
       const name = html.match(/css-[A-Za-z0-9-]+/)?.[0];
       return html.match(new RegExp(`\\.${name}\\{[^}]*[^-]color:([^;}]+)`))?.[1];
     };
-    expect(renderToStaticMarkup(<ChecksTabLabel findings={[{ severity: 'error' }, { severity: 'info' }]} />)).toContain('>1 error<');
+    expect(renderToStaticMarkup(<ChecksTabLabel findings={[{ message: 'a', severity: 'error' }, { message: 'b', severity: 'warning' }, { message: 'c', severity: 'info' }]} />)).toContain('>1 error · 1 issue<');
+    expect(renderToStaticMarkup(<ChecksTabLabel findings={[{ message: 'a', severity: 'info' }, { message: 'b', severity: 'info' }]} />)).toContain('>2 notes<');
     expect(new Set([colour('error'), colour('warning'), colour('info')]).size).toBe(3);
   });
 });

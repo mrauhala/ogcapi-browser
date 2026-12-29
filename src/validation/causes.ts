@@ -91,10 +91,11 @@ function documentOf(finding: ValidationError): CauseDocument {
   return finding.collectionId !== undefined || IN_ENTRY.test(finding.path ?? '') ? 'collectionEntry' : 'collections';
 }
 
-// A pointer as the key has it: in an entry, from the collection's own root
-function generalised(path: string | undefined, document: CauseDocument): string {
+// A pointer as the key has it, with the maps of the document it's in (read as): in an entry, from the collection's own
+// root, except in a response, whose places are all in the one document sent
+function generalised(path: string | undefined, document: CauseDocument, readAs: CauseDocument = document): string {
   if (!path || path === 'root') return '';
-  const maps = MAPS[document];
+  const maps = MAPS[readAs];
   let named = false; // whether the segment before names a map: then this one is a key, and names none itself
   return (document === 'collectionEntry' ? path.replace(IN_ENTRY, '') : path).split('/').map(segment => {
     const general = named || INDEX.test(segment);
@@ -251,27 +252,33 @@ class Targets {
   }
 }
 
-function group(findings: readonly ValidationError[]): Cause[] {
+// Whether the findings are of one response, sent from the request line or opened from the load: then every place is in
+// it, the one document, and its pointers are said whole
+export type Within = 'response' | undefined;
+
+function group(findings: readonly ValidationError[], within: Within): Cause[] {
   const causes = new Map<string, Building>();
   // Only where something can fold: alternatives are few, and their causes are found by pointer, not by every pair
   const folding = findings.some(isAlternative);
   const targets = new Map<string, Targets>();
   const targetsOf = (finding: ValidationError, document: CauseDocument) => {
     const key = `${typeof finding.schema === 'string' ? finding.schema : ''}\u0000${document}`;
-    let within = targets.get(key);
-    if (!within) {
-      within = new Targets();
-      targets.set(key, within);
+    let found = targets.get(key);
+    if (!found) {
+      found = new Targets();
+      targets.set(key, found);
     }
-    return within;
+    return found;
   };
 
-  // A finding's places, each in the cause its key gives
-  const place = (finding: ValidationError, index: number, document: CauseDocument, places: readonly Place[], within?: Targets) => {
+  // A finding's places, each in the cause its key gives. In a response, a pointer generalises as it would in the
+  // document the response is (read as): a /collections sent folds its entries' query types and parameter ids as the
+  // load folds its entries', and an API definition its paths and components
+  const place = (finding: ValidationError, index: number, document: CauseDocument, readAs: CauseDocument, places: readonly Place[], at?: Targets) => {
     const what = checkOf(finding);
     const severity = severityOf(finding);
     for (const each of places) {
-      const where = generalised(each.path, document);
+      const where = generalised(each.path, document, readAs);
       const key = [document, where, what.what, what.member ?? '', severity].join('\u0000');
       let cause = causes.get(key);
       if (!cause) {
@@ -280,7 +287,7 @@ function group(findings: readonly ValidationError[]): Cause[] {
       }
       cause.join(finding, true);
       cause.place(each, `\u0001${index}`);
-      within?.add(each.path, cause);
+      at?.add(each.path, cause);
     }
   };
 
@@ -290,20 +297,22 @@ function group(findings: readonly ValidationError[]): Cause[] {
       alternatives.push(index);
       return;
     }
-    const document = documentOf(finding);
-    place(finding, index, document, placesOf(finding), folding ? targetsOf(finding, document) : undefined);
+    const readAs = documentOf(finding);
+    const document = within ?? readAs;
+    place(finding, index, document, readAs, placesOf(finding), folding ? targetsOf(finding, document) : undefined);
   });
 
   // An alternative joins the cause of a finding at the same place or deeper, by the same schema in the same document,
   // and isn't one of its own. A place where none is stays its own
   for (const index of alternatives) {
     const finding = findings[index];
-    const document = documentOf(finding);
-    const within = targetsOf(finding, document);
+    const readAs = documentOf(finding);
+    const document = within ?? readAs;
+    const at = targetsOf(finding, document);
     const joined = new Set<Building>();
     const alone: Place[] = [];
     for (const each of placesOf(finding)) {
-      const cause = within.at(each.path);
+      const cause = at.at(each.path);
       if (cause) joined.add(cause);
       else alone.push(each);
     }
@@ -311,22 +320,25 @@ function group(findings: readonly ValidationError[]): Cause[] {
       cause.join(finding, false);
       cause.folded++;
     }
-    place(finding, index, document, alone);
+    place(finding, index, document, readAs, alone);
   }
 
   return [...causes.values()].sort((a, b) => a.first - b.first).map(cause => cause.build());
 }
 
 const memo = new WeakMap<readonly ValidationError[], readonly Cause[]>();
+const responseMemo = new WeakMap<readonly ValidationError[], readonly Cause[]>();
 const NONE: readonly Cause[] = [];
 
-// The causes of a list of findings, in the order their first findings come, once per list
-export function causesOf(findings: readonly ValidationError[] | null | undefined): readonly Cause[] {
+// The causes of a list of findings, in the order their first findings come, once per list. Within a response, each is
+// the response's, apart from the API's own: what one response was found to have, not added to the load's
+export function causesOf(findings: readonly ValidationError[] | null | undefined, within?: Within): readonly Cause[] {
   if (!findings || findings.length === 0) return NONE;
-  let causes = memo.get(findings);
+  const known = within === 'response' ? responseMemo : memo;
+  let causes = known.get(findings);
   if (!causes) {
-    causes = group(findings);
-    memo.set(findings, causes);
+    causes = group(findings, within);
+    known.set(findings, causes);
   }
   return causes;
 }

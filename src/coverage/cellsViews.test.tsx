@@ -357,6 +357,14 @@ describe('CellsView', () => {
     expect(words(view(pointLattice([1, 2], [60, 61])))).toContain('Sent as 4 Point coverages, which line up as a 2 × 2 grid');
   });
 
+  it('marks a note that’s an issue as one, in the words Checks uses', () => {
+    const repeated = pointCollection([pointCoverage(24, 60, { values: { a: [5] } }), pointCoverage(24, 60, { values: { a: [null] } }), pointCoverage(25, 61, { values: { a: [7] } })]);
+    const html = view(repeated);
+    expect(words(html)).toContain('1 of the 3 coverages repeats a place and time another one has');
+    expect(html).toContain('aria-label="Issue"');
+    expect(html).not.toMatch(/aria-label="(Worth a look|Wrong)"/);
+  });
+
   describe('the map', () => {
     it('offers the switch with the map open', () => {
       panes.isOpen.map = true;
