@@ -388,8 +388,9 @@ collections are in the checks ([9.5](#95-validating-the-service)).
 Each row shows:
 
 1. A status line, when the collection was validated: the causes found in its entry in the collections
-   response, such as **2 errors · 1 issue** (red) or **1 issue** (orange), or **No faults found**
-   (green), with any notes, such as **No faults found · 1 note**. Notes are not issues.
+   response, its fields' checks among them, such as **2 errors · 1 issue** (red) or **1 issue**
+   (orange), or **No faults found** (green), with any notes, such as **No faults found · 1 note**.
+   Notes are not issues.
 2. The title and the id.
 3. Chips for the extent: **Spatial**, **Temporal**, **Vertical** and any other dimension.
 4. The description, with a thumbnail if the collection has one.
@@ -435,18 +436,46 @@ The Request pane shows the open collection:
 
 - **All collections** goes back to the API pane. The up and down arrows (`PageUp`, `PageDown`) open
   the previous or next collection.
-- The status line, title, id and description.
+- The status chip, title, id and description. The chip counts the causes found in the collection's
+  entry in the collections response, as its row in the list does, such as **3 issues**. Press it to
+  open or close **Checks of its entry in /collections**.
 - **About:** the collection's CRS, time, levels, item type, licence and keywords.
 - The query row and the form.
-- **Show validation:** the collection's own validation: its schema findings, and each field of the
-  collection description checked against the requirement that lists it, in the standard the
-  collection is served under (EDR, Features, Records or Maps).
+
+<img src="images/manual/entry-checks.webp" alt="The checks of KNMI's EV24_oper entry: 3 issues, No title, No description and No keywords, each in 1 place here of 20 collections; its queries in the API definition and its notes folded; and its fields, ticks for 9 and an issue icon for title, description and keywords" width="327">
+
+*Figure 7. The checks of a collection's entry in `/collections`.*
+
+**Checks of its entry in /collections** shows what the checks found in the collection's entry in
+the collections response, which was checked when the API loaded:
+
+- The causes with a place in this entry, errors first, then issues. Each says how many of its places
+  are in this entry and how many there are in all, such as **4 places here · 131 in 22 collections**,
+  or **1 place here · 20 collections** where each collection has one. A row opens as in the checks
+  ([9.5](#95-validating-the-service)), with this collection first among its collections, its places
+  here, and **Open in Raw** at them. **Show all N places** lists every place, in this entry and the
+  others.
+- **Its queries in the API definition**, folded: the causes in the API definition about this
+  collection's queries. They are said apart, and not counted in the chip.
+- Its notes, folded under **N notes**.
+- **The collection's fields**, folded, with how many failed and passed in the heading, such as **3
+  issues · 9 passed**: a line for each field, named as the JSON spells it, such as `description`,
+  `extent.spatial`, `extent.temporal` or `links[rel=items]` for a link by its relation. A tick
+  marks a field given as the standard the collection is served under asks (EDR, Features, Records or
+  Maps), and an icon one that is not. The icon is rated as the cause that counts the field, and that
+  cause's row above says what is wrong and cites the rule, with the requirement's letter, such as
+  **EDR 1.1 /req/edr/rc-collection-info C, test B.14**. Where a schema found the same member missing
+  or wrong, the field is counted once, as the schema's cause. A collection served under none of the
+  standards checked says so, and its fields are shown, not checked.
+- A line saying that the collection's own document, `/collections/{collectionId}`, is a separate
+  request, not checked until it is sent. Send it from the request line to check it
+  ([9.2](#92-the-checks-tab)).
 
 ### 6.2 Choosing a query
 
 <img src="images/manual/query-chooser.webp" alt="The Request pane with no query chosen: the query row with six queries, and a box listing the collection's parameters, times, levels and formats" width="360">
 
-*Figure 7. A collection with no query chosen.*
+*Figure 8. A collection with no query chosen.*
 
 The **Query** row has a button for each query the collection offers, written as it is sent in the
 path. A Features or Records collection's items link becomes an `items` query, and a Maps collection's
@@ -462,7 +491,7 @@ the row. On a desktop, choosing a query that needs a geometry opens the Map pane
 
 <img src="images/manual/request-position.webp" alt="The form of a position query: Position, Parameters, Time with its slider, Levels, Output format and More" width="360">
 
-*Figure 8. The fields of a position query.*
+*Figure 9. The fields of a position query.*
 
 Every field has the same layout:
 
@@ -511,7 +540,7 @@ or `z` anyway, add it under **More**.
 
 <img src="images/manual/time-control.webp" alt="The Time field in Range mode: the start and end, the step buttons, the slider and the quick select buttons" width="444">
 
-*Figure 9. The time control in range mode.*
+*Figure 10. The time control in range mode.*
 
 The time control under **Time** picks a time or a range from the collection's temporal extent.
 
@@ -687,7 +716,7 @@ locations, or the whole world.
 
 ![The map with an area drawn over Scandinavia and the map card listing the polygon, with Zoom to, Undo and Clear polygons](images/manual/map-area.webp)
 
-*Figure 10. An area drawn on the map.*
+*Figure 11. An area drawn on the map.*
 
 The map card, at the bottom left of the map, says what to draw for the chosen query:
 
@@ -737,7 +766,7 @@ pane and on the map's data card.
 
 ![An animated series of the DMI radar composite on MeteoCore, with the playback bar at the bottom of the map](images/manual/maps-animation.webp)
 
-*Figure 11. An animated series of a radar composite.*
+*Figure 12. An animated series of a radar composite.*
 
 An animated series plays from the playback bar at the bottom of the map:
 
@@ -807,7 +836,7 @@ parameter**. When the data can be shown in more than one way, toggles choose the
 
 <img src="images/manual/response-grid.webp" alt="The Data tab with a grid of temperature cells, the parameter, the zoom buttons, and a pinned cell's readout" width="520">
 
-*Figure 12. A grid of cells, with a pinned cell.*
+*Figure 13. A grid of cells, with a pinned cell.*
 
 The view is called **Grid**, **Points**, **Cells** or **Section**, after the response's shape.
 
@@ -840,7 +869,7 @@ With the picture focused: the arrow keys move the pinned cell, `+` and `-` zoom,
 
 <img src="images/manual/response-profile.webp" alt="The Profile view: temperature and humidity against pressure level, one panel each" width="520">
 
-*Figure 13. Profiles of temperature and humidity.*
+*Figure 14. Profiles of temperature and humidity.*
 
 A response with several levels at one or a few points is shown as a **Profile**: a panel for each
 parameter, with the levels on the vertical axis.
@@ -855,7 +884,7 @@ parameter, with the levels on the vertical axis.
 
 <img src="images/manual/response-series.webp" alt="The Chart view: temperature, humidity and wind speed at 850 hPa over Helsinki, a chart each" width="520">
 
-*Figure 14. A time series, a chart for each parameter.*
+*Figure 15. A time series, a chart for each parameter.*
 
 A response with more than one time at a point is shown as a **Chart**: a row per parameter with its
 range, mean and count of values. Point at a chart to read every row at that time. A dashed line
@@ -881,7 +910,7 @@ in this response**. **Raw** has what was sent.
 
 <img src="images/manual/response-features.webp" alt="A table of 50 hydrometric stations from MSC GeoMet" width="520">
 
-*Figure 15. Features items as a table.*
+*Figure 16. Features items as a table.*
 
 - **Features items, Records and EDR locations:** a table with **ID**, a name column, **Geometry** and
   every property. The line above gives the count, and `numberMatched` and `numberReturned` where the
@@ -899,14 +928,14 @@ A landing page, a collections document, a STAC catalogue or GeoJSON from an EDR 
 
 ### 8.5 Raw
 
-<img src="images/manual/raw.webp" alt="The Raw tab of KNMI's collections response: 20 lines flagged, the current finding, and the JSON with the flagged line highlighted" width="520">
+<img src="images/manual/raw.webp" alt="The Raw tab of KNMI's collections response: 40 lines flagged, the current finding, and the JSON with the flagged line highlighted" width="520">
 
-*Figure 16. Raw, stepping through flagged lines.*
+*Figure 17. Raw, stepping through flagged lines.*
 
 **Raw** shows the response's text with line numbers and syntax colours. JSON is shown indented by
 two spaces, so its line numbers can differ from the bytes as sent.
 
-- When schema findings point into the response, **N lines flagged** is shown, with previous and next
+- When findings point into the response, **N lines flagged** is shown, with previous and next
   buttons (`Cmd+↑`, `Cmd+↓`). The bar under it shows the current line's finding.
 - A **line N** link in **Checks**, **Open in Raw** and **Find in Raw** go to a line in Raw. A cause's
   **Open in Raw** in the validation popover opens its document with every place of the cause flagged
@@ -952,7 +981,7 @@ A collection or a response with notes only is valid.
 
 <img src="images/manual/checks.webp" alt="The Checks tab for a MeteoCore profile: under The format, the schema and Content-Type pass; under The data, two notes and several passes; under Against the collection, passes" width="380">
 
-*Figure 17. Checks for a profile from MeteoCore.*
+*Figure 18. Checks for a profile from MeteoCore.*
 
 The Checks tab lists the findings for the response, grouped as:
 
@@ -964,9 +993,10 @@ The Checks tab lists the findings for the response, grouped as:
 - For a Maps request: **The map, against OGC API – Maps 1.0** (for an error response, **The answer,
   against OGC API – Maps 1.0 and the API**), **About the request, not the server** and **What the
   browser could read**.
-- For a collection's own document, `/collections/{collectionId}` of the loaded API: **The
-  collection's fields**, each checked as **Show validation** checks the collection, and **Against
-  its entry in the list of collections**, each field that differs from the collection's entry in
+- For a collection's own document, `/collections/{collectionId}` of the loaded API, once it is sent:
+  **The collection's fields**, each named as the JSON spells it and checked as the collection's entry
+  in `/collections` is ([6.1](#61-the-open-collection)), and **Against its entry in the list of
+  collections**, each field that differs from the collection's entry in
   `/collections`, with what each has. A difference is an error where the standard the collection
   is served under asks the two to be the same: id, title, description and extent in EDR
   (`/req/collections/src-md-success C`), and those, itemType and the list's links in Features 1
@@ -1029,9 +1059,9 @@ Features items, Records, STAC and IWXXM responses are not checked in the Respons
 
 ### 9.5 Validating the service
 
-<img src="images/manual/validation.webp" alt="The checks of KNMI EDR: 4 causes from 23 findings, a note open with its collections, its first places, Show all 20 places and Open in Raw, and under the list what the API was checked against" width="380">
+<img src="images/manual/validation.webp" alt="The checks of KNMI EDR: 7 causes from 83 findings, a note open with its collections, its first places, Show all 20 places and Open in Raw, and under the list what the API was checked against" width="380">
 
-*Figure 18. The checks of KNMI's EDR API, with one note open.*
+*Figure 19. The checks of KNMI's EDR API, with one note open.*
 
 When an API loads, the application validates its landing page, conformance and collections with the
 JSON schemas of the standards it declares:
@@ -1052,7 +1082,7 @@ the checks say **Not checked: the app couldn't load its schemas. Reload to try a
 app's**.
 
 A collection in the collections response is checked only with the schemas of the standard it is
-served under, as in its **Show validation**. On an API that declares EDR and Maps, a Maps collection
+served under, as its fields are checked. On an API that declares EDR and Maps, a Maps collection
 is not checked with the EDR schema, nor an EDR collection with the Maps schema. A Records catalog is
 also checked with the Features schemas, and every collection with Common Part 2's. A collection
 served under none of the standards the API declares is checked with every schema, as before, and so
@@ -1067,6 +1097,12 @@ The application also validates:
 
 - each collection's entry in the collections response, with its causes on the collection's status
   line;
+- the fields of every entry in the collections response, against what the standard the collection
+  is served under (EDR, Features, Records or Maps) asks of them, in the list the load already has,
+  with no further requests. A fault is one cause across the collections that have it, such as **No
+  description** in 20 collections. Where a schema already found the same member missing or wrong in
+  an entry, only the schema's cause counts. A collection's own document, `/collections/{collectionId}`,
+  is not checked until it is sent;
 - an EDR collection's locations list;
 - the OpenAPI document, against the OpenAPI 3.0 or 3.1 schema, and for consistency with EDR and the
   collections. When the landing page links more than one (`service-desc`), the first that loads is
@@ -1086,9 +1122,11 @@ in one way, at one kind of place. The same fault in 131 places in 22 collections
   checked** in grey, with the count of its failure beside it, such as **1 issue · not checked**. The
   line under the title then names it, and the shield does not show its tick.
 - One row per cause follows, errors first, then issues: a title saying what is wrong, such as **No
-  default_output_format**, where its places are, such as **131 places in 22 collections**, **329
+  default_output_format in variables**, where its places are, such as **131 places in 22 collections**, **329
   places: 7 query types in 47 collections** or a JSON pointer, the place in general, and the rules
-  it rests on. **found by 3 schemas** says that more than one schema found the same fault, and **2
+  it rests on. A member missing below the document or the entry is named with the last member of
+  its place, as **in variables** for `/data_queries/*/link/variables`; one missing in the entry
+  itself is just **No description**. **found by 3 schemas** says that more than one schema found the same fault, and **2
   folded in** that findings saying only that another form the schema allows failed too were counted
   with it. The notes are folded under **N notes**. The app's own faults are listed apart under
   **The app's**. After 50 rows, **Show N more causes** lists the rest.
@@ -1137,7 +1175,9 @@ To test a service:
 
 1. Load it, and open the validation shield. Fix the errors and issues in the landing page,
    conformance and collections first: a client depends on them.
-2. Open each collection's **Show validation**, and check each field of the collection description.
+2. Open each collection, press its status chip, and read **Checks of its entry in /collections**:
+   its causes and each field of its entry. Send `/collections/{collectionId}` from the request line
+   to check the collection's own document.
 3. Build each query that the collection offers. The form's findings show where the metadata, the
    API docs and EDR disagree.
 4. Send each query, and open **Checks**. Use the **line N** links to find the place in the response.
