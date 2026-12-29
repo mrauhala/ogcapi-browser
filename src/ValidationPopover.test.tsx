@@ -231,10 +231,12 @@ describe('ValidationPopover', () => {
       // Its entries' field checks, a cause each across the collections
       expect(text).toContain('No description 20 collections');
       expect(text).toContain('No keywords 20 collections');
-      expect(text).toContain('No default_output_format 329 places: 7 query types in 47 collections');
+      expect(text).toContain('No default_output_format in variables 329 places: 7 query types in 47 collections');
+      // The variables' description apart from the entries', by where it's missing
+      expect(text).toContain('No description in variables 329 places: 7 query types in 47 collections');
       expect(text).toContain('The API docs mark corridor-height optional; EDR requires it 47 collections');
       expect(html).toMatch(/aria-expanded="false"[^>]*>.*?5 notes/);
-      expect(text.indexOf('5 notes No title')).toBeGreaterThan(text.indexOf('height-units'));
+      expect(text.indexOf('5 notes No title in variables')).toBeGreaterThan(text.indexOf('height-units'));
     });
   });
 

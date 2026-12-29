@@ -23,12 +23,13 @@ describe('a cause’s title and places, on real APIs', () => {
     expect(said('fmi')).toEqual([
       'error | A number, not a string or null | 44 places in 22 collections',
       'error | A number, not a string or null | 131 places in 22 collections',
-      'info | No title | 329 places: 7 query types in 47 collections',
-      'info | No description | 329 places: 7 query types in 47 collections',
-      'info | No output_formats | 329 places: 7 query types in 47 collections',
-      'warning | No default_output_format | 329 places: 7 query types in 47 collections',
-      'info | No crs_details | 329 places: 7 query types in 47 collections',
+      'info | No title in variables | 329 places: 7 query types in 47 collections',
+      'info | No description in variables | 329 places: 7 query types in 47 collections',
+      'info | No output_formats in variables | 329 places: 7 query types in 47 collections',
+      'warning | No default_output_format in variables | 329 places: 7 query types in 47 collections',
+      'info | No crs_details in variables | 329 places: 7 query types in 47 collections',
       'info | Not a date-time | 100 places in 47 collections',
+      // Missing at the entry itself, it names no place
       'warning | No description | 20 collections',
       'warning | No keywords | 20 collections',
       'warning | The API docs mark corridor-height optional; EDR requires it | 47 collections',
@@ -47,7 +48,8 @@ describe('a cause’s title and places, on real APIs', () => {
   it('Polytope: names the one collection a cause is in, and keeps a parameter’s name as it is', () => {
     const polytope = said('polytope');
     expect(polytope).toContain('error | No output_formats | 9 collections');
-    expect(polytope).toContain('error | No height_units | 14 places: 2 query types in 8 collections');
+    expect(polytope).toContain('error | No height_units in variables | 14 places: 2 query types in 8 collections');
+    expect(polytope).toContain('error | No width_units in variables | 6 collections');
     expect(polytope).toContain('error | No data_queries | local_grib_tiles');
     expect(polytope).toContain('warning | The API docs don\'t declare coords, which EDR requires | 34 places in 8 collections');
     expect(polytope).toContain('warning | f doesn\'t allow CoverageJSON, which the collection offers | 42 places in 8 collections');
@@ -79,11 +81,27 @@ describe('causeTitle', () => {
   });
 
   it('names what’s missing, extra, or not in its format', () => {
-    expect(causeTitle(causeOf(schema('required', { params: { missingProperty: 'links' } })))).toBe('No links');
+    expect(causeTitle(causeOf(schema('required', { params: { missingProperty: 'links' } })))).toBe('No links in a');
     expect(causeTitle(causeOf(schema('additionalProperties', { params: { additionalProperty: 'x-extra' } })))).toBe('x-extra isn\'t allowed here');
     expect(causeTitle(causeOf(schema('format', { params: { format: 'date-time' } })))).toBe('Not a date-time');
     expect(causeTitle(causeOf(schema('format', { params: { format: 'email' } })))).toBe('Not an email');
     expect(causeTitle(causeOf(schema('format', { params: { format: 'uri' } })))).toBe('Not a uri');
+  });
+
+  // So that a member missing in two places isn't two rows of one title
+  it('names where a member is missing, by the last member its place names, and nothing where it’s the document or the entry', () => {
+    const missing = (member: string, extra: Partial<ValidationError>) => causeTitle(causeOf(schema('required', { params: { missingProperty: member }, member, ...extra })));
+    expect(missing('links', { path: '' })).toBe('No links');
+    expect(missing('links', { path: 'root' })).toBe('No links');
+    expect(missing('href', { path: '/links/3' })).toBe('No href in links');
+    expect(missing('x', { path: '/a~1b/c~0d' })).toBe('No x in c~d');
+    const entry = { section: 'Collections', collectionId: 'one' };
+    expect(missing('description', { path: '/collections/2', ...entry })).toBe('No description');
+    expect(missing('description', { path: '/collections/2/data_queries/position/link/variables', ...entry })).toBe('No description in variables');
+    expect(missing('link', { path: '/collections/2/data_queries/position', ...entry })).toBe('No link in data_queries');
+    expect(missing('description', { path: '/collections/2/data_queries/position/link/variables', ...entry, keyword: 'dependentRequired' })).toBe('No description in variables');
+    // Another check's title names its own place
+    expect(causeTitle(causeOf({ message: 'Not given.', title: 'No extent.spatial.crs', check: 'fields.extent-spatial', path: '/collections/0/extent/spatial', ...entry }))).toBe('No extent.spatial.crs');
   });
 
   it('lists the values allowed, up to six', () => {
@@ -198,7 +216,7 @@ describe('causeFound', () => {
   });
 
   it('says nothing for a member missing or not allowed, whose finding holds the object around it', () => {
-    const missing = fmi.find(cause => causeTitle(cause) === 'No default_output_format')!;
+    const missing = fmi.find(cause => causeTitle(cause) === 'No default_output_format in variables')!;
     expect(missing.found.length).toBeGreaterThan(0);
     expect(causeFound(missing)).toBeNull();
     expect(causeFound(causeOf(schema('additionalProperties', { data: { a: 1 }, params: { additionalProperty: 'a' } })))).toBeNull();

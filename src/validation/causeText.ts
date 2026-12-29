@@ -41,8 +41,15 @@ function allowedWords(finding: ValidationError): string | null {
   return allowed.length > MOST_ALLOWED ? `${shown.join(', ')} or ${allowed.length - MOST_ALLOWED} more` : shown.join(', ');
 }
 
-// A schema's check, by its keyword
-function schemaTitle(keyword: string, member: string | undefined, finding: ValidationError): string {
+// Where a member is missing, in words, by the last member its generalised place names: " in variables" of
+// /data_queries/*/link/variables. Nothing where it's the document or the entry itself
+function missingIn(where: string): string {
+  const named = where.split('/').filter(segment => segment !== '' && segment !== '*');
+  return named.length > 0 ? ` in ${named[named.length - 1].replace(/~1/g, '/').replace(/~0/g, '~')}` : '';
+}
+
+// A schema's check, by its keyword, at the generalised place of its cause
+function schemaTitle(keyword: string, member: string | undefined, finding: ValidationError, where: string): string {
   switch (keyword) {
     case 'type': {
       const expected = either(expectedTypes(finding).map(typeWords));
@@ -53,7 +60,7 @@ function schemaTitle(keyword: string, member: string | undefined, finding: Valid
     case 'required':
     case 'dependentRequired':
     case 'dependencies':
-      return member ? `No ${member}` : 'A required member missing';
+      return member ? `No ${member}${missingIn(where)}` : 'A required member missing';
     case 'format':
       return member ? `Not ${withArticle(member)}` : 'Not in its format';
     case 'additionalProperties':
@@ -104,9 +111,9 @@ const NO_SCHEMA = "Not checked: the app couldn't load its schemas. Reload to try
 export function causeTitle(cause: Cause): string {
   const first = cause.findings[0];
   if (cause.severity === 'app') return cause.check === 'app.no-schema' ? NO_SCHEMA : trimmed(first);
-  if (cause.check?.startsWith('schema.')) return schemaTitle(cause.check.slice('schema.'.length), cause.member, first);
+  if (cause.check?.startsWith('schema.')) return schemaTitle(cause.check.slice('schema.'.length), cause.member, first, cause.where);
   // A finding from a check that gives no id yet: by its keyword where it has one
-  if (!cause.check && first.keyword) return schemaTitle(first.keyword, cause.member, first);
+  if (!cause.check && first.keyword) return schemaTitle(first.keyword, cause.member, first, cause.where);
   return first.title ?? trimmed(first);
 }
 

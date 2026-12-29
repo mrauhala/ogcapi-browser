@@ -87,7 +87,7 @@ describe('CollectionChecks', () => {
       const rows = rowTexts(entry);
       expect(rows[0]).toMatch(/^A number, not a string or null 2 places here · 44 in 22 collections/);
       expect(rows[1]).toMatch(/^A number, not a string or null 4 places here · 131 in 22 collections/);
-      expect(rows[2]).toMatch(/^No default_output_format 7 places here · 329 in 47 collections/);
+      expect(rows[2]).toMatch(/^No default_output_format in variables 7 places here · 329 in 47 collections/);
       expect(rows[1]).toContain('/extent/custom/*/values/*');
       // What its field checks found, said with the rule it rests on
       expect(rows[3]).toBe('No description 1 place here · 20 collections Every Collection within a collections array SHOULD have a description parameter. EDR 1.2 /req/edr/rc-collection-info C, test B.14');
@@ -113,7 +113,9 @@ describe('CollectionChecks', () => {
       const notes = foldOf(html(), '5 notes')!;
       expect(notes.closed).toBe(true);
       expect(notes.rows).toEqual(['info', 'info', 'info', 'info', 'info']);
-      expect(rowTexts(notes.body)[0]).toMatch(/^No title 7 places here · 329 in 47 collections/);
+      expect(rowTexts(notes.body)[0]).toMatch(/^No title in variables 7 places here · 329 in 47 collections/);
+      // Apart from its own description, missing at the entry
+      expect(rowTexts(notes.body)[1]).toMatch(/^No description in variables 7 places here/);
     });
 
     it('comes in that order, the fields last', () => {
@@ -137,8 +139,8 @@ describe('CollectionChecks', () => {
     expect(rowsOf(entry)).toEqual(['error', 'error', 'error']);
     expect(rowTexts(entry).map(row => row.slice(0, row.indexOf(' /') < 0 ? undefined : row.indexOf(' /')))).toEqual([
       expect.stringMatching(/^No output_formats 1 place here · 9 collections/),
-      expect.stringMatching(/^No height_units 2 places here · 14 in 8 collections/),
-      expect.stringMatching(/^No width_units 1 place here · 6 collections/),
+      expect.stringMatching(/^No height_units in variables 2 places here · 14 in 8 collections/),
+      expect.stringMatching(/^No width_units in variables 1 place here · 6 collections/),
     ]);
     expect(foldOf(html, QUERIES)?.heading).toBe(`${QUERIES} 8 issues`);
     expect(foldOf(html, '2 notes')?.rows).toEqual(['info', 'info']);
