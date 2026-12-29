@@ -42,6 +42,8 @@ import { documentChecks, type FindingDocument } from './overview/apiResources';
 import type { CitedEdr } from './standards';
 
 const MONOSPACE = { fontFamily: 'monospace', fontSize: '0.72rem' } as const;
+// A cause's title takes what its line leaves, and breaks inside a word only where the word is wider than the row
+const TITLE = { flex: '1 1 auto', minWidth: 0, fontWeight: 500, overflowWrap: 'break-word' } as const;
 
 // The documents the checks are of, in the strip's order, and the section that says whether each was checked
 // and what it's called in a sentence
@@ -173,15 +175,12 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view, here, edr }
     ...(cause.folded > 0 ? [`${cause.folded.toLocaleString('en')} folded in`] : []),
   ];
   const toggle = app ? undefined : () => setOpen(!open);
-  // On a phone, and in the Request pane, narrower than the popover, the places go under the title; beside it elsewhere
-  const narrowOr = <T,>(narrow: T, wide: T) => (here !== undefined ? narrow : { xs: narrow, sm: wide });
   return (
     <Box component="li" data-severity={cause.severity} sx={{ borderBottom: 1, borderColor: 'divider' }}>
-      {/* The whole row opens it, and its title is the button that says so, for the keyboard. On a phone the places go
-          under the title */}
+      {/* The whole row opens it, and its title is the button that says so, for the keyboard */}
       <Box onClick={toggle} sx={{
         display: 'grid',
-        gridTemplateColumns: narrowOr('16px 18px minmax(0, 1fr)', '16px 18px minmax(0, 1fr) fit-content(50%)'),
+        gridTemplateColumns: '16px 18px minmax(0, 1fr)',
         columnGap: 0.75, rowGap: 0.25, alignItems: 'baseline', pl: 1, pr: 2, py: 0.75,
         ...(toggle && { cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }),
       }}>
@@ -189,28 +188,31 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view, here, edr }
           {!app && <ChevronRightIcon sx={{ fontSize: 16, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 0.1s' }} />}
         </Box>
         <Box component="span" sx={{ fontSize: '1rem', display: 'inline-flex', alignSelf: 'start', pt: '1px' }}>{SEVERITY_ICON[cause.severity]}</Box>
-        {app ? (
-          <Typography variant="body2" component="span" sx={{ fontWeight: 500, minWidth: 0, overflowWrap: 'break-word', color: 'text.secondary' }}>
-            {causeTitle(cause)}
-          </Typography>
-        ) : (
-          <ButtonBase disableRipple aria-expanded={open} aria-controls={bodyId} onClick={event => { event.stopPropagation(); toggle?.(); }} sx={{
-            typography: 'body2', fontWeight: 500, display: 'block', textAlign: 'left', minWidth: 0, overflowWrap: 'break-word',
-            '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
-          }}>
-            {causeTitle(cause)}
-          </ButtonBase>
-        )}
-        {/* A pointer breaks where it must; beside the title, the words after their colon first, each part whole where it fits */}
-        <Typography variant="caption" component="span" sx={{
-          color: 'text.secondary', gridColumn: narrowOr('3', 'auto'), textAlign: narrowOr('left', 'right'), minWidth: 0, overflowWrap: 'anywhere',
-          ...(pointer && MONOSPACE),
-        }}>
-          {pointer ? places : places.split(/(?<=:) /).map((part, index) => (
-            <React.Fragment key={part}>{index > 0 && ' '}<Box component="span" sx={{ display: narrowOr('inline', 'inline-block') }}>{part}</Box></React.Fragment>
-          ))}
-        </Typography>
-        <Typography variant="caption" component="span" sx={{ gridColumn: narrowOr('3', '3 / 5'), color: 'text.secondary', minWidth: 0, overflowWrap: 'anywhere' }}>
+        {/* The places beside the title where both fit on its line, and under it where they don't, however wide the row
+            is: so the title is never squeezed into breaking inside a word, only where a word is wider than the row */}
+        <Box component="span" data-title-and-places sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1.5, rowGap: 0.25, minWidth: 0 }}>
+          {app ? (
+            <Typography variant="body2" component="span" sx={{ ...TITLE, color: 'text.secondary' }}>
+              {causeTitle(cause)}
+            </Typography>
+          ) : (
+            <ButtonBase disableRipple aria-expanded={open} aria-controls={bodyId} onClick={event => { event.stopPropagation(); toggle?.(); }} sx={{
+              ...TITLE, typography: 'body2', fontWeight: 500, display: 'block', textAlign: 'left',
+              '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+            }}>
+              {causeTitle(cause)}
+            </ButtonBase>
+          )}
+          {/* A pointer breaks where it must; the words after their colon first, each part whole where it fits */}
+          {places && (
+            <Typography variant="caption" component="span" sx={{ color: 'text.secondary', flex: '0 1 auto', minWidth: 0, overflowWrap: 'anywhere', ...(pointer && MONOSPACE) }}>
+              {pointer ? places : places.split(/(?<=:) /).map((part, index) => (
+                <React.Fragment key={part}>{index > 0 && ' '}<Box component="span" sx={{ display: 'inline-block' }}>{part}</Box></React.Fragment>
+              ))}
+            </Typography>
+          )}
+        </Box>
+        <Typography variant="caption" component="span" sx={{ gridColumn: '3', color: 'text.secondary', minWidth: 0, overflowWrap: 'anywhere' }}>
           {parts.flatMap((part, index) => (index > 0 ? [' · ', part] : [part]))}
           <RuleLinks rule={cause.rules} declared edr={edr} />
           {also.map((word, index) => <React.Fragment key={word}>{parts.length > 0 || index > 0 ? ' · ' : ''}{word}</React.Fragment>)}

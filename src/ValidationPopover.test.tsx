@@ -144,6 +144,33 @@ describe('CauseRow', () => {
     expect(text).toContain('Show all 131 places Open in Raw');
   });
 
+  // The CSS emotion wrote for the element that opens with the tag given
+  const cssOf = (html: string, tag: RegExp) => {
+    const element = html.match(tag)?.[0] ?? '';
+    const names = [...element.matchAll(/\b(css-[A-Za-z0-9-]+)/g)].map(match => match[1]);
+    return names.map(name => html.match(new RegExp(`\\.${name}\\{[^<]*`))?.[0] ?? '').join('');
+  };
+  const TITLE_AND_PLACES = /<span[^>]*data-title-and-places[^>]*>/;
+
+  it('puts the places beside the title where both fit on its line, and under it where they don’t, at any width', () => {
+    const queries = fmi.find(cause => cause.where === '/data_queries/*/link/variables' && cause.member === 'default_output_format')!;
+    for (const here of [undefined, 'ecmwf']) {
+      const html = renderToStaticMarkup(<CauseRow cause={queries} here={here} />);
+      // The title and its places share one line that wraps: no column of the row's own for the places
+      const line = html.slice(html.search(TITLE_AND_PLACES), html.indexOf('</span></span>', html.search(TITLE_AND_PLACES)));
+      expect(words(line)).toBe(here ? 'No default_output_format in variables 7 places here · 329 in 47 collections' : 'No default_output_format in variables 329 places: 7 query types in 47 collections');
+      expect(cssOf(html, TITLE_AND_PLACES)).toMatch(/display:flex;[^}]*flex-wrap:wrap/);
+      expect(html).not.toContain('fit-content');
+      // Neither by the window's width nor by the pane's: it wraps where it must
+      expect(html).not.toMatch(/@media[^{]*width|@container/);
+      // The title takes what the line leaves, and breaks inside a word only where the word is wider than the row
+      const title = cssOf(html, /<button[^>]*aria-controls[^>]*>/);
+      expect(title).toMatch(/flex:1 1 auto/);
+      expect(title).toContain('overflow-wrap:break-word');
+      expect(title).not.toMatch(/overflow-wrap:anywhere|word-break/);
+    }
+  });
+
   it('the app’s own never open', () => {
     const [cause] = causesOf([notChecked('The landing page', new Error('boom'), { section: 'landing page' })]);
     const html = renderToStaticMarkup(<CauseRow cause={cause} defaultOpen />);
