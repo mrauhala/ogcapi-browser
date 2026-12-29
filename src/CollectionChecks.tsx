@@ -74,8 +74,8 @@ function asCounted(line: FieldFound, found: readonly ValidationError[]): FieldFo
 }
 
 // The collection's fields, one line each, named as the JSON spells them: a tick for each given as its standard asks, and
-// an icon where one isn't, its cause above saying what's wrong. A collection under none of the standards checked has its fields shown, which only
-// its lines say
+// an icon where one isn't, its cause above saying what's wrong. A collection under none of the standards checked has
+// its fields shown, which only its lines say
 function FieldList({ found, shown }: { found: readonly FieldFound[]; shown: boolean }) {
   return (
     <Box component="ul" sx={{ listStyle: 'none', m: 0, px: 1.5, py: 0.5 }}>

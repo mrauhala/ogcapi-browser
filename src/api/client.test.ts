@@ -11,6 +11,7 @@ import { checkedAgainst } from '../validation/checkedAgainst';
 import { causesOf } from '../validation/causes';
 import { COMMON1, EDR, EDR11, EDR12, FEATURES1, MAPS1 } from '../standards';
 import meteogate from './__fixtures__/meteogate-climate.json';
+import vedur from '../validation/__fixtures__/vedur-collection-10min.json';
 
 const MG = 'https://api.meteogate.eu/eu-eumetnet-climate-observations/v1';
 type Responses = Record<string, unknown>;
@@ -129,6 +130,27 @@ describe('getCollections', () => {
     expect(list.slice(-3)).toEqual(fields);
     expect(validation.collectionErrors?.one?.slice(-3)).toEqual(fields);
     expect(causesOf(validation.errors).filter(cause => cause.check?.startsWith('fields.')).map(cause => cause.document)).toEqual(['collectionEntry', 'collectionEntry', 'collectionEntry']);
+  });
+
+  // Vedur's 10min, which its schema passes, given keywords: the list's only fault is the second's missing description
+  it('checks every entry’s fields, not only the first, and a fault they find makes the list not valid', async () => {
+    const API = 'https://edr11.example/edr';
+    const one = { ...vedur, keywords: ['weather'] };
+    const { description: _description, ...two } = { ...one, id: 'two' };
+    serve({
+      [`${API}/?f=json`]: { links: [{ rel: 'data', href: `${API}/collections` }, { rel: 'conformance', href: `${API}/conformance` }] },
+      [`${API}/conformance?f=json`]: { conformsTo: ['http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core'] },
+      [`${API}/collections?f=json`]: { links: [{ rel: 'self', href: `${API}/collections` }], collections: [one, two] },
+    });
+    const { validation } = await getCollections(API);
+    const list = validation.collectionsValidation!;
+    expect(list.errors?.filter(error => !error.check?.startsWith('fields.') && (error.severity ?? 'error') !== 'info' && error.severity !== 'pass')).toEqual([]);
+    expect(list.errors?.filter(error => error.check?.startsWith('fields.')).map(error => [error.title, error.path, error.collectionId]))
+      .toEqual([['No description', '/collections/1', 'two']]);
+    // In the second's entry, as its row counts it, and nothing of the fields in the first's
+    expect(validation.collectionErrors?.two?.filter(error => error.check?.startsWith('fields.')).map(error => error.title)).toEqual(['No description']);
+    expect(validation.collectionErrors?.[vedur.id]?.some(error => error.check?.startsWith('fields.')) ?? false).toBe(false);
+    expect(list.isValid).toBe(false);
   });
 
   it('says which declared class it couldn’t read, with the conformance findings (KNMI’s Common Part 1 core)', async () => {

@@ -248,6 +248,12 @@ describe('CollectionChecks', () => {
       const { heading, body } = foldOf(html, FIELDS)!;
       expect(heading).toMatch(new RegExp(`^${FIELDS} 1 issue · `));
       expect(rowTexts(body).find(row => row.startsWith('keywords'))).toBe('keywords');
+      // Its icon says how much it matters, as a tick says the others passed
+      const icons = [...body.matchAll(/<li[^>]*data-severity="([a-z]+)"[^>]*>(?:(?!<\/li>).)*?aria-label="([A-Za-z]+)"(?:(?!<\/li>).)*?<code[^>]*>([^<]+)<\/code>/g)]
+        .map(([, severity, label, field]) => `${field} ${severity} ${label}`);
+      expect(icons).toContain('keywords warning Issue');
+      expect(icons).toContain('id pass Passed');
+      expect(icons.filter(icon => !icon.endsWith(' Passed'))).toEqual(['keywords warning Issue', 'extent.temporal info Note']);
       expect(body).not.toContain('/req/edr/rc-collection-info');
       // The letter is in the rule's link above
       expect(rowTexts(entryOf(html))).toEqual(['No keywords 1 place here Every Collection within a collections array SHOULD have a keywords parameter. EDR 1.2 /req/edr/rc-collection-info D, test B.14']);

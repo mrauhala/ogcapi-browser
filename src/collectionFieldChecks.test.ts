@@ -608,6 +608,9 @@ describe('entryFieldFindings: the field checks of every entry, as the load runs 
     expect(noItems).toMatchObject({ severity: 'error', at: '/links', given: false, brief: 'No items link' });
     expect(reportedBy(noItems, [schema('/collections/0/links/0/href', 'type')])).toEqual([]);
     expect(reportedBy(noItems, [missing(0, 'links')])).toHaveLength(1);
+    // A note says nothing's wrong, so reports nothing, as the Request pane rates a field by what reports it
+    expect(reportedBy(noItems, [{ ...missing(0, 'links'), severity: 'info' }])).toEqual([]);
+    expect(reportedBy(noItems, [{ ...missing(0, 'links'), severity: 'warning' }])).toHaveLength(1);
   });
 
   it('holds a Features collection to Features’ fields, not EDR’s, on an API declaring both', () => {
