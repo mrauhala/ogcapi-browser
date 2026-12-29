@@ -33,7 +33,7 @@ describe('ParamField', () => {
   it('says a path’s part is one, and what the metadata says and whether it’s required, at the right', () => {
     expect(words(render({ title: 'Location', name: 'location', path: 'path', figure: '308 listed', requirement: 'optional' })))
       .toBe('Location location (path) 308 listed · optional');
-    expect(words(render({ requirement: 'required by the API docs' }))).toBe('Output format f required by the API docs');
+    expect(words(render({ requirement: 'required by the API definition' }))).toBe('Output format f required by the API definition');
     expect(words(render({ figure: 'hPa' }))).toBe('Output format f hPa');
   });
 
@@ -59,11 +59,11 @@ describe('ParamField', () => {
     expect(count(html, '<code')).toBe(1);
   });
 
-  it('lists its issues, with a way into the API docs on theirs', () => {
+  it('lists its issues, with a way into the API definition on theirs', () => {
     const html = render({ issues: [issue('missing', 'Pick a format'), issue('error', 'Not offered', 'openapi')], openDocs: () => {} });
-    expect(words(html)).toBe('Output format f Pick a format Not offered API docs');
+    expect(words(html)).toBe('Output format f Pick a format Not offered API definition');
     expect(withClass(html, 'MuiChip-root')).toBe(1);
-    expect(count(words(render({ issues: [issue('info', 'A note')] })), 'API docs')).toBe(0);
+    expect(count(words(render({ issues: [issue('info', 'A note')] })), 'API definition')).toBe(0);
   });
 
   // As Checks cites them: in the version the API declares, 1.2 here
@@ -87,7 +87,7 @@ describe('ParamField', () => {
     expect(count(html, 'target="_blank"')).toBe(2);
   });
 
-  it('tags who declared it at the right: a class in blue, a draft linking where it’s written, the API docs in orange', () => {
+  it('tags who declared it at the right: a class in blue, a draft linking where it’s written, the API definition in orange', () => {
     const html = render({
       requirement: 'optional',
       declaredBy: [
@@ -96,7 +96,7 @@ describe('ParamField', () => {
         { kind: 'api-docs', pointer: '/paths/x' },
       ],
     });
-    expect(words(html)).toBe('Output format f optional styled-map A draft API docs');
+    expect(words(html)).toBe('Output format f optional styled-map A draft API definition');
     expect(html).toContain('MuiChip-colorPrimary');
     expect(html).toContain('MuiChip-colorWarning');
     expect(html).toContain('href="https://example.org/draft"');
@@ -104,7 +104,7 @@ describe('ParamField', () => {
     // Its tooltips name the class's URI and the draft's note
     expect(html).toContain('aria-label="The API declares the conformance class http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/styled-map"');
     expect(html).toContain('aria-label="Being written"');
-    expect(html).toContain('aria-label="The API docs&#x27; operation for this request lists it"');
-    expect(words(render({ declaredBy: [{ kind: 'api-docs', pointer: '/paths/x' }] }))).toBe('Output format f API docs');
+    expect(html).toContain('aria-label="The API definition&#x27;s operation for this request lists it"');
+    expect(words(render({ declaredBy: [{ kind: 'api-docs', pointer: '/paths/x' }] }))).toBe('Output format f API definition');
   });
 });

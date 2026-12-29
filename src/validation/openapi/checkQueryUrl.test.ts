@@ -44,38 +44,38 @@ describe('checkQueryUrlAgainstOpenApi', () => {
     const [issue] = check('https://example.org/edr/collections/obs/position?f=GeoJSON').issues;
     expect(issue).toMatchObject({
       id: 'openapi:coords:required', severity: 'warning', source: 'openapi', field: 'coords',
-      message: "The API docs require coords, which the query doesn't set",
+      message: "The API definition requires coords, which the query doesn't set",
       pointer: '/paths/~1collections~1{collectionId}~1position/get/parameters/0',
     });
   });
 
   // Common Part 1: "Parameter names and values SHALL be case sensitive", so another case is another value, as one not listed
   it('checks values against enums, telling a case difference from a wrong value', () => {
-    expect(brief(`${POSITION}&f=CSV`)).toEqual(["warning f: The API docs don't list CSV for f (they list CoverageJSON, GeoJSON)"]);
-    expect(brief(`${POSITION}&f=coveragejson`)).toEqual(['warning f: The API docs write f coveragejson as CoverageJSON, and values are case sensitive']);
+    expect(brief(`${POSITION}&f=CSV`)).toEqual(["warning f: The API definition doesn't list CSV for f (it lists CoverageJSON, GeoJSON)"]);
+    expect(brief(`${POSITION}&f=coveragejson`)).toEqual(['warning f: The API definition writes f coveragejson as CoverageJSON, and values are case sensitive']);
   });
 
   it('reads comma lists and repeated keys', () => {
     expect(brief(`${POSITION}&parameter-name=t2m,ws`)).toEqual([]);
-    expect(brief(`${POSITION}&parameter-name=t2m,rh`)).toEqual(["warning parameter-name: The API docs don't list rh for parameter-name (they list t2m, ws)"]);
-    expect(brief(`${POSITION}&parameter-name=t2m&parameter-name=rh`)).toEqual(["warning parameter-name: The API docs don't list rh for parameter-name (they list t2m, ws)"]);
+    expect(brief(`${POSITION}&parameter-name=t2m,rh`)).toEqual(["warning parameter-name: The API definition doesn't list rh for parameter-name (it lists t2m, ws)"]);
+    expect(brief(`${POSITION}&parameter-name=t2m&parameter-name=rh`)).toEqual(["warning parameter-name: The API definition doesn't list rh for parameter-name (it lists t2m, ws)"]);
   });
 
   it('compares numbers by value and splits array parameters', () => {
     expect(brief(`${POSITION}&z=850.0`)).toEqual([]);
-    expect(brief(`${POSITION}&z=850,700`)).toEqual(["warning z: The API docs don't list 700 for z (they list 850, 500)"]);
+    expect(brief(`${POSITION}&z=850,700`)).toEqual(["warning z: The API definition doesn't list 700 for z (it lists 850, 500)"]);
   });
 
   it('checks path parameters against their enum, saying what the docs do list', () => {
     expect(brief('https://example.org/edr/collections/radar/position?coords=POINT(25 60)'))
-      .toEqual(['warning path:collectionId: The API docs don\'t list "radar" for collectionId (they list obs, model)']);
+      .toEqual(['warning path:collectionId: The API definition doesn\'t list "radar" for collectionId (it lists obs, model)']);
   });
 
   // Common Part 1: "The server SHALL return a response with the status code 400 IF the request URI includes a query
   // parameter that is not specified in the API definition", unless it tolerates them
   it('makes one issue of parameters the document does not declare', () => {
-    expect(brief(`${POSITION}&foo=1&bar=2&foo=3`)).toEqual(["warning query: The API docs don't declare foo, bar: a server answers 400 for those, unless it ignores unknown parameters"]);
-    expect(brief(`${POSITION}&foo=1`)).toEqual(["warning query: The API docs don't declare foo: a server answers 400 for that, unless it ignores unknown parameters"]);
+    expect(brief(`${POSITION}&foo=1&bar=2&foo=3`)).toEqual(["warning query: The API definition doesn't declare foo, bar: a server answers 400 for those, unless it ignores unknown parameters"]);
+    expect(brief(`${POSITION}&foo=1`)).toEqual(["warning query: The API definition doesn't declare foo: a server answers 400 for that, unless it ignores unknown parameters"]);
     expect(check(`${POSITION}&foo=1`).issues[0].pointer).toBe('/paths/~1collections~1{collectionId}~1position/get');
     // An exploded object parameter takes any key
     expect(brief('https://example.org/edr/collections/obs/items?foo=1')).toEqual([]);
@@ -84,7 +84,7 @@ describe('checkQueryUrlAgainstOpenApi', () => {
   it('warns when no operation describes the request', () => {
     const result = check('https://example.org/edr/collections/obs/cube?bbox=1,2,3,4');
     expect(result.operation).toBeNull();
-    expect(brief('https://example.org/edr/collections/obs/cube?bbox=1,2,3,4')).toEqual(["warning query: The API docs don't describe this request"]);
+    expect(brief('https://example.org/edr/collections/obs/cube?bbox=1,2,3,4')).toEqual(["warning query: The API definition doesn't describe this request"]);
   });
 
   // No standard asks a request to fit the docs, and Common Part 1 asks no API definition to list everything: each is an

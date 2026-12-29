@@ -526,7 +526,7 @@ describe('ResponsePane', () => {
     describe('against the loaded API', () => {
       const MAP = '/collections/ecmwf-ifs-pressure/map';
       const RUN = checks.responses.run;
-      // MeteoCore's API docs for the map, its parameters as served, and limits where a test adds them (made up)
+      // MeteoCore's API definition for the map, its parameters as served, and limits where a test adds them (made up)
       const index = (change: { limits?: Record<string, number>; elevation?: unknown } = {}) => buildOperationIndex({
         url: 'https://meteocore.app.meteo.fi/api',
         doc: {
@@ -548,7 +548,7 @@ describe('ResponsePane', () => {
         docs.index = null;
       };
 
-      it('reads its API docs: a parameter they leave out is one a server may ignore, a note', () => {
+      it('reads its API definition: a parameter they leave out is one a server may ignore, a note', () => {
         loaded();
         expect(checksLabel(ran(`${runUrl}&foo=1`))).toBe('Checks 1 note');
         docs.index = index();
@@ -563,13 +563,13 @@ describe('ResponsePane', () => {
         unload();
       });
 
-      it("reads what its API docs say of the URL: a refusal they foretold is the request's", () => {
+      it("reads what its API definition says of the URL: a refusal they foretold is the request's", () => {
         loaded();
         const elevation = `https://meteocore.app.meteo.fi${MAP}?elevation=850`;
         const refused = () => map({ imageUrl: null, image: null, data: '{"description":"elevation 850 is wrong"}', contentType: 'application/json', response: { ...BAD_REQUEST, contentType: 'application/json', headers: RUN.headers } }, elevation);
         docs.index = index();
         expect(checksLabel(refused())).toBe('Checks 1 issue');
-        // Made up: API docs whose elevation takes only 500
+        // Made up: API definition whose elevation takes only 500
         docs.index = index({ elevation: { type: 'number', enum: [500] } });
         expect(checksLabel(refused())).toBe('Checks');
         unload();

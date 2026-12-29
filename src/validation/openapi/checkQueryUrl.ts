@@ -54,7 +54,7 @@ export function checkQueryUrlAgainstOpenApi(url: string, index: OperationIndex):
   }
   const operation = matchOperation(index, url);
   if (!operation) {
-    add('warning', 'query', 'no-operation', "The API docs don't describe this request", '/paths', COMMON1.notEverything);
+    add('warning', 'query', 'no-operation', "The API definition doesn't describe this request", '/paths', COMMON1.notEverything);
     return { operation, issues };
   }
   const { entry, pathParams } = operation;
@@ -65,7 +65,7 @@ export function checkQueryUrlAgainstOpenApi(url: string, index: OperationIndex):
       if (value !== undefined && param.enumValues && enumMatch(value, param.enumValues) === 'not-allowed') {
         // What they do list shows when the docs write ids another way than the server's own lists do
         add('warning', `path:${param.name}`, 'enum',
-          `The API docs don't list "${value}" for ${param.name} (they list ${listed(param.enumValues)})`, param.pointer, COMMON1.notEverything);
+          `The API definition doesn't list "${value}" for ${param.name} (it lists ${listed(param.enumValues)})`, param.pointer, COMMON1.notEverything);
       }
       continue;
     }
@@ -74,7 +74,7 @@ export function checkQueryUrlAgainstOpenApi(url: string, index: OperationIndex):
     const raw = search.getAll(param.name);
     if (raw.length === 0) {
       // OpenAPI's required: "Determines whether this parameter is mandatory"
-      if (param.required) add('warning', param.name, 'required', `The API docs require ${param.name}, which the query doesn't set`, param.pointer, OAS.parameterRequired);
+      if (param.required) add('warning', param.name, 'required', `The API definition requires ${param.name}, which the query doesn't set`, param.pointer, OAS.parameterRequired);
       continue;
     }
     if (!param.enumValues) continue;
@@ -87,11 +87,11 @@ export function checkQueryUrlAgainstOpenApi(url: string, index: OperationIndex):
     }
     if (notAllowed.length > 0) {
       add('warning', param.name, 'enum',
-        `The API docs don't list ${listed(notAllowed)} for ${param.name} (they list ${listed(param.enumValues)})`, param.pointer, COMMON1.notEverything);
+        `The API definition doesn't list ${listed(notAllowed)} for ${param.name} (it lists ${listed(param.enumValues)})`, param.pointer, COMMON1.notEverything);
     }
     // "Parameter names and values SHALL be case sensitive": in another case, it's another value, as one not listed
     if (otherCase.length > 0) {
-      add('warning', param.name, 'enum-case', `The API docs write ${param.name} ${listed(otherCase)}, and values are case sensitive`, param.pointer, COMMON1.caseSensitive);
+      add('warning', param.name, 'enum-case', `The API definition writes ${param.name} ${listed(otherCase)}, and values are case sensitive`, param.pointer, COMMON1.caseSensitive);
     }
   }
 
@@ -102,7 +102,7 @@ export function checkQueryUrlAgainstOpenApi(url: string, index: OperationIndex):
     const undeclared = [...new Set(search.keys())].filter(name => !declared.has(name));
     if (undeclared.length > 0) {
       add('warning', 'query', 'undeclared',
-        `The API docs don't declare ${listed(undeclared)}: a server answers 400 for ${undeclared.length > 1 ? 'those' : 'that'}, unless it ignores unknown parameters`, entry.pointer, COMMON1.unknownParameter);
+        `The API definition doesn't declare ${listed(undeclared)}: a server answers 400 for ${undeclared.length > 1 ? 'those' : 'that'}, unless it ignores unknown parameters`, entry.pointer, COMMON1.unknownParameter);
     }
   }
   return { operation, issues };

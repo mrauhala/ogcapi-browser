@@ -419,7 +419,7 @@ const FORM_FIELDS = new Set([
 export function addApiDocsIssues(model: QueryModel | null, issues: QueryIssue[], check: ApiDocsCheck): QueryIssue[] {
   const optional = new Set((check.operation?.entry.params ?? []).filter(param => param.in === 'query' && !param.required).map(param => param.name));
   const own = issues.map(issue => (issue.severity === 'missing' && optional.has(issue.field)
-    ? { ...issue, message: `${issue.message} (the server's API docs mark it optional)` }
+    ? { ...issue, message: `${issue.message} (the server's API definition marks it optional)` }
     : issue));
   const dimensionIds = new Set([...(model?.collection.extent?.custom ?? []).map(dim => dim.id), ...Object.keys(model?.customDims ?? {})]);
   const flagged = new Set(own.filter(issue => issue.severity !== 'info').map(issue => issue.field));

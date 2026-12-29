@@ -253,7 +253,7 @@ export function mapBoxSpecs(collection: Collection, offer: Offer, inRequest: Rea
     const highest = docs('height')?.maximum;
     if (widest || highest) {
       hints.push({
-        text: widest === highest ? `The API docs allow up to ${widest} each` : `The API docs allow up to ${widest ?? 'any'} wide and ${highest ?? 'any'} high`,
+        text: widest === highest ? `The API definition allows up to ${widest} each` : `The API definition allows up to ${widest ?? 'any'} wide and ${highest ?? 'any'} high`,
         rule: MAPS1.maxSizeApiDocs,
       });
     }
@@ -263,7 +263,7 @@ export function mapBoxSpecs(collection: Collection, offer: Offer, inRequest: Rea
       title: 'Size', name: 'width', id: 'width', requirement: requirementOf('width'), figure: 'pixels',
       unit: unit('height'), unitJoin: '×',
       hints,
-      leftOut: { text: `the server picks one${docsSay ? `. The API docs: ${docsSay}` : ''}`, rule: [MAPS1.widthDefinitionH, MAPS1.heightDefinitionH] },
+      leftOut: { text: `the server picks one${docsSay ? `. The API definition: ${docsSay}` : ''}`, rule: [MAPS1.widthDefinitionH, MAPS1.heightDefinitionH] },
       grammar: 'Whole numbers of pixels, at least 1',
       declaredBy: sizeBy,
     });
@@ -397,7 +397,7 @@ export function mapLineIssues(offer: Offer, line: { bbox: string; center: string
     if (value !== null && docs?.maximum !== undefined && value > docs.maximum) {
       issues.push({
         id: `openapi:${name}:maximum`, severity: 'error', source: 'openapi', field: name, input: 'form', pointer: docs.pointer,
-        message: `${name} ${value} is past the API docs' maximum, ${docs.maximum}: expect a 4xx`, rule: MAPS1.maxSizeApiDocs,
+        message: `${name} ${value} is past the API definition's maximum, ${docs.maximum}: expect a 4xx`, rule: MAPS1.maxSizeApiDocs,
       });
     }
     const most = name === 'width' ? limits?.maxWidth : limits?.maxHeight;

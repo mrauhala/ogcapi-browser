@@ -52,12 +52,12 @@ const QueryStatus: React.FC<{ shown: Set<string> }> = ({ shown }) => {
         {errors.length > 0 && <Box component="span" sx={{ color: 'error.main' }}>{plural(errors.length, 'error')}: <Names issues={errors} /></Box>}
         {warnings.length > 0 && <Box component="span" sx={{ color: 'warning.main' }}>{plural(warnings.length, 'issue')}: <Names issues={warnings} /></Box>}
         {missing.length === 0 && errors.length === 0 && <Box component="span" sx={{ color: 'success.main' }}>✓ Nothing missing</Box>}
-        {status === 'loading' && <span>Reading the API docs…</span>}
+        {status === 'loading' && <span>Reading the API definition…</span>}
         {apiOperation && openDocs && (
           <span>
             Checked against the{' '}
             <Tooltip title={`GET ${apiOperation.template}`}>
-              <Link component="button" onClick={() => openDocs(apiOperation.pointer)} sx={{ fontSize: 'inherit', verticalAlign: 'baseline' }}>API docs</Link>
+              <Link component="button" onClick={() => openDocs(apiOperation.pointer)} sx={{ fontSize: 'inherit', verticalAlign: 'baseline' }}>API definition</Link>
             </Tooltip>
           </span>
         )}

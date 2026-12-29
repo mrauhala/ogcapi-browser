@@ -233,7 +233,7 @@ export function refusalsAsked(ctx: Context): Refusal[] {
     }
     const docs = offer.apiDocs?.find(param => param.name === name)?.maximum;
     if (value !== null && docs !== undefined && value > docs) {
-      refusals.push({ what: `${name}=${value}`, why: `it's past the API docs' maximum, ${docs}`, asks: 'Maps 1.0 recommends clients keep to it', rule: MAPS1.maxSizeApiDocs,
+      refusals.push({ what: `${name}=${value}`, why: `it's past the API definition's maximum, ${docs}`, asks: 'Maps 1.0 recommends clients keep to it', rule: MAPS1.maxSizeApiDocs,
         strict: false, tolerated: 'the server drew it anyway' });
     }
   });
@@ -315,7 +315,7 @@ export function refusalsAsked(ctx: Context): Refusal[] {
   // A parameter nobody declares, where the API docs were read: Common Part 1 asks a 400, unless the server ignores it
   if (offer.apiDocs) {
     for (const issue of undeclaredIssues(paramsIn(url).map(([name]) => name), offer)) {
-      refusals.push({ what: issue.field, why: 'no Maps class the API declares, nor the API docs, names it', asks: 'Common Part 1 asks a 400 for a parameter the API docs leave out',
+      refusals.push({ what: issue.field, why: 'no Maps class the API declares, nor the API definition, names it', asks: 'Common Part 1 asks a 400 for a parameter the API definition leaves out',
         rule: COMMON1.unknownParameter, strict: false, tolerated: 'the server ignored it, as Common Part 1 lets it' });
     }
   }
@@ -396,7 +396,7 @@ function subsetBases(ctx: Context): Basis[] {
         said: `${classList(classes)}, which the API declares, ${classes.length > 1 ? 'make' : 'makes'} ${parsed.axis} an axis${listed}` }];
     }
     if (by.some(each => each.kind === 'api-docs')) {
-      return [{ ...base, severity: 'warning' as const, said: `the API docs' subset names the axis ${parsed.axis}${listed}` }];
+      return [{ ...base, severity: 'warning' as const, said: `the API definition's subset names the axis ${parsed.axis}${listed}` }];
     }
     if (by.some(each => each.kind === 'profile')) {
       return [{ ...base, severity: 'info' as const,
@@ -434,7 +434,7 @@ function parameterBasis(ctx: Context, name: string, value: string): Basis {
     const listed = names.length > 0 && names.every(each => ids.includes(each));
     const words = [...base.words, 'parameter', ...names];
     // One parameter_names doesn't list is flagged by the form, so isn't read here
-    if (docs) return { ...base, words, severity: 'warning', said: `the API docs' operation lists parameter-name${listed ? ", and the collection's parameter_names has it" : ''}` };
+    if (docs) return { ...base, words, severity: 'warning', said: `the API definition's operation lists parameter-name${listed ? ", and the collection's parameter_names has it" : ''}` };
     if (listed) {
       return { ...base, words, severity: 'info', said: "the collection's parameter_names has it, which the MetOcean Maps draft picks with parameter-name", aside: "The draft isn't a standard yet, and names no rule to cite" };
     }
@@ -442,7 +442,7 @@ function parameterBasis(ctx: Context, name: string, value: string): Basis {
   }
   if (name === 'f') {
     const words = [...base.words, 'format'];
-    if (docs?.enumValues?.includes(value)) return { ...base, words, severity: 'warning', said: "the API docs' f lists it" };
+    if (docs?.enumValues?.includes(value)) return { ...base, words, severity: 'warning', said: "the API definition's f lists it" };
     return { ...base, words, severity: 'info', said: null };
   }
   if (name === 'crs') {
@@ -463,13 +463,13 @@ function parameterBasis(ctx: Context, name: string, value: string): Basis {
   }
   if (name === 'elevation') {
     const listed = levelSaid(collection, 'vertical', [value]);
-    if (docs) return { ...base, severity: 'warning', said: `the API docs' operation lists elevation${listed}` };
+    if (docs) return { ...base, severity: 'warning', said: `the API definition's operation lists elevation${listed}` };
   }
   const classes = declarersOf(name, offer).filter((each): each is Extract<Declarer, { kind: 'class' }> => each.kind === 'class').map(each => each.name);
   if (classes.length && SUPPORTED[name]) {
     return { ...base, severity: 'error', rule: SUPPORTED[name], said: `${classList(classes)}, which the API declares, ${classes.length > 1 ? 'have' : 'has'} the server support ${name}` };
   }
-  if (docs) return { ...base, severity: 'warning', said: `the API docs' operation lists ${name}` };
+  if (docs) return { ...base, severity: 'warning', said: `the API definition's operation lists ${name}` };
   return { ...base, severity: 'info', said: null };
 }
 
@@ -512,11 +512,11 @@ function refusalFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
       const makes = meets.classes.length > 1 ? 'make' : 'makes';
       found.map.push(finding('error', `${what}, though ${classList(meets.classes)}, which the API declares, ${makes} maps in ${meets.classTypes.join(' and ')}${says(message)}`, meets.tests));
     } else if (meets.types.length) {
-      found.map.push(finding('warning', `${what}, though the API docs' f lists ${meets.types.join(', ')}${says(message)}`));
+      found.map.push(finding('warning', `${what}, though the API definition's f lists ${meets.types.join(', ')}${says(message)}`));
     } else if (ctx.offer.classes === null && !ctx.offer.apiDocs) {
-      found.request.push(finding('info', `${what}: the API's conformance and its API docs aren't known here, so nothing says whether it should have worked${says(message)}`));
+      found.request.push(finding('info', `${what}: the API's conformance and its API definition aren't known here, so nothing says whether it should have worked${says(message)}`));
     } else {
-      found.map.push(finding('pass', `${what}, which takes no format the API declares or its API docs list: content negotiation failed${says(message)}`, COMMON1.notAcceptable));
+      found.map.push(finding('pass', `${what}, which takes no format the API declares or its API definition lists: content negotiation failed${says(message)}`, COMMON1.notAcceptable));
     }
     return;
   }
@@ -526,7 +526,7 @@ function refusalFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
       found.map.push(finding(refusal.notFound && status !== 404 ? 'error' : 'pass', `${status} for ${refusalSaid(refusal)}${says(message)}`, refusal.rule));
       // An axis the API docs or the draft name: by them, it should have worked
       if (refusal.namedBy?.some(each => each.kind === 'api-docs')) {
-        found.map.push(finding('warning', `${refusal.what} is in the API docs' subset, which names the axis: by the server's own docs, it should have worked`));
+        found.map.push(finding('warning', `${refusal.what} is in the API definition's subset, which names the axis: by the server's own docs, it should have worked`));
       } else if (refusal.namedBy?.length) {
         const part = parsePart(refusal.what.slice('subset='.length));
         const axis = 'error' in part ? '' : part.axis;
@@ -554,7 +554,7 @@ function refusalFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
   for (const basis of named) {
     if (basis.said === null) {
       found.request.push(finding('info', ctx.offer.classes === null && !ctx.offer.apiDocs
-        ? `${status} for ${basis.what}: the API's conformance and its API docs aren't known here, so nothing says whether it should have worked${says(message)}`
+        ? `${status} for ${basis.what}: the API's conformance and its API definition aren't known here, so nothing says whether it should have worked${says(message)}`
         : `${status} for ${basis.what}, which nothing the API declares names${says(message)}`));
     } else {
       found.map.push(finding(basis.severity, `${status} for ${basis.what}, though ${basis.said}${basis.aside ? `. ${basis.aside}` : ''}${says(message)}`, basis.rule));
@@ -607,7 +607,7 @@ function successFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
     if (refusal.strict) {
       found.map.push(finding('error', `${status} for ${refusalSaid(refusal)}`, refusal.rule));
     } else if (refusal.namedBy?.length) {
-      const by = refusal.namedBy.some(each => each.kind === 'api-docs') ? "the API docs' subset names" : 'the MetOcean Maps draft names';
+      const by = refusal.namedBy.some(each => each.kind === 'api-docs') ? "the API definition's subset names" : 'the MetOcean Maps draft names';
       found.map.push(finding('info', `${status} for ${refusal.what}, an axis ${by}, though ${refusal.why}, where ${refusal.asks}: general-subsetting would make it Maps 1.0's`));
     } else {
       found.map.push(finding('info', `${status} for ${refusal.what}, though ${refusal.why}: ${refusal.tolerated ?? 'the server took it'}`, refusal.rule));
@@ -630,7 +630,7 @@ function successFindings(input: MapFindingsInput, ctx: Context, found: MapFindin
     const said = `Accept: ${accept.sent} asked, and the Content-Type is ${typed || 'none'}`;
     const meets = acceptMeets(ctx, accept);
     if (meets.offered.length && !meets.types.length) {
-      found.request.push(finding('info', `${said}: Accept takes no format the API declares or its API docs list, and HTTP lets a server disregard an Accept it can't meet (RFC 9110, 12.5.1)`));
+      found.request.push(finding('info', `${said}: Accept takes no format the API declares or its API definition lists, and HTTP lets a server disregard an Accept it can't meet (RFC 9110, 12.5.1)`));
     } else {
       found.map.push(finding('error', said, [MAPS1.mapResponseI, ...meets.tests]));
     }

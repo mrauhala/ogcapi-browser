@@ -63,13 +63,13 @@ describe('QueryStatus', () => {
     expect(render(new Set(['subset', 'subset:vertical', 'subset:reference_time']))).toBe('1 error: subset 2 issues: vertical , reference_time');
   });
 
-  it('says whether the API docs are being read, or were checked against', () => {
+  it('says whether the API definition are being read, or were checked against', () => {
     state.status = 'loading';
-    expect(render()).toBe('✓ Nothing missing Reading the API docs…');
+    expect(render()).toBe('✓ Nothing missing Reading the API definition…');
     state.status = 'ready';
     state.description = { paths: {} };
     state.apiOperation = { template: '/collections/{collectionId}/position', pointer: '/paths/x', required: [] };
-    expect(render()).toBe('✓ Nothing missing Checked against the API docs');
+    expect(render()).toBe('✓ Nothing missing Checked against the API definition');
     // Without the docs to open, no link to them
     state.description = null;
     expect(render()).toBe('✓ Nothing missing');

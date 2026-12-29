@@ -313,7 +313,7 @@ describe('addApiDocsIssues', () => {
     id: `openapi:${field}:rule`, severity, source: 'openapi', field, message: `about ${field}`, pointer: '/paths',
   });
 
-  it('places API docs issues on the builder fields they concern', () => {
+  it('places API definition issues on the builder fields they concern', () => {
     const issues = addApiDocsIssues(
       model({ customDims: { member: '1' } }),
       [], { operation: null, issues: [apiIssue('member'), apiIssue('f'), apiIssue('coords'), apiIssue('query', 'info')] },
@@ -336,7 +336,7 @@ describe('addApiDocsIssues', () => {
     const merged = addApiDocsIssues(model({ queryKey: 'corridor', format: 'NetCDF4', points: [], queryParams: width }), own,
       { operation: null, issues: [apiIssue('coords'), apiIssue('f'), apiIssue('corridor-height'), apiIssue('z')] });
     expect(merged.filter(issue => issue.source === 'openapi').map(issue => issue.field)).toEqual(['z']);
-    // A box across the antimeridian is only noted, so the API docs still have their say on it
+    // A box across the antimeridian is only noted, so the API definition still have their say on it
     const box: BBox = [25, 60, 24, 61];
     const noted = issuesFor(FMI_LEVELS, 'cube', { bbox: box });
     expect(noted.filter(issue => issue.field === 'bbox').map(issue => issue.severity)).toEqual(['info']);
@@ -344,7 +344,7 @@ describe('addApiDocsIssues', () => {
     expect(kept.filter(issue => issue.source === 'openapi').map(issue => issue.field)).toEqual(['bbox']);
   });
 
-  it("notes a missing parameter the API docs mark optional", () => {
+  it("notes a missing parameter the API definition marks optional", () => {
     const corridor = buildQueryModel({
       collection: FMI_LEVELS, queryKey: 'corridor', format: 'CoverageJSON', parameters: [], datetime: '', vertical: '',
       customDims: {}, points: [HELSINKI, [25.5, 61.2]], polygons: [], bbox: null, bboxAsCoords: false, radius: { value: 10, units: 'km' },
@@ -357,7 +357,7 @@ describe('addApiDocsIssues', () => {
     };
     const merged = addApiDocsIssues(corridor, validateQuery(corridor), { operation, issues: [] });
     expect(merged.filter(issue => issue.severity === 'missing').map(issue => issue.message)).toEqual([
-      "Set the corridor height (the server's API docs mark it optional)",
+      "Set the corridor height (the server's API definition marks it optional)",
       'Pick the unit of the corridor height',
     ]);
   });

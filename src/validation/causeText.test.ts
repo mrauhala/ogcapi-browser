@@ -32,8 +32,8 @@ describe('a cause’s title and places, on real APIs', () => {
       // Missing at the entry itself, it names no place
       'warning | No description | 20 collections',
       'warning | No keywords | 20 collections',
-      'warning | The API docs mark corridor-height optional; EDR requires it | 47 collections',
-      'warning | The API docs mark height-units optional; EDR requires it | 47 collections',
+      'warning | The API definition marks corridor-height optional; EDR requires it | 47 collections',
+      'warning | The API definition marks height-units optional; EDR requires it | 47 collections',
     ]);
   });
 
@@ -51,7 +51,7 @@ describe('a cause’s title and places, on real APIs', () => {
     expect(polytope).toContain('error | No height_units in variables | 14 places: 2 query types in 8 collections');
     expect(polytope).toContain('error | No width_units in variables | 6 collections');
     expect(polytope).toContain('error | No data_queries | local_grib_tiles');
-    expect(polytope).toContain('warning | The API docs don\'t declare coords, which EDR requires | 34 places in 8 collections');
+    expect(polytope).toContain('warning | The API definition doesn\'t declare coords, which EDR requires | 34 places in 8 collections');
     expect(polytope).toContain('warning | f doesn\'t allow CoverageJSON, which the collection offers | 42 places in 8 collections');
   });
 
@@ -127,10 +127,10 @@ describe('causeTitle', () => {
 
   it('takes the query type, the pointer and the collections out of a message', () => {
     const lint: ValidationError = {
-      message: 'radius queries: the API docs mark within optional; EDR requires it (2 collections: a, b)', path: '/paths/~1r/get/parameters/1',
+      message: 'radius queries: the API definition marks within optional; EDR requires it (2 collections: a, b)', path: '/paths/~1r/get/parameters/1',
       section: 'OpenAPI', check: 'openapi.edr-required-optional', member: 'within', severity: 'warning', places: [{ path: '/p', collectionId: 'a' }, { path: '/p', collectionId: 'b' }],
     };
-    expect(causeTitle(causeOf(lint))).toBe('The API docs mark within optional; EDR requires it');
+    expect(causeTitle(causeOf(lint))).toBe('The API definition marks within optional; EDR requires it');
     expect(causeTitle(causeOf({ ...lint, message: 'radius queries: within-units doesn\'t allow mi (collection: a)', member: 'within-units' })))
       .toBe('within-units doesn\'t allow mi');
     expect(causeTitle(causeOf({ message: '/links: a link is missing', path: '/links', check: 'landing.data-link', section: 'data link' }))).toBe('A link is missing');

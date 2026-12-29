@@ -18,9 +18,9 @@ describe('lintOpenApiForEdr on the real servers', () => {
   // Docs that tell clients they may leave out what EDR requires are the server's to fix: issues
   it('FMI: resolution schemas, cube requiring coords, optional corridor height, f on lists', async () => {
     expect(summary(await lint('fmi'))).toEqual([
-      'warning edr-required-optional: corridor queries: the API docs mark corridor-height optional; EDR requires it',
-      'warning edr-required-optional: corridor queries: the API docs mark height-units optional; EDR requires it',
-      "warning required-beyond-edr: cube queries: the API docs require coords, which EDR doesn't",
+      'warning edr-required-optional: corridor queries: the API definition marks corridor-height optional; EDR requires it',
+      'warning edr-required-optional: corridor queries: the API definition marks height-units optional; EDR requires it',
+      "warning required-beyond-edr: cube queries: the API definition requires coords, which EDR doesn't",
       'warning schema-items-without-array: Parameter resolution-x: the schema has "items" but no "type": "array"',
       'warning schema-items-without-array: Parameter resolution-y: the schema has "items" but no "type": "array"',
       'warning schema-items-without-array: Parameter resolution-z: the schema has "items" but no "type": "array"',
@@ -45,7 +45,7 @@ describe('lintOpenApiForEdr on the real servers', () => {
   it('MET Norway: consistent; Meteogate: a note', async () => {
     expect(summary(await lint('metno'))).toEqual([]);
     expect(summary(await lint('meteogate'))).toEqual([
-      'info edr-required-optional: radius queries: the API docs mark within-units optional; EDR requires it',
+      'info edr-required-optional: radius queries: the API definition marks within-units optional; EDR requires it',
     ]);
   });
 
@@ -99,7 +99,7 @@ describe('lintOpenApiForEdr rules', () => {
       { path: '/paths/~1collections~1d~1radius/get/parameters/0', collectionId: 'd' },
     ]);
     expect(optional?.path).toBe('/paths/~1collections~1c~1radius/get/parameters/0');
-    expect(optional?.message).toBe('radius queries: the API docs mark coords optional; EDR requires it (2 collections: c, d)');
+    expect(optional?.message).toBe('radius queries: the API definition marks coords optional; EDR requires it (2 collections: c, d)');
     // One about no collection has no places
     const broken = findings.find(finding => finding.keyword === 'broken-ref');
     expect(broken?.path).toBe('/components/schemas/a');
@@ -169,14 +169,14 @@ describe('lintOpenApiForEdr rules', () => {
       param('f', { enum: ['coveragejson'] }, false),
     ]);
     expect(found).toEqual({
-      'edr-required-undeclared radius queries: the API docs don\'t declare within, which EDR requires': [EDR.radiusWithin, COMMON1.notEverything],
-      'edr-required-optional radius queries: the API docs mark within-units optional; EDR requires it': [EDR.radiusWithinUnits, EDR.withinUnitsDefinition],
+      'edr-required-undeclared radius queries: the API definition doesn\'t declare within, which EDR requires': [EDR.radiusWithin, COMMON1.notEverything],
+      'edr-required-optional radius queries: the API definition marks within-units optional; EDR requires it': [EDR.radiusWithinUnits, EDR.withinUnitsDefinition],
       'unit-not-string Parameter within-units is typed number, but units are strings (e.g. km)': EDR.withinUnitsDefinition,
       'enum-vs-metadata radius queries: within-units doesn\'t allow mi, which the collection lists in within_units': [EDR.withinUnitsDefinition, COMMON1.notEverything],
       'enum-case radius queries: f allows CoverageJSON only in different letter case, and values are case sensitive': COMMON1.caseSensitive,
       'enum-vs-metadata radius queries: f doesn\'t allow GeoJSON, which the collection offers': [EDR.fResponseB, COMMON1.notEverything],
     });
-    expect(rules([param('coords', {}), param('within', {}), param('within-units', {})])['f-undeclared radius queries: the API docs don\'t declare f, though the collection offers several output formats'])
+    expect(rules([param('coords', {}), param('within', {}), param('within-units', {})])['f-undeclared radius queries: the API definition doesn\'t declare f, though the collection offers several output formats'])
       .toEqual([EDR.queryF, COMMON1.notEverything]);
     expect(rules([...complete], 'https://x.org/v2')['servers-mismatch Operations match only when the servers URL is ignored: check the document\'s servers']).toBe(OAS.paths);
     // No rule says a $ref must resolve in so many words, or that a path parameter's enum must hold the id

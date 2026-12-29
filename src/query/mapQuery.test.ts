@@ -331,13 +331,13 @@ describe('a map request’s issues', () => {
     expect(all({ parameters: ['2t'], styleId: 'fmi-hires', styleHref: `${ROOT}/ecmwf-aifs-single/styles/fmi-hires/map?parameter-name=2t`, format: 'image/webp' })).toEqual([]);
   });
 
-  it('check its parameter against parameter_names, its style against its parameter, and its count against the API docs', () => {
+  it('check its parameter against parameter_names, its style against its parameter, and its count against the API definition', () => {
     expect(all({ parameters: ['nope'] })).toEqual(["error parameter-name: nope isn't among the collection's parameter_names"]);
     expect(all({ parameters: ['tp'], styleId: 'fmi-hires' })).toEqual(["warning style: fmi-hires isn't listed for tp (its parameters: 2t, 2d): expect a 4xx"]);
-    expect(all({ parameters: ['2t', 'msl'] })).toEqual(["warning parameter-name: The API docs' parameter-name is a string, one parameter, and the request has 2"]);
+    expect(all({ parameters: ['2t', 'msl'] })).toEqual(["warning parameter-name: The API definition's parameter-name is a string, one parameter, and the request has 2"]);
     // One issue on a field: the error is enough
     expect(all({ parameters: ['2t', 'nope'] })).toEqual(["error parameter-name: nope isn't among the collection's parameter_names"]);
-    // The API docs' own say on f
-    expect(all({ format: 'image/gif' })).toEqual(["warning f: The API docs don't list image/gif for f (they list image/png, image/jpeg, image/webp)"]);
+    // The API definition's own say on f
+    expect(all({ format: 'image/gif' })).toEqual(["warning f: The API definition doesn't list image/gif for f (it lists image/png, image/jpeg, image/webp)"]);
   });
 });

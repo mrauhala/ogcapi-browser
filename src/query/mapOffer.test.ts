@@ -28,7 +28,7 @@ const draftStyles = mapStylesOf(draft.styles);
 const specs = (collection: Collection, apiDocs: ApiDocsParam[] | null, more: { inRequest?: string[]; parameters?: number; conformsTo?: string[] | null } = {}) =>
   fieldSpecs(collection, 'map', { parameters: more.parameters ?? 0 }, { conformsTo: 'conformsTo' in more ? more.conformsTo : meteocore.conformsTo, apiDocs, inRequest: more.inRequest });
 const one = (fields: FieldSpec[], name: string) => fields.find(field => field.name === name)!;
-const tags = (field: FieldSpec) => (field.declaredBy ?? []).map(each => (each.kind === 'api-docs' ? 'API docs' : each.name));
+const tags = (field: FieldSpec) => (field.declaredBy ?? []).map(each => (each.kind === 'api-docs' ? 'API definition' : each.name));
 
 describe('the Maps classes', () => {
   it('give each map parameter the standard defines, by class names Maps 1.0 has', () => {
@@ -58,43 +58,43 @@ describe('the Maps classes', () => {
 });
 
 describe('a map’s fields', () => {
-  it('are its parameter, from parameter_names, and its format, from the API docs, each tagged by who declared it', () => {
+  it('are its parameter, from parameter_names, and its format, from the API definition, each tagged by who declared it', () => {
     const fields = specs(aifs(), AIFS_DOCS).filter(field => !field.more);
     // Its box, size and CRS first, and its time, level and subset between: see mapBox.test.ts and mapDimensions.test.ts.
     // Those under More are mapMore.test.ts'
     expect(fields.map(field => field.name)).toEqual(['bbox', 'width', 'crs', 'parameter-name', 'datetime', 'elevation', 'subset', 'f']);
     const parameter = one(fields, 'parameter-name');
     expect(parameter).toMatchObject({ title: 'Parameter', requirement: 'optional', figure: '18 listed', choice: 'one' });
-    expect(tags(parameter)).toEqual(['MetOcean Maps (draft)', 'API docs']);
-    expect(parameter.hints).toEqual(["From the collection's `parameter_names`. One at a time: the API docs' schema is a string"]);
+    expect(tags(parameter)).toEqual(['MetOcean Maps (draft)', 'API definition']);
+    expect(parameter.hints).toEqual(["From the collection's `parameter_names`. One at a time: the API definition's schema is a string"]);
     expect(parameter.leftOut).toBe("the server draws its default, which the collection doesn't name");
     expect(one(specs(aifs(), AIFS_DOCS, { parameters: 1 }), 'parameter-name').figure).toBe('1 of 18');
   });
 
-  it('give the format the API docs’ values, their default marked, and say Maps negotiates it', () => {
+  it('give the format the API definition’ values, their default marked, and say Maps negotiates it', () => {
     const format = one(specs(aifs(), AIFS_DOCS), 'f');
     expect(format).toMatchObject({ title: 'Output format', options: ['image/png', 'image/jpeg', 'image/webp'], marked: 'image/png' });
-    expect(tags(format)).toEqual(['API docs']);
+    expect(tags(format)).toEqual(['API definition']);
     expect(format.hints).toEqual([
       { text: 'Maps 1.0 negotiates the format by `Accept`, and has no `f`', rule: MAPS1.formatNegotiation },
-      "From the API docs' `enum`, the default marked",
+      "From the API definition's `enum`, the default marked",
     ]);
-    expect(format.leftOut).toBe("by `Accept`, which the app sends as `*/*`: the server's default, `image/png` by the API docs");
+    expect(format.leftOut).toBe("by `Accept`, which the app sends as `*/*`: the server's default, `image/png` by the API definition");
     // A default the values don't have is said, not marked
     const odd = one(specs(aifs(), AIFS_DOCS.map(param => (param.name === 'f' ? { ...param, defaultValue: 'image/gif' } : param))), 'f');
     expect(odd.marked).toBeUndefined();
-    expect(odd.hints[1]).toBe("From the API docs' `enum`");
-    expect(odd.leftOut).toBe("by `Accept`, which the app sends as `*/*`: the server's default, `image/gif` by the API docs");
+    expect(odd.hints[1]).toBe("From the API definition's `enum`");
+    expect(odd.leftOut).toBe("by `Accept`, which the app sends as `*/*`: the server's default, `image/gif` by the API definition");
   });
 
-  it('take several parameters where the API docs’ schema is an array', () => {
+  it('take several parameters where the API definition’ schema is an array', () => {
     const docs = AIFS_DOCS.map(param => (param.name === 'parameter-name' ? { ...param, isArray: true } : param));
     const parameter = one(specs(aifs(), docs), 'parameter-name');
     expect(parameter).toMatchObject({ title: 'Parameters', choice: 'several' });
-    expect(parameter.hints[0]).toBe("From the collection's `parameter_names`. Several at once: the API docs' schema is an array");
+    expect(parameter.hints[0]).toBe("From the collection's `parameter_names`. Several at once: the API definition's schema is an array");
   });
 
-  it('without API docs: the parameter on the draft’s word, one at a time, and no format', () => {
+  it('without API definition: the parameter on the draft’s word, one at a time, and no format', () => {
     const fields = specs(ifs(), null).filter(field => !field.more);
     expect(fields.map(field => field.name)).toEqual(['bbox', 'width', 'crs', 'parameter-name', 'datetime', 'subset']);
     const parameter = one(fields, 'parameter-name');
@@ -103,12 +103,12 @@ describe('a map’s fields', () => {
     expect(parameter.hints).toEqual(["From the collection's `parameter_names`. One at a time: nothing says it takes several"]);
   });
 
-  it('for a collection without parameter_names, the API docs’ parameter, typed', () => {
+  it('for a collection without parameter_names, the API definition’ parameter, typed', () => {
     const fields = specs(radar(), docsFor('/collections/fmi-radar-composite-dbz/map'));
     const parameter = one(fields, 'parameter-name');
-    expect(tags(parameter)).toEqual(['API docs']);
+    expect(tags(parameter)).toEqual(['API definition']);
     expect(parameter.figure).toBeUndefined();
-    expect(parameter.hints).toEqual(['The API docs list `parameter-name`, but the collection has no `parameter_names` to pick from: type one']);
+    expect(parameter.hints).toEqual(['The API definition lists `parameter-name`, but the collection has no `parameter_names` to pick from: type one']);
   });
 
   it('show what the request has though nobody declares it, untagged, and nothing for what isn’t there', () => {
@@ -124,9 +124,9 @@ describe('a map’s fields', () => {
     expect(one(specs(collection, null), 'parameter-name').leftOut).toBe('the server draws its default, which `defaultFields` names: `2t`');
   });
 
-  it('say what the API docs require', () => {
+  it('say what the API definition requires', () => {
     const required = fieldSpecs(aifs(), 'map', { parameters: 0 }, { apiDocs: AIFS_DOCS, apiRequired: ['parameter-name'] });
-    expect(one(required, 'parameter-name').requirement).toBe('required by the API docs');
+    expect(one(required, 'parameter-name').requirement).toBe('required by the API definition');
   });
 });
 
@@ -247,11 +247,11 @@ describe('mapQueryIssues', () => {
 });
 
 describe('mapApiDocsIssues', () => {
-  it('warns when the API docs take one parameter and the request has several', () => {
+  it('warns when the API definition takes one parameter and the request has several', () => {
     expect(mapApiDocsIssues(['2t', 'msl'], AIFS_DOCS)).toEqual([{
       id: 'openapi:parameter-name:one', severity: 'warning', source: 'openapi', field: 'parameter-name', input: 'form',
       pointer: '/paths/~1collections~1ecmwf-aifs-single~1map/get/parameters/18',
-      message: "The API docs' parameter-name is a string, one parameter, and the request has 2",
+      message: "The API definition's parameter-name is a string, one parameter, and the request has 2",
     }]);
     expect(mapApiDocsIssues(['2t'], AIFS_DOCS)).toEqual([]);
     expect(mapApiDocsIssues(['2t', 'msl'], AIFS_DOCS.map(param => ({ ...param, isArray: true })))).toEqual([]);

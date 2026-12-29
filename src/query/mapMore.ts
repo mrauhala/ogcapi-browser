@@ -156,10 +156,10 @@ export function mapMoreSpecs(offer: Offer, inRequest: ReadonlySet<string>, requi
   if (shows('quality')) {
     const listed = docs('quality');
     const said = firstSentence(listed?.description);
-    const range = listed?.minimum !== undefined && listed?.maximum !== undefined ? `From ${listed.minimum} to ${listed.maximum}, by the API docs' schema` : null;
+    const range = listed?.minimum !== undefined && listed?.maximum !== undefined ? `From ${listed.minimum} to ${listed.maximum}, by the API definition's schema` : null;
     fields.push({
       title: 'Quality', name: 'quality', id: 'quality', requirement: requirementOf('quality'), more: true,
-      hints: [...(said ? [`The API docs: ${said}`] : []), ...(range ? [range] : [])],
+      hints: [...(said ? [`The API definition: ${said}`] : []), ...(range ? [range] : [])],
       leftOut: "the server's default",
       declaredBy: by('quality'),
     });
@@ -170,7 +170,7 @@ export function mapMoreSpecs(offer: Offer, inRequest: ReadonlySet<string>, requi
   const accept = acceptOptions(offer);
   const from = [
     accept.classes.length ? `the encoding${accept.classes.length > 1 ? 's' : ''} the API declares, ${accept.classes.join(' and ')}` : '',
-    accept.fromDocs.length ? `the API docs' \`f\`: ${accept.fromDocs.map(type => `\`${type}\``).join(', ')}` : '',
+    accept.fromDocs.length ? `the API definition's \`f\`: ${accept.fromDocs.map(type => `\`${type}\``).join(', ')}` : '',
   ].filter(Boolean);
   fields.push({
     title: 'Format by Accept', name: 'Accept', id: 'accept', requirement: 'optional', more: true, header: true,

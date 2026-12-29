@@ -23,7 +23,7 @@ const DOCS: ApiDocsParam[] = apiDocsParams(dims.apiParams.map(param => ({ ...par
 const offerFor = (collection: Collection, apiDocs: ApiDocsParam[] | null = DOCS, conformsTo: string[] | null = dims.conformsTo) =>
   mapOffer(mapProfileNames(collection), conformsTo, apiDocs);
 const RUNS = ['2026-11-12T00:00:00Z', '2026-11-11T18:00:00Z'];
-const tags = (field: FieldSpec | undefined) => (field?.declaredBy ?? []).map(each => (each.kind === 'api-docs' ? 'API docs' : each.name));
+const tags = (field: FieldSpec | undefined) => (field?.declaredBy ?? []).map(each => (each.kind === 'api-docs' ? 'API definition' : each.name));
 const specsOf = (collection: Collection, apiDocs: ApiDocsParam[] | null = DOCS, conformsTo: string[] | null = dims.conformsTo, inRequest: string[] = []) =>
   fieldSpecs(collection, 'map', { parameters: 0 }, { conformsTo, apiDocs, inRequest });
 const byId = (fields: FieldSpec[], id: string) => fields.find(field => field.id === id);
@@ -97,17 +97,17 @@ describe('who declares each axis', () => {
     expect(crsKind('ESRI:102100')).toBe('unknown');
   });
 
-  it('reads the axes the API docs’ subset writes in its examples', () => {
+  it('reads the axes the API definition’ subset writes in its examples', () => {
     expect(apiDocsAxes(DOCS)).toEqual(['Lon', 'Lat', 'reference_time']);
     expect(apiDocsAxes(null)).toEqual([]);
     expect(apiDocsAxes(DOCS.filter(param => param.name !== 'subset'))).toEqual([]);
   });
 
-  it('are the classes the API declares, the draft for the levels and runs, and the API docs', () => {
+  it('are the classes the API declares, the draft for the levels and runs, and the API definition', () => {
     const axes = declaredAxes(ifs(), offerFor(ifs()), '');
     expect([...axes.keys()]).toEqual(['Lon', 'Lat', 'time', 'Time', 't', 'T', 'vertical', 'reference_time']);
-    const said = (axis: string) => axes.get(axis)!.map(each => (each.kind === 'api-docs' ? 'API docs' : each.name));
-    expect(said('Lon')).toEqual(['spatial-subsetting', 'API docs']);
+    const said = (axis: string) => axes.get(axis)!.map(each => (each.kind === 'api-docs' ? 'API definition' : each.name));
+    expect(said('Lon')).toEqual(['spatial-subsetting', 'API definition']);
     expect(said('t')).toEqual(['datetime']);
     expect(said('vertical')).toEqual(['MetOcean Maps (draft)']);
     expect(axes.get('reference_time')).toEqual([METOCEAN_MAPS_DRAFT, { kind: 'api-docs', pointer: '/paths/~1collections~1ecmwf-ifs-pressure~1map/get/parameters/2' }]);
@@ -123,7 +123,7 @@ describe('who declares each axis', () => {
     expect([...declaredAxes(tall, offerFor(tall, null), '').keys()].slice(0, 3)).toEqual(['Lon', 'Lat', 'h']);
   });
 
-  it('without the conformance, are the draft’s and the API docs’ alone', () => {
+  it('without the conformance, are the draft’s and the API definition’ alone', () => {
     expect([...declaredAxes(ifs(), offerFor(ifs(), DOCS, null), '').keys()]).toEqual(['vertical', 'reference_time', 'Lon', 'Lat']);
   });
 });
@@ -156,14 +156,14 @@ describe('the axes to pick', () => {
 });
 
 describe('a map’s fields for time, levels, runs and subset', () => {
-  it('are the time, the level, the API docs’ elevation, the model run and subset, each tagged by who declared it', () => {
+  it('are the time, the level, the API definition’ elevation, the model run and subset, each tagged by who declared it', () => {
     // After the box, the size and the CRS: see mapBox.test.ts
     // Those under More are mapMore.test.ts'
     const all = specsOf(ifs()).filter(field => !field.more);
     expect(all.slice(0, 3).map(field => field.id)).toEqual(['bbox', 'width', 'crs']);
     const fields = all.slice(3);
     expect(fields.map(field => field.id)).toEqual(['datetime', 'subset:vertical', 'elevation', 'subset:reference_time', 'subset']);
-    expect(fields.map(tags)).toEqual([['datetime', 'API docs'], ['MetOcean Maps (draft)'], ['API docs'], ['MetOcean Maps (draft)', 'API docs'], ['spatial-subsetting', 'datetime', 'MetOcean Maps (draft)', 'API docs']]);
+    expect(fields.map(tags)).toEqual([['datetime', 'API definition'], ['MetOcean Maps (draft)'], ['API definition'], ['MetOcean Maps (draft)', 'API definition'], ['spatial-subsetting', 'datetime', 'MetOcean Maps (draft)', 'API definition']]);
     // Nothing is filled in: each says what the server does without it
     expect(fields.map(field => field.leftOut)).toEqual([
       'the server decides which time', "the server's default level", "the server's default level", 'the latest run, as `MetOcean Maps (draft)` has it', 'nothing subset: the whole extent',
@@ -299,11 +299,11 @@ describe('what the line and the API say of a map’s subset', () => {
     expect(issuesOf({ subset: 'Lon(19:32)', bbox: '19,59,32,70' }, offerFor(ifs(), null, null))).toEqual([]);
   });
 
-  it('warns of a time with datetime where the API docs say they don’t go together, quoting them', () => {
+  it('warns of a time with datetime where the API definition says they don’t go together, quoting them', () => {
     expect(apiDocsTimeClash(DOCS)).toEqual({ said: 'Not with `subset=time(…)` (400).', pointer: '/paths/~1collections~1ecmwf-ifs-pressure~1map/get/parameters/10' });
     expect(issuesOf({ subset: 'time("2026-11-12T00:00:00Z")', datetime: '2026-11-12T00:00:00Z' })).toEqual([{
       id: 'openapi:subset:time-with-datetime', severity: 'warning', source: 'openapi', field: 'subset', input: 'form', pointer: '/paths/~1collections~1ecmwf-ifs-pressure~1map/get/parameters/10',
-      message: 'time in subset with datetime: the API docs say "Not with subset=time(…) (400)."',
+      message: 'time in subset with datetime: the API definition says "Not with subset=time(…) (400)."',
     }]);
     expect(issuesOf({ subset: 'time("2026-11-12T00:00:00Z")' })).toEqual([]);
     // Subset's own sentence where datetime says nothing; nothing where neither says no

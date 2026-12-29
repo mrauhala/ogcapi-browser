@@ -151,14 +151,14 @@ export const tilesDatetimeDeclared = (conformsTo: readonly string[] | null | und
 function tilesRefuse(name: string, value: string, { apiDocs, datetimeClass }: TilesOffer): string | null {
   if (name === 'datetime') {
     if (apiDocs ? apiDocs.includes('datetime') : datetimeClass) return null;
-    return apiDocs ? "the API docs don't list datetime for its tiles" : "the API declares neither Tiles' datetime class nor API docs for its tiles";
+    return apiDocs ? "the API definition doesn't list datetime for its tiles" : "the API declares neither Tiles' datetime class nor API definition for its tiles";
   }
   if (name === 'subset') {
     const time = subsetParts(value).map(axisOfPart).find(axis => axis && TIME_AXES.includes(axis));
     if (time && apiDocs?.includes('subset')) return `its tiles take a time by datetime, not as ${time}(…) in subset`;
   }
   if (apiDocs?.includes(name)) return null;
-  return apiDocs ? `the API docs don't list ${name} for its tiles` : `no API docs say its tiles take ${name}`;
+  return apiDocs ? `the API definition doesn't list ${name} for its tiles` : `no API definition says its tiles take ${name}`;
 }
 
 // The tiles for the choices: the template of the format asked, if any, carrying the rest. A format with no template of

@@ -11,7 +11,7 @@ import { words } from '../coverage/cellsTestData';
 import { ElevationValue, MapTimeValue, SubsetAxisValue, SubsetValue } from './MapDimensionFields';
 import dims from '../query/__fixtures__/meteocore-maps-dimensions.json';
 
-// What the controls read from around them: the request line, the API's conformance and its API docs. The time control
+// What the controls read from around them: the request line, the API's conformance and its API definition. The time control
 // is stood in for by what it's given
 const around = vi.hoisted(() => ({ requestUrl: '', conformsTo: null as string[] | null, apiDocs: null as ApiDocsParam[] | null, temporal: null as unknown }));
 vi.mock('../contexts/RequestUrlContext', () => ({ useRequestUrl: () => ({ requestUrl: around.requestUrl, editUrl: () => {} }) }));
@@ -161,11 +161,11 @@ describe('subset', () => {
     expect(words(renderToStaticMarkup(subset()))).toContain('Lon , Lat not offered: the request has bbox , center , and Maps 1.0 asks a 4xx for a spatial axis with either');
   });
 
-  it('doesn’t offer time with datetime where the API docs say not both', () => {
+  it('doesn’t offer time with datetime where the API definition says not both', () => {
     at('datetime=2026-11-12T00:00:00Z');
     const html = renderToStaticMarkup(subset());
     expect(buttons(html)).toEqual(['Lon', 'Lat']);
-    expect(words(html)).toContain('time not offered: the request has datetime , and the API docs say "Not with subset=time(…) (400)."');
+    expect(words(html)).toContain('time not offered: the request has datetime , and the API definition says "Not with subset=time(…) (400)."');
     around.apiDocs = null;
     expect(buttons(renderToStaticMarkup(subset()))).toEqual(['Lon', 'Lat', 'time']);
   });
@@ -202,11 +202,11 @@ describe('a map’s time', () => {
     expect(words(time())).toBe('time control');
   });
 
-  it('has nothing to pick while subset has a time the API docs say doesn’t go with datetime', () => {
+  it('has nothing to pick while subset has a time the API definition says doesn’t go with datetime', () => {
     at('subset=time("2026-11-12T00:00:00Z")');
-    expect(words(time())).toBe('The request has a time in subset , and the API docs say "Not with subset=time(…) (400).": take it out there to pick one here');
+    expect(words(time())).toBe('The request has a time in subset , and the API definition says "Not with subset=time(…) (400).": take it out there to pick one here');
     expect(around.temporal).toBeNull();
-    // The time the request has stays, with its warning; and without the API docs' word, there's no clash
+    // The time the request has stays, with its warning; and without the API definition's word, there's no clash
     expect(words(time('2026-11-12T00:00:00Z'))).toBe('time control');
     around.apiDocs = null;
     expect(words(time())).toBe('time control');

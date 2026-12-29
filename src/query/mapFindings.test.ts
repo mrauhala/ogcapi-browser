@@ -7,7 +7,7 @@ import { apiDocsParams, type ApiDocsParam } from './declared';
 import { readImageBytes, type ImageBytes } from './mapResponse';
 import { mapCheckContext, mapFindings, mentions, refusalsAsked, serverMessage, type MapFindings, type MapFindingsInput } from './mapFindings';
 
-// MeteoCore's responses, collections, Maps classes and API docs, as fetched (meteocore-map-checks.json). A response
+// MeteoCore's responses, collections, Maps classes and API definition, as fetched (meteocore-map-checks.json). A response
 // changed here is made up: MeteoCore doesn't send it, and each test says what was changed
 type Name = keyof typeof fixture.responses;
 interface Captured { url: string; status: number; headers: ResponseHeader[]; start?: string; body?: string }
@@ -194,9 +194,9 @@ describe('a map that came back', () => {
       ]);
       // Its most specific range takes image/png out
       expect(format({ accept: 'image/*, image/png;q=0' })[0]).toBe('error: Accept: image/*, image/png;q=0 asked, and the Content-Type is image/png | /req/core/map-response I · /conf/jpeg/content, test A.56');
-      // WebP has no Maps class: the API docs' f lists it
+      // WebP has no Maps class: the API definition's f lists it
       expect(format({ accept: 'image/webp' })[0]).toBe('error: Accept: image/webp asked, and the Content-Type is image/png | /req/core/map-response I');
-      // JPEG that only the API docs' f lists, where the API doesn't declare the class: no test of its to cite
+      // JPEG that only the API definition's f lists, where the API doesn't declare the class: no test of its to cite
       expect(format({ accept: 'image/jpeg', conformsTo: MAPS.filter(uri => !uri.endsWith('/conf/jpeg')) })[0]).toBe('error: Accept: image/jpeg asked, and the Content-Type is image/png | /req/core/map-response I');
       // Where nothing is known of what the API makes
       expect(format({ accept: 'image/gif', conformsTo: null, apiDocs: null })[0]).toBe('error: Accept: image/gif asked, and the Content-Type is image/png | /req/core/map-response I');
@@ -205,7 +205,7 @@ describe('a map that came back', () => {
     it('is about the request where Accept takes no format the API declares or lists, which HTTP lets a server disregard', () => {
       expect(format({ accept: 'image/gif' })).toEqual([
         'pass: Content-Type image/png, and the body is a PNG | /req/core/map-response I · /req/png/content A',
-        "request info: Accept: image/gif asked, and the Content-Type is image/png: Accept takes no format the API declares or its API docs list, and HTTP lets a server disregard an Accept it can't meet (RFC 9110, 12.5.1)",
+        "request info: Accept: image/gif asked, and the Content-Type is image/png: Accept takes no format the API declares or its API definition lists, and HTTP lets a server disregard an Accept it can't meet (RFC 9110, 12.5.1)",
       ]);
     });
 
@@ -390,12 +390,12 @@ describe('a map that came back', () => {
         .toEqual(['error: 200 for subset=time("2020-01-01T00:00:00Z"): it\'s outside the collection\'s times, and Maps 1.0 asks a 204 or 404 | /req/datetime/subset-definition D']);
     });
 
-    it("is a note where a server may take it: Common Part 1's invalid values, an axis the API docs name", () => {
+    it("is a note where a server may take it: Common Part 1's invalid values, an axis the API definition name", () => {
       const bare = 'https://meteocore.app.meteo.fi/collections/fmi-radar-composite-dbz/map';
       expect(one(mapSaid('bare', { url: `${bare}?crs=http://www.opengis.net/def/crs/EPSG/0/2393`, headers: { 'content-crs': 'http://www.opengis.net/def/crs/EPSG/0/2393' } }), /200 for/))
         .toEqual(["info: 200 for crs=EPSG:2393, though the collection's crs list doesn't have it: the server tolerated it, as Common Part 1 lets it | Common 1 /req/core/query-param-value-invalid A · /req/crs/crs-definition B"]);
       expect(one(mapSaid('run'), /200 for/))
-        .toEqual(['info: 200 for subset=reference_time("2026-11-16T12:00:00Z"), an axis the API docs\' subset names, though no Maps class the API declares has the axis reference_time, where Maps 1.0 asks a 4xx: general-subsetting would make it Maps 1.0\'s']);
+        .toEqual(['info: 200 for subset=reference_time("2026-11-16T12:00:00Z"), an axis the API definition\'s subset names, though no Maps class the API declares has the axis reference_time, where Maps 1.0 asks a 4xx: general-subsetting would make it Maps 1.0\'s']);
     });
   });
 });
@@ -416,7 +416,7 @@ describe('a refusal', () => {
     const bare = 'https://meteocore.app.meteo.fi/collections/fmi-radar-composite-dbz/map';
     expect(mapSaid('widthZero', { url: `${bare}?bbox=1,2,3`, body: null })).toEqual(['pass: 400 for bbox=1,2,3: bbox has 3 numbers: Maps 1.0 takes four, or six for a box with heights, and Common Part 1 asks a 400 for an invalid value | Common 1 /req/core/query-param-value-invalid A']);
     expect(mapSaid('widthZero', { url: `${bare}?datetime=today`, body: null })).toEqual(["pass: 400 for datetime=today: it isn't an RFC 3339 time or interval, and Common Part 1 asks a 400 for an invalid value | Common 1 /req/core/query-param-value-invalid A"]);
-    expect(mapSaid('widthZero', { url: `${bare}?foo=1`, body: null })).toEqual(['pass: 400 for foo: no Maps class the API declares, nor the API docs, names it, and Common Part 1 asks a 400 for a parameter the API docs leave out | Common 1 /req/core/query-param-name-unknown A']);
+    expect(mapSaid('widthZero', { url: `${bare}?foo=1`, body: null })).toEqual(['pass: 400 for foo: no Maps class the API declares, nor the API definition, names it, and Common Part 1 asks a 400 for a parameter the API definition leaves out | Common 1 /req/core/query-param-name-unknown A']);
   });
 
   it("is an error where Maps 1.0 asks a 204 or 404 and it's another 4xx (made up)", () => {
@@ -445,9 +445,9 @@ describe('a refusal', () => {
       .toEqual([`pass: 404 for subset=vertical(5000): it's outside extent.vertical, 10 to 1000, and Maps 1.0 asks a 204 or 404. The server says: "No data for subset time 2020-01-01T00:00:00Z: the collection's time axis has none" | /req/general-subsetting/subset-definition D`]);
   });
 
-  it("of an axis the API docs name, says the server's own docs meant it to work (made up)", () => {
+  it("of an axis the API definition names, says the server's own docs meant it to work (made up)", () => {
     expect(mapSaid('vertical', { url: 'https://meteocore.app.meteo.fi/collections/ecmwf-ifs-pressure/map?subset=reference_time("2026-11-16T12:00:00Z")' })[1])
-      .toBe('warning: subset=reference_time("2026-11-16T12:00:00Z") is in the API docs\' subset, which names the axis: by the server\'s own docs, it should have worked');
+      .toBe('warning: subset=reference_time("2026-11-16T12:00:00Z") is in the API definition\'s subset, which names the axis: by the server\'s own docs, it should have worked');
   });
 
   it("for a request the form found nothing wrong with, cites what in the API said it would work: a style's", () => {
@@ -464,7 +464,7 @@ describe('a refusal', () => {
     expect(said(found.request)).toEqual([`info: 404 for the style nope, which nothing the API declares names. The server says: "Style 'nope' not found"`]);
     // Where nothing is known of what the API declares, nothing says either way
     expect(said(run('contours', { url: 'https://meteocore.app.meteo.fi/collections/ecmwf-ifs-pressure/styles/nope/map', body: '{"description":"Style \'nope\' not found"}', conformsTo: null, apiDocs: null, collection: null }).request))
-      .toEqual([`info: 404 for the style nope: the API's conformance and its API docs aren't known here, so nothing says whether it should have worked. The server says: "Style 'nope' not found"`]);
+      .toEqual([`info: 404 for the style nope: the API's conformance and its API definition aren't known here, so nothing says whether it should have worked. The server says: "Style 'nope' not found"`]);
   });
 
   it("for a request the form found nothing wrong with, cites what in the API said it would work: a parameter's", () => {
@@ -473,16 +473,16 @@ describe('a refusal', () => {
     expect(refused(`crs=${M3857}`, 'CRS not supported')).toEqual(["error: 400 for crs=EPSG:3857, though the collection's crs list has it, and the API declares crs, which makes any CRS listed SHALL be supported. The server says: \"CRS not supported\" | /req/crs/crs-definition B"]);
     expect(refused('width=256', 'width is wrong')).toEqual(['error: 400 for width=256, though scaling and spatial-subsetting, which the API declares, have the server support width. The server says: "width is wrong" | /req/scaling/width-definition A']);
     expect(refused('datetime=2026-11-17T00:00:00Z', 'no datetime')).toEqual(['error: 400 for datetime=2026-11-17T00:00:00Z, though datetime, which the API declares, has the server support datetime. The server says: "no datetime" | /req/datetime/datetime-definition A']);
-    expect(refused('elevation=850', 'elevation is wrong')).toEqual(["warning: 400 for elevation=850, though the API docs' operation lists elevation, and extent.vertical.values lists 850. The server says: \"elevation is wrong\""]);
-    expect(refused('quality=80', 'quality is wrong')).toEqual(["warning: 400 for quality=80, though the API docs' operation lists quality. The server says: \"quality is wrong\""]);
-    expect(refused('f=image/webp', 'no such format')).toEqual(["warning: 400 for f=image/webp, though the API docs' f lists it. The server says: \"no such format\""]);
-    // A value the API docs' f doesn't list: nothing says it works
+    expect(refused('elevation=850', 'elevation is wrong')).toEqual(["warning: 400 for elevation=850, though the API definition's operation lists elevation, and extent.vertical.values lists 850. The server says: \"elevation is wrong\""]);
+    expect(refused('quality=80', 'quality is wrong')).toEqual(["warning: 400 for quality=80, though the API definition's operation lists quality. The server says: \"quality is wrong\""]);
+    expect(refused('f=image/webp', 'no such format')).toEqual(["warning: 400 for f=image/webp, though the API definition's f lists it. The server says: \"no such format\""]);
+    // A value the API definition's f doesn't list: nothing says it works
     expect(said(run('vertical', { url: `${ifs}?f=image/gif`, body: JSON.stringify({ description: 'no such format' }) }).request))
       .toEqual(['info: 400 for f=image/gif, which nothing the API declares names. The server says: "no such format"']);
-    // A parameter a class has, where the API doesn't declare the class: the API docs' word only
+    // A parameter a class has, where the API doesn't declare the class: the API definition's word only
     expect(refused('width=256', 'width is wrong', { conformsTo: MAPS.filter(uri => !/scaling|spatial-subsetting/.test(uri)) }))
-      .toEqual(["warning: 400 for width=256, though the API docs' operation lists width. The server says: \"width is wrong\""]);
-    expect(refused('parameter-name=t', 'parameter t is wrong')).toEqual(["warning: 400 for parameter-name=t, though the API docs' operation lists parameter-name, and the collection's parameter_names has it. The server says: \"parameter t is wrong\""]);
+      .toEqual(["warning: 400 for width=256, though the API definition's operation lists width. The server says: \"width is wrong\""]);
+    expect(refused('parameter-name=t', 'parameter t is wrong')).toEqual(["warning: 400 for parameter-name=t, though the API definition's operation lists parameter-name, and the collection's parameter_names has it. The server says: \"parameter t is wrong\""]);
     expect(refused('parameter-name=t', 'parameter t is wrong', { apiDocs: null }))
       .toEqual(["info: 400 for parameter-name=t, though the collection's parameter_names has it, which the MetOcean Maps draft picks with parameter-name. The draft isn't a standard yet, and names no rule to cite. The server says: \"parameter t is wrong\""]);
     expect(refused('subset=time("2026-11-17T00:00:00Z")', 'time is wrong')).toEqual(['error: 400 for subset=time("2026-11-17T00:00:00Z"), though datetime, which the API declares, makes time an axis. The server says: "time is wrong" | /req/datetime/subset-definition B']);
@@ -509,16 +509,16 @@ describe('a refusal', () => {
     expect(said(found.request)).toEqual([
       `info: 400, which the form expected: before sending, it said nope isn't among the collection's parameter_names. The server says: "parameter-name 'nope' is not available for collection 'ecmwf-ifs-pressure'. Available: d, dpt, gh, q, r, t, u, v, vo, w, ws, z"`,
     ]);
-    // What the API docs say of the URL counts too
+    // What the API definition says of the URL counts too
     const docs = mapFindings({ ...inputOf('vertical', { url: 'https://meteocore.app.meteo.fi/collections/ecmwf-ifs-pressure/map?f=image/gif', body: '{"description":"no gif"}' }),
-      apiDocsIssues: [{ id: 'openapi:f:enum', severity: 'warning', source: 'openapi', field: 'f', message: "image/gif isn't one of the API docs' values for f." }] });
-    expect(said(docs.request)).toEqual([`info: 400, which the form expected: before sending, it said image/gif isn't one of the API docs' values for f. The server says: "no gif"`]);
+      apiDocsIssues: [{ id: 'openapi:f:enum', severity: 'warning', source: 'openapi', field: 'f', message: "image/gif isn't one of the API definition's values for f." }] });
+    expect(said(docs.request)).toEqual([`info: 400, which the form expected: before sending, it said image/gif isn't one of the API definition's values for f. The server says: "no gif"`]);
   });
 
-  it('that the form expected from what the API docs say, or a parameter nobody declares, is about the request', () => {
+  it('that the form expected from what the API definition says, or a parameter nobody declares, is about the request', () => {
     const radar = 'https://meteocore.app.meteo.fi/collections/fmi-radar-composite-dbz/map';
     expect(said(run('widthZero', { url: `${radar}?subset=time("2026-11-16T12:00:00Z")&datetime=2026-11-16T12:00:00Z`, body: '{"description":"not both"}' }).request))
-      .toEqual([`info: 400, which the form expected: before sending, it said time in subset with datetime: the API docs say "Not with subset=time(…) (400).". The server says: "not both"`]);
+      .toEqual([`info: 400, which the form expected: before sending, it said time in subset with datetime: the API definition says "Not with subset=time(…) (400).". The server says: "not both"`]);
     expect(said(run('widthZero', { url: `${radar}?foo=1`, body: '{"description":"foo?"}', apiDocs: null }).request))
       .toEqual([`info: 400, which the form expected: before sending, it said Not declared: no Maps class the API declares names foo. The server says: "foo?"`]);
   });
@@ -531,11 +531,11 @@ describe('a refusal', () => {
       .toEqual(["warning: 400 for crs=EPSG:3857, though the collection's crs list has it. The server says: \"CRS not supported\""]);
   });
 
-  it("of an axis, where nothing is known of the API's classes, says what the API docs or the draft say", () => {
+  it("of an axis, where nothing is known of the API's classes, says what the API definition or the draft say", () => {
     const run_ = 'https://meteocore.app.meteo.fi/collections/ecmwf-ifs-pressure/map?subset=reference_time("2026-11-16T12:00:00Z")';
     const body = '{"description":"reference_time is wrong"}';
     expect(mapSaid('vertical', { url: run_, body, conformsTo: null }))
-      .toEqual(["warning: 400 for subset=reference_time(\"2026-11-16T12:00:00Z\"), though the API docs' subset names the axis reference_time, and extent.reference_time.grid.coordinates lists 2026-11-16T12:00:00Z. The server says: \"reference_time is wrong\""]);
+      .toEqual(["warning: 400 for subset=reference_time(\"2026-11-16T12:00:00Z\"), though the API definition's subset names the axis reference_time, and extent.reference_time.grid.coordinates lists 2026-11-16T12:00:00Z. The server says: \"reference_time is wrong\""]);
     expect(mapSaid('vertical', { url: run_, body, conformsTo: null, apiDocs: null }))
       .toEqual(["info: 400 for subset=reference_time(\"2026-11-16T12:00:00Z\"), though the MetOcean Maps draft picks a model run with subset=reference_time(…), and extent.reference_time.grid.coordinates lists 2026-11-16T12:00:00Z. The draft isn't a standard yet, and names no rule to cite. The server says: \"reference_time is wrong\""]);
   });
@@ -559,16 +559,16 @@ describe('a refusal', () => {
       ]);
     });
 
-    it("is an issue where only the API docs' f lists one Accept takes", () => {
-      expect(notAcceptable('image/webp')).toEqual(["warning: 406 for Accept: image/webp, though the API docs' f lists image/webp. The server says: \"Not Acceptable\""]);
+    it("is an issue where only the API definition's f lists one Accept takes", () => {
+      expect(notAcceptable('image/webp')).toEqual(["warning: 406 for Accept: image/webp, though the API definition's f lists image/webp. The server says: \"Not Acceptable\""]);
     });
 
     it("passes where Accept takes no format the API makes, as Common Part 1 has a 406 say, and says nothing where that isn't known", () => {
-      expect(notAcceptable('image/gif')).toEqual(['pass: 406 for Accept: image/gif, which takes no format the API declares or its API docs list: content negotiation failed. The server says: "Not Acceptable" | Common 1 8.2, Table 2']);
-      // Its API docs known, its conformance not: what they list says enough
+      expect(notAcceptable('image/gif')).toEqual(['pass: 406 for Accept: image/gif, which takes no format the API declares or its API definition lists: content negotiation failed. The server says: "Not Acceptable" | Common 1 8.2, Table 2']);
+      // Its API definition known, its conformance not: what they list says enough
       expect(notAcceptable('image/gif', { conformsTo: null })[0]).toMatch(/^pass: 406 for Accept: image\/gif, which takes no format/);
       expect(notAcceptable('image/gif', { conformsTo: null, apiDocs: null })).toEqual([
-        'request info: 406 for Accept: image/gif: the API\'s conformance and its API docs aren\'t known here, so nothing says whether it should have worked. The server says: "Not Acceptable"',
+        'request info: 406 for Accept: image/gif: the API\'s conformance and its API definition aren\'t known here, so nothing says whether it should have worked. The server says: "Not Acceptable"',
       ]);
     });
 
@@ -599,7 +599,7 @@ describe('refusalsAsked', () => {
     expect(whats(`${bare}?width=1001&height=600`, { limits })).toEqual(['width=1001', 'width × height, 600600 pixels']);
     expect(whats(`${bare}?width=600&height=1001`, { limits })).toEqual(['height=1001', 'width × height, 600600 pixels']);
     expect(whats(`${bare}?width=1000&height=500`, { limits })).toEqual([]);
-    // Past both the limit and the API docs' maximum: the limit, which Maps 1.0 makes a SHALL
+    // Past both the limit and the API definition's maximum: the limit, which Maps 1.0 makes a SHALL
     expect(whats(`${bare}?width=9000&height=10`, { limits })).toEqual(['width=9000']);
   });
 

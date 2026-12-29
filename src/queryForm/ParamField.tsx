@@ -40,7 +40,7 @@ export const IssueLine: React.FC<{ issue: QueryIssue; openDocs?: (pointer: strin
   <Box sx={{ ...SMALL, mt: 0.5, display: 'flex', gap: 0.75, alignItems: 'flex-start', color: COLOUR[issue.severity] }}>
     <Box sx={{ flex: 1, minWidth: 0 }}>{issue.message}{issue.rule && <RuleLinks rule={issue.rule} />}</Box>
     {issue.source === 'openapi' && (
-      <Chip label="API docs" size="small" variant="outlined"
+      <Chip label="API definition" size="small" variant="outlined"
         onClick={issue.pointer && openDocs ? () => openDocs(issue.pointer!) : undefined}
         sx={{ height: 18, fontSize: 10.5, color: 'inherit', borderColor: 'currentColor', flexShrink: 0 }} />
     )}
@@ -70,8 +70,8 @@ const DeclaredTags: React.FC<{ declaredBy: Declarer[]; openDocs?: (pointer: stri
         );
       }
       return (
-        <Tooltip key="api-docs" title="The API docs' operation for this request lists it">
-          <Chip label="API docs" size="small" variant="outlined" color="warning"
+        <Tooltip key="api-docs" title="The API definition's operation for this request lists it">
+          <Chip label="API definition" size="small" variant="outlined" color="warning"
             onClick={openDocs ? () => openDocs(declarer.pointer) : undefined} sx={TAG_SX} />
         </Tooltip>
       );

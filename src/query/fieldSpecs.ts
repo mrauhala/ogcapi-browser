@@ -14,7 +14,7 @@ import type { ApiDocsParam, Declarer } from './declared';
 import type { MapLimits } from '../validation/openapi/operationIndex';
 import { mapFieldSpecs } from './mapOffer';
 
-export type Requirement = 'required' | 'optional' | 'required by the API docs';
+export type Requirement = 'required' | 'optional' | 'required by the API definition';
 
 // A line under a field: what the metadata says, or why the field is there, with the rule it rests on
 export type Hint = string | { text: string; rule: Citation | readonly Citation[] };
@@ -196,7 +196,7 @@ export function fieldSpecs(collection: Collection, queryKey: string, chosen: { p
   const variables = queryVariables(collection, queryKey);
   const apiRequired = context.apiRequired ?? [];
   const requirementOf = (name: string): Requirement => (rule?.required.includes(name) ? 'required'
-    : apiRequired.includes(name) ? 'required by the API docs' : 'optional');
+    : apiRequired.includes(name) ? 'required by the API definition' : 'optional');
   const field = (name: string, spec: Partial<FieldSpec> = {}): FieldSpec => ({
     title: TITLES[name] ?? name, name, id: name, requirement: requirementOf(name), hints: [], ...spec,
   });
@@ -279,7 +279,7 @@ export function fieldSpecs(collection: Collection, queryKey: string, chosen: { p
       title: dimensionTitle(dimension),
       name: dimension.id,
       id: `dim:${dimension.id}`,
-      requirement: apiRequired.includes(dimension.id) ? 'required by the API docs' : 'optional',
+      requirement: apiRequired.includes(dimension.id) ? 'required by the API definition' : 'optional',
       figure: count ? `${count} listed` : undefined,
       hints: reference && !isLink ? [`In ${reference}`] : [],
       link: isLink ? { label: 'reference', href: reference } : undefined,

@@ -25,8 +25,8 @@ describe('BoxPickers', () => {
     expect(buttons(render(WITHOUT))).toEqual([{ text: 'Use the map view', disabled: false }]);
   });
 
-  it('offers to send the box as coords too only where the API docs ask for coords, or it’s already on', () => {
-    const label = "Also send the box as coords (the server's API docs require it)";
+  it('offers to send the box as coords too only where the API definition ask for coords, or it’s already on', () => {
+    const label = "Also send the box as coords (the server's API definition requires it)";
     expect(words(render(WITH_EXTENT))).not.toContain(label);
     expect(words(render(WITH_EXTENT, true))).toContain(label);
     expect(render(WITH_EXTENT, false, true)).toContain('checked=""');

@@ -85,7 +85,7 @@ export function undeclaredIssues(names: readonly string[], offer: Offer, docsPoi
     severity: 'warning' as const,
     source: docs ? 'openapi' as const : 'metadata' as const,
     field: name,
-    message: `Not declared: no ${offer.standard} class the API declares${docs ? ", and not the API docs' operation," : ''} names ${name}`
+    message: `Not declared: no ${offer.standard} class the API declares${docs ? ", and not the API definition's operation," : ''} names ${name}`
       + (docs ? ". Expect a 400, unless the server ignores parameters it doesn't know" : ''),
     ...(docs ? { rule: COMMON1.unknownParameter, ...(docsPointer ? { pointer: docsPointer } : {}) } : {}),
   }));

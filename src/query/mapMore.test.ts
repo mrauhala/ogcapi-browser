@@ -26,7 +26,7 @@ const specs = (collection: Collection, given: { inRequest?: string[]; conformsTo
     conformsTo: 'conformsTo' in given ? given.conformsTo : more.conformsTo, apiDocs: 'apiDocs' in given ? given.apiDocs : DOCS, inRequest: given.inRequest,
   }).filter(field => field.more);
 const one = (fields: FieldSpec[], id: string) => fields.find(field => field.id === id)!;
-const tags = (field: FieldSpec | undefined) => (field?.declaredBy ?? []).map(each => (each.kind === 'api-docs' ? 'API docs' : each.name));
+const tags = (field: FieldSpec | undefined) => (field?.declaredBy ?? []).map(each => (each.kind === 'api-docs' ? 'API definition' : each.name));
 const issuesOf = (q: Record<string, string>, collection = radar()) => mapMoreIssues(collection, q);
 
 describe('a colour, as bgcolor and void-color take it', () => {
@@ -84,13 +84,13 @@ describe('a Boolean, as transparent and void-transparent take it', () => {
 describe('the formats to ask for by Accept', () => {
   const offer = (classes: string[] | null, docs: ApiDocsParam[] | null = DOCS) => mapOffer([], classes, docs);
 
-  it('are the encoding classes the API declares, then the API docs’ f besides', () => {
+  it('are the encoding classes the API declares, then the API definition’ f besides', () => {
     expect(acceptOptions(offer(more.conformsTo))).toEqual({ options: ['image/png', 'image/jpeg', 'image/webp'], classes: ['png', 'jpeg'], fromDocs: ['image/webp'] });
     const all = ['png', 'jpeg', 'jpegxl', 'tiff', 'svg', 'html'].map(name => `http://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/${name}`);
     expect(acceptOptions(offer(all, null)).options).toEqual(['image/png', 'image/jpeg', 'image/jxl', 'image/tiff', 'image/svg+xml', 'text/html']);
   });
 
-  it('are the API docs’ alone where no encoding is declared or the conformance isn’t known, and none without either', () => {
+  it('are the API definition’ alone where no encoding is declared or the conformance isn’t known, and none without either', () => {
     expect(acceptOptions(offer(without(['png', 'jpeg']))).options).toEqual(['image/png', 'image/jpeg', 'image/webp']);
     expect(acceptOptions(offer(null))).toEqual({ options: ['image/png', 'image/jpeg', 'image/webp'], classes: [], fromDocs: ['image/png', 'image/jpeg', 'image/webp'] });
     expect(acceptOptions(offer(null, null))).toEqual({ options: [], classes: [], fromDocs: [] });
@@ -104,9 +104,9 @@ describe('what’s under More for a map', () => {
       ['transparent', 'bgcolor'], ['void-transparent', 'void-color'], ['center', 'center-crs'], ['scale-denominator', null], ['subset-crs', null], ['quality', null], ['accept', null],
     ]);
     expect(fields.map(field => field.title)).toEqual(['Background', 'Outside the CRS', 'Centre', 'Scale', 'Subset CRS', 'Quality', 'Format by Accept']);
-    // A block's two names are tagged once each, the API docs where they list the first
+    // A block's two names are tagged once each, the API definition where they list the first
     expect(fields.map(tags)).toEqual([
-      ['background', 'API docs'], ['background', 'API docs'], ['spatial-subsetting', 'API docs'], ['scaling', 'API docs'], ['spatial-subsetting', 'API docs'], ['API docs'], ['core'],
+      ['background', 'API definition'], ['background', 'API definition'], ['spatial-subsetting', 'API definition'], ['scaling', 'API definition'], ['spatial-subsetting', 'API definition'], ['API definition'], ['core'],
     ]);
     const transparent = DOCS.find(param => param.name === 'transparent')!;
     expect(one(fields, 'transparent').declaredBy?.[1]).toEqual({ kind: 'api-docs', pointer: transparent.pointer });
@@ -139,10 +139,10 @@ describe('what’s under More for a map', () => {
     expect(one(fields, 'subset-crs').hints[0]).toMatchObject({ rule: [MAPS1.subsetCrsDefinition, MAPS1.subsetDefinition] });
   });
 
-  it('gives quality what the API docs say of it, its first sentence and its schema’s range', () => {
+  it('gives quality what the API definition says of it, its first sentence and its schema’s range', () => {
     expect(one(specs(radar()), 'quality').hints).toEqual([
-      'The API docs: Encoder quality for `image/webp` and `image/jpeg`, an integer from 1 to 100 (MeteoCore extension).',
-      "From 1 to 100, by the API docs' schema",
+      'The API definition: Encoder quality for `image/webp` and `image/jpeg`, an integer from 1 to 100 (MeteoCore extension).',
+      "From 1 to 100, by the API definition's schema",
     ]);
     const bare = DOCS.map(param => (param.name === 'quality' ? { ...param, description: undefined, minimum: undefined } : param));
     expect(one(specs(radar(), { apiDocs: bare }), 'quality').hints).toEqual([]);
@@ -153,7 +153,7 @@ describe('what’s under More for a map', () => {
     expect(accept).toMatchObject({ name: 'Accept', header: true, options: ['image/png', 'image/jpeg', 'image/webp'] });
     expect(accept.hints).toEqual([
       { text: "Maps 1.0 negotiates a map's format by `Accept`. Sent as a header, which the line can't show; Copy as curl has it", rule: [MAPS1.mapResponseI, MAPS1.formatNegotiation] },
-      "From the encodings the API declares, png and jpeg, and the API docs' `f`: `image/webp`",
+      "From the encodings the API declares, png and jpeg, and the API definition's `f`: `image/webp`",
     ]);
     expect(one(specs(radar(), { apiDocs: null }), 'accept').hints[1]).toBe('From the encodings the API declares, png and jpeg');
     expect(one(specs(radar(), { conformsTo: without(['jpeg']), apiDocs: null }), 'accept').hints[1]).toBe('From the encoding the API declares, png');
@@ -163,7 +163,7 @@ describe('what’s under More for a map', () => {
     expect(heldNames(specs(radar()), 'map', []).has('bgcolor')).toBe(true);
   });
 
-  it('shows each where a class or the API docs declare it, or the request has it, and quality only by the API docs', () => {
+  it('shows each where a class or the API definition declare it, or the request has it, and quality only by the API definition', () => {
     expect(specs(radar(), { apiDocs: null }).map(field => [field.id, tags(field)])).toEqual([
       ['transparent', ['background']], ['void-transparent', ['background']], ['center', ['spatial-subsetting']], ['scale-denominator', ['scaling']],
       ['subset-crs', ['spatial-subsetting']], ['accept', ['core']],

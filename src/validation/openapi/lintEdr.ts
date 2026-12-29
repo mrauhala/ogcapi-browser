@@ -122,7 +122,7 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
       const match = matchOperation(index, href);
       if (!match) {
         findings.add(`no-operation:${type}`, 'warning', 'missing-operation', undefined, '/paths',
-          `The API docs describe no GET operation for ${type} queries`, collection.id);
+          `The API definition describes no GET operation for ${type} queries`, collection.id);
         continue;
       }
       if (match.via === 'suffix') {
@@ -141,21 +141,21 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
           if (!param) {
             // EDR's operation SHALL include it, and Common Part 1 needn't have the docs list every parameter
             findings.add(`undeclared:${type}:${name}`, 'warning', 'edr-required-undeclared', name, entry.pointer,
-              `${type} queries: the API docs don't declare ${name}, which EDR requires`, collection.id, [...requiredBy(type, name), COMMON1.notEverything]);
+              `${type} queries: the API definition doesn't declare ${name}, which EDR requires`, collection.id, [...requiredBy(type, name), COMMON1.notEverything]);
           } else if (!param.required) {
             // The docs tell clients they may leave out what EDR's operation SHALL include: the server's to fix in its
             // docs, an issue. Not an error: the SHALL is on the operation, which the app hasn't tried. Where EDR differs
             // from itself, a note citing both: a radius operation SHALL include within-units, and its definition's
             // fragment has "required: false"
             findings.add(`optional:${type}:${name}`, name === 'within-units' ? 'info' : 'warning', 'edr-required-optional', name, param.pointer,
-              `${type} queries: the API docs mark ${name} optional; EDR requires it`, collection.id,
+              `${type} queries: the API definition marks ${name} optional; EDR requires it`, collection.id,
               [...requiredBy(type, name), ...(name === 'within-units' ? [EDR.withinUnitsDefinition] : [])]);
           }
         }
         for (const param of entry.params) {
           if (param.in === 'query' && param.required && !rule.required.includes(param.name)) {
             findings.add(`over-required:${type}:${param.name}`, 'warning', 'required-beyond-edr', param.name, param.pointer,
-              `${type} queries: the API docs require ${param.name}, which EDR doesn't`, collection.id);
+              `${type} queries: the API definition requires ${param.name}, which EDR doesn't`, collection.id);
           }
         }
       }
@@ -169,7 +169,7 @@ function lintDataQueries(index: OperationIndex, collections: Collection[], findi
         const listsOnly = !rule || rule.geometry === 'none';
         // 1.1: each operation "SHALL support a parameter f"; 1.2: a data query "SHOULD include an f query parameter"
         findings.add(`no-f:${type}`, listsOnly ? 'info' : 'warning', 'f-undeclared', 'f', dataEntry.pointer,
-          `${type} queries: the API docs don't declare f, though the collection offers several output formats`, collection.id, [EDR.queryF, COMMON1.notEverything]);
+          `${type} queries: the API definition doesn't declare f, though the collection offers several output formats`, collection.id, [EDR.queryF, COMMON1.notEverything]);
       }
       if (f?.enumValues) {
         const { missing, caseOnly } = notInEnum(f, formats);

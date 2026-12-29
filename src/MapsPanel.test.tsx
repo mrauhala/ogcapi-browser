@@ -60,7 +60,7 @@ const XYZ = `${ROOT}/ecmwf-ifs-pressure/map/tiles/WebMercatorQuad/{z}/{y}/{x}`;
 const collectionOf = (id: string) => structuredClone(fixture.collections.find(each => each.id === id)) as unknown as Collection;
 const IFS = collectionOf('ecmwf-ifs-pressure');
 const STYLES = mapStylesOf(fixture.styles.styles);
-// MeteoCore's API docs, with only its tile operation
+// MeteoCore's API definition, with only its tile operation
 const INDEX: OperationIndex = buildOperationIndex({
   url: 'https://meteocore.app.meteo.fi/api',
   doc: { paths: { [fixture.tileOperation.path]: { get: { parameters: fixture.tileOperation.parameters.map(param => ({ ...param, required: param.in === 'path', schema: { type: 'string' } })) } } } },
@@ -189,7 +189,7 @@ describe('Add layer', () => {
     expect(layers()[0].dynamicEndpoint).toBeUndefined();
   });
 
-  it('asks the map for each view where the tiles can’t take a choice, or the API docs aren’t there to say they can', async () => {
+  it('asks the map for each view where the tiles can’t take a choice, or the API definition aren’t there to say they can', async () => {
     state.validation = built(IFS, `${ROOT}/ecmwf-ifs-pressure/map?subset=time("${RUN}")`);
     render(IFS, picked(IFS));
     await state.clicks['Add layer']();
@@ -265,7 +265,7 @@ describe('Add animated series', () => {
     expect(layers().map(layer => [layer.sourceType, layer.params])).toEqual(grid.slice(2, 4).map(time => ['tiles', [['parameter-name', 't'], ['datetime', time]]]));
   });
 
-  it('without API docs, puts a series on tiles only where the API declares Tiles’ datetime class', async () => {
+  it('without API definition, puts a series on tiles only where the API declares Tiles’ datetime class', async () => {
     state.index = null;
     state.validation = built(IFS, `${ROOT}/ecmwf-ifs-pressure/map`);
     render(IFS, picked(IFS));

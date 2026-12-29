@@ -190,7 +190,7 @@ const DEFAULT_FIELDS = 'defaultFields';
 export function mapFieldSpecs(collection: Collection, chosen: { parameters: number }, context: FieldContext): FieldSpec[] {
   const offer = mapOffer(mapProfileNames(collection), context.conformsTo, context.apiDocs ?? null);
   const inRequest = new Set(context.inRequest ?? []);
-  const requirementOf = (name: string) => (context.apiRequired?.includes(name) ? 'required by the API docs' as const : 'optional' as const);
+  const requirementOf = (name: string) => (context.apiRequired?.includes(name) ? 'required by the API definition' as const : 'optional' as const);
   const docs = (name: string) => context.apiDocs?.find(param => param.name === name);
   const fields: FieldSpec[] = [...mapBoxSpecs(collection, offer, inRequest, requirementOf, context.mapLimits)];
 
@@ -201,10 +201,10 @@ export function mapFieldSpecs(collection: Collection, chosen: { parameters: numb
     const several = !!listed?.isArray;
     const hints: Hint[] = [];
     if (ids.length) {
-      hints.push(`From the collection's \`parameter_names\`. ${several ? "Several at once: the API docs' schema is an array"
-        : listed ? "One at a time: the API docs' schema is a string" : 'One at a time: nothing says it takes several'}`);
+      hints.push(`From the collection's \`parameter_names\`. ${several ? "Several at once: the API definition's schema is an array"
+        : listed ? "One at a time: the API definition's schema is a string" : 'One at a time: nothing says it takes several'}`);
     } else {
-      hints.push(listed ? "The API docs list `parameter-name`, but the collection has no `parameter_names` to pick from: type one"
+      hints.push(listed ? "The API definition lists `parameter-name`, but the collection has no `parameter_names` to pick from: type one"
         : 'The collection has no `parameter_names` to pick from');
     }
     const defaults = strings((collection as unknown as Json)[DEFAULT_FIELDS]) ?? [];
@@ -236,9 +236,9 @@ export function mapFieldSpecs(collection: Collection, chosen: { parameters: numb
       requirement: requirementOf('f'),
       hints: [
         { text: 'Maps 1.0 negotiates the format by `Accept`, and has no `f`', rule: MAPS1.formatNegotiation },
-        ...(options.length ? [`From the API docs' \`enum\`${marked ? ', the default marked' : ''}`] : []),
+        ...(options.length ? [`From the API definition's \`enum\`${marked ? ', the default marked' : ''}`] : []),
       ],
-      leftOut: `by \`Accept\`, which the app sends as \`*/*\`: the server's default${listed?.defaultValue ? `, \`${listed.defaultValue}\` by the API docs` : ''}`,
+      leftOut: `by \`Accept\`, which the app sends as \`*/*\`: the server's default${listed?.defaultValue ? `, \`${listed.defaultValue}\` by the API definition` : ''}`,
       options,
       marked,
       declaredBy: formatBy,
@@ -304,6 +304,6 @@ export function mapApiDocsIssues(parameters: readonly string[], apiDocs: readonl
   if (!listed || listed.isArray || parameters.length < 2) return [];
   return [{
     id: 'openapi:parameter-name:one', severity: 'warning', source: 'openapi', field: 'parameter-name', input: 'form', pointer: listed.pointer,
-    message: `The API docs' parameter-name is a string, one parameter, and the request has ${parameters.length}`,
+    message: `The API definition's parameter-name is a string, one parameter, and the request has ${parameters.length}`,
   }];
 }

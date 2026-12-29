@@ -486,7 +486,7 @@ export function subsetAxisIssues(collection: Collection, offer: Offer, line: { s
     for (const axis of axes.filter(each => !declared.has(each))) {
       issues.push({
         id: `maps:subset:undeclared-${axis}`, severity: 'warning', source: 'maps', field: 'subset', input: 'form',
-        message: `Nobody declares the axis ${axis}: ${named.length ? `those declared are ${named.join(', ')}` : 'no Maps class the API declares, nor the API docs, names one'}. Expect a 4xx`,
+        message: `Nobody declares the axis ${axis}: ${named.length ? `those declared are ${named.join(', ')}` : 'no Maps class the API declares, nor the API definition, names one'}. Expect a 4xx`,
         rule: [MAPS1.subsetDefinition, MAPS1.generalSubsetUnknownAxis, MAPS1.datetimeSubsetDefinition],
       });
     }
@@ -508,7 +508,7 @@ export function subsetAxisIssues(collection: Collection, offer: Offer, line: { s
     issues.push({
       id: 'openapi:subset:time-with-datetime', severity: 'warning', source: 'openapi', field: 'subset', input: 'form', pointer: clash.pointer,
       // As the docs read: their `code` marks aren't shown in a finding
-      message: `${time} in subset with datetime: the API docs say "${clash.said.replace(/`/g, '')}"`,
+      message: `${time} in subset with datetime: the API definition says "${clash.said.replace(/`/g, '')}"`,
     });
   }
   return issues;

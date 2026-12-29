@@ -65,7 +65,7 @@ describe('sendShortcut', () => {
 describe('sendTooltip', () => {
   const tip = (issues: QueryIssue[]) => renderToStaticMarkup(<>{sendTooltip(issues, summarizeIssues(issues))}</>);
   const warnings = (count: number) => Array.from({ length: count }, (_, index) => issue('warning', `warning ${index + 1}`));
-  const noted = issue('info', "The API docs don't declare bogus");
+  const noted = issue('info', "The API definition doesn't declare bogus");
 
   it('is plain for a complete query', () => {
     expect(tip([])).toBe('Send the request');
@@ -77,8 +77,8 @@ describe('sendTooltip', () => {
     expect(html).toContain(warned.message);
   });
 
-  it('passes on a note too, like a parameter the API docs lack', () => {
-    expect(tip([noted])).toContain('The API docs don&#x27;t declare bogus');
+  it('passes on a note too, like a parameter the API definition lack', () => {
+    expect(tip([noted])).toContain('The API definition doesn&#x27;t declare bogus');
   });
 
   it('puts warnings before notes', () => {

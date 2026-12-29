@@ -26,7 +26,7 @@ const asFinding = (issue: QueryIssue): ValidationError => ({
   path: issue.pointer,
   severity: issue.severity === 'info' ? 'info' : 'warning',
   section: 'OpenAPI',
-  schema: 'API docs',
+  schema: 'API definition',
 });
 
 // Opens the API docs at a rule, with all of this query's API docs issues marked

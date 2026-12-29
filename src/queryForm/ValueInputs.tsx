@@ -46,7 +46,7 @@ export function BoxPickers({ collection, requiredByApiDocs, bboxAsCoords, setBbo
       {(requiredByApiDocs || bboxAsCoords) && (
         <FormControlLabel
           control={<Checkbox size="small" checked={bboxAsCoords} onChange={event => setBboxAsCoords(event.target.checked)} />}
-          label={<Typography variant="body2">Also send the box as coords (the server&apos;s API docs require it)</Typography>}
+          label={<Typography variant="body2">Also send the box as coords (the server&apos;s API definition requires it)</Typography>}
         />
       )}
     </Box>

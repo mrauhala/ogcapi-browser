@@ -109,11 +109,11 @@ describe('fieldSpecs', () => {
     expect(ids(specs(made({}), 'position'))).toEqual(['coords', 'f']);
   });
 
-  it('marks a parameter the API docs require, though EDR’s own requirement stays EDR’s', () => {
+  it('marks a parameter the API definition requires, though EDR’s own requirement stays EDR’s', () => {
     const fields = specs(FMI, 'position', 0, { apiRequired: ['coords', 'parameter-name', 'timestep'] });
     expect(one(fields, 'coords').requirement).toBe('required');
-    expect(one(fields, 'parameter-name').requirement).toBe('required by the API docs');
-    expect(one(fields, 'dim:timestep').requirement).toBe('required by the API docs');
+    expect(one(fields, 'parameter-name').requirement).toBe('required by the API definition');
+    expect(one(fields, 'dim:timestep').requirement).toBe('required by the API definition');
     expect(one(fields, 'datetime').requirement).toBe('optional');
   });
 

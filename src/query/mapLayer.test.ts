@@ -125,7 +125,7 @@ describe('withParams', () => {
 });
 
 describe('tilesFor', () => {
-  it('carries what MeteoCore’s API docs list for its tiles: the parameter, the time, elevation and the run', () => {
+  it('carries what MeteoCore’s API definition lists for its tiles: the parameter, the time, elevation and the run', () => {
     const params: Pairs = [['parameter-name', 't'], ['datetime', RUN], ['subset', `reference_time("${RUN}")`], ['elevation', '850']];
     expect(tilesFor(params, offer())).toEqual({ template: TILES, params });
   });
@@ -141,24 +141,24 @@ describe('tilesFor', () => {
     expect(tilesFor([['f', 'image/png']], both)).toEqual({ template: TILES, params: [] });
   });
 
-  it('sends f where there’s no template of the format but the API docs list f for tiles', () => {
+  it('sends f where there’s no template of the format but the API definition lists f for tiles', () => {
     expect(tilesFor([['f', 'image/webp']], offer())).toEqual({ template: TILES, params: [['f', 'image/webp']] });
     expect(tilesFor([['f', 'image/webp']], offer({ apiDocs: tileParams.filter(name => name !== 'f') })))
-      .toEqual({ refused: "its tiles are image/png, and the API docs don't list f for its tiles" });
+      .toEqual({ refused: "its tiles are image/png, and the API definition doesn't list f for its tiles" });
   });
 
-  it('refuses a time in subset, which MeteoCore’s tiles answer with 400, and what the API docs don’t list', () => {
+  it('refuses a time in subset, which MeteoCore’s tiles answer with 400, and what the API definition doesn’t list', () => {
     expect(tilesFor([['subset', `time("${RUN}")`]], offer())).toEqual({ refused: 'its tiles take a time by datetime, not as time(…) in subset' });
     expect(tilesFor([['subset', `t("${RUN}")`]], offer())).toEqual({ refused: 'its tiles take a time by datetime, not as t(…) in subset' });
-    expect(tilesFor([['parameter-name', 't'], ['transparent', 'false'], ['foo', '1']], offer())).toEqual({ refused: "the API docs don't list foo for its tiles" });
+    expect(tilesFor([['parameter-name', 't'], ['transparent', 'false'], ['foo', '1']], offer())).toEqual({ refused: "the API definition doesn't list foo for its tiles" });
   });
 
-  it('with no API docs for its tiles, carries only Tiles’ datetime, where the API declares its class', () => {
+  it('with no API definition for its tiles, carries only Tiles’ datetime, where the API declares its class', () => {
     expect(tilesFor([['datetime', RUN]], offer({ apiDocs: null }))).toEqual({ template: TILES, params: [['datetime', RUN]] });
     expect(tilesFor([['datetime', RUN]], offer({ apiDocs: null, datetimeClass: false })))
-      .toEqual({ refused: "the API declares neither Tiles' datetime class nor API docs for its tiles" });
-    expect(tilesFor([['parameter-name', 't']], offer({ apiDocs: null }))).toEqual({ refused: 'no API docs say its tiles take parameter-name' });
-    expect(tilesFor([['datetime', RUN]], offer({ apiDocs: ['parameter-name'] }))).toEqual({ refused: "the API docs don't list datetime for its tiles" });
+      .toEqual({ refused: "the API declares neither Tiles' datetime class nor API definition for its tiles" });
+    expect(tilesFor([['parameter-name', 't']], offer({ apiDocs: null }))).toEqual({ refused: 'no API definition says its tiles take parameter-name' });
+    expect(tilesFor([['datetime', RUN]], offer({ apiDocs: ['parameter-name'] }))).toEqual({ refused: "the API definition doesn't list datetime for its tiles" });
   });
 
   it('takes tiles with nothing chosen, and refuses where there are none', () => {

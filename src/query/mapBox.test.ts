@@ -28,7 +28,7 @@ const specs = (collection: Collection, more: { inRequest?: string[]; conformsTo?
     conformsTo: 'conformsTo' in more ? more.conformsTo : box.conformsTo, apiDocs: 'apiDocs' in more ? more.apiDocs : DOCS, inRequest: more.inRequest, mapLimits: more.mapLimits,
   });
 const one = (fields: FieldSpec[], id: string) => fields.find(field => field.id === id);
-const tags = (field: FieldSpec | undefined) => (field?.declaredBy ?? []).map(each => (each.kind === 'api-docs' ? 'API docs' : each.name));
+const tags = (field: FieldSpec | undefined) => (field?.declaredBy ?? []).map(each => (each.kind === 'api-docs' ? 'API definition' : each.name));
 
 describe('a CRS, however it’s written', () => {
   it('is CRS84 or EPSG:n from a URI, a safe or unsafe CURIE, a URN or a short identifier', () => {
@@ -209,7 +209,7 @@ describe('the size that keeps the box’s shape', () => {
   });
 });
 
-describe('what the API docs say the server does without a parameter', () => {
+describe('what the API definition says the server does without a parameter', () => {
   it('is the sentence that begins Omitted, or says it', () => {
     expect(apiDocsLeftOut(DOCS.find(param => param.name === 'width'))).toBe("Omitted over an area (`bbox`, a spatial `subset` or the collection's extent): "
       + 'the width that keeps pixels square, 1024 for the longer side when `height` is omitted too, or the width `scale-denominator` gives.');
@@ -223,9 +223,9 @@ describe('the box, size and CRS fields', () => {
   it('come first, each named as sent, tagged by who declares it, and say what the server does without them', () => {
     const fields = specs(radar());
     expect(fields.slice(0, 3).map(field => [field.title, field.name, field.unit?.name, field.unitJoin, tags(field)])).toEqual([
-      ['Box', 'bbox', 'bbox-crs', undefined, ['spatial-subsetting', 'API docs']],
-      ['Size', 'width', 'height', '×', ['scaling', 'spatial-subsetting', 'API docs']],
-      ['Coordinate system', 'crs', undefined, undefined, ['crs', 'API docs']],
+      ['Box', 'bbox', 'bbox-crs', undefined, ['spatial-subsetting', 'API definition']],
+      ['Size', 'width', 'height', '×', ['scaling', 'spatial-subsetting', 'API definition']],
+      ['Coordinate system', 'crs', undefined, undefined, ['crs', 'API definition']],
     ]);
     const [bbox, size, crs] = fields;
     expect(bbox.unit).toEqual({ title: '', name: 'bbox-crs', id: 'bbox-crs', requirement: 'optional', hints: [] });
@@ -233,9 +233,9 @@ describe('the box, size and CRS fields', () => {
     expect(bbox.leftOut).toEqual({ text: "the whole map: the collection's extent", rule: MAPS1.wholeMap });
     expect(bbox.grammar).toContain('EPSG:4326 latitude first');
     expect(size).toMatchObject({ figure: 'pixels', grammar: 'Whole numbers of pixels, at least 1', unit: { name: 'height', id: 'height' } });
-    expect(size.hints).toEqual([{ text: 'The API docs allow up to 8000 each', rule: MAPS1.maxSizeApiDocs }]);
+    expect(size.hints).toEqual([{ text: 'The API definition allows up to 8000 each', rule: MAPS1.maxSizeApiDocs }]);
     expect(size.leftOut).toEqual({
-      text: "the server picks one. The API docs: Omitted over an area (`bbox`, a spatial `subset` or the collection's extent): the width that keeps pixels square, "
+      text: "the server picks one. The API definition: Omitted over an area (`bbox`, a spatial `subset` or the collection's extent): the width that keeps pixels square, "
         + '1024 for the longer side when `height` is omitted too, or the width `scale-denominator` gives.',
       rule: [MAPS1.widthDefinitionH, MAPS1.heightDefinitionH],
     });
@@ -244,16 +244,16 @@ describe('the box, size and CRS fields', () => {
     expect(one(specs(norway()), 'crs')!.leftOut).toEqual({ text: 'CRS84: the collection has no `storageCrs`', rule: MAPS1.mapResponseB });
   });
 
-  it('say the service’s x-OGC-limits, and each maximum where the API docs have one', () => {
+  it('say the service’s x-OGC-limits, and each maximum where the API definition have one', () => {
     const limits = { maxWidth: 2048, maxHeight: 1024, maxPixels: 4194304, pointer: '/info/x-OGC-limits/maps' };
     expect(one(specs(radar(), { mapLimits: limits }), 'width')!.hints).toEqual([
-      { text: 'The API docs allow up to 8000 each', rule: MAPS1.maxSizeApiDocs },
+      { text: 'The API definition allows up to 8000 each', rule: MAPS1.maxSizeApiDocs },
       { text: '`x-OGC-limits.maps` allows up to 2048 wide, 1024 high, 4194304 pixels in all', rule: MAPS1.maxSizeLimits },
     ]);
     expect(one(specs(radar(), { mapLimits: { ...limits, maxHeight: null, maxPixels: null } }), 'width')!.hints[1]).toMatchObject({ text: '`x-OGC-limits.maps` allows up to 2048 wide' });
     expect(one(specs(radar(), { mapLimits: { maxWidth: null, maxHeight: null, maxPixels: null, pointer: '' } }), 'width')!.hints).toHaveLength(1);
     const docs = DOCS.map(param => (param.name === 'height' ? { ...param, maximum: 4000 } : param.name === 'width' ? { ...param, maximum: undefined } : param));
-    expect(one(specs(radar(), { apiDocs: docs }), 'width')!.hints).toEqual([{ text: 'The API docs allow up to any wide and 4000 high', rule: MAPS1.maxSizeApiDocs }]);
+    expect(one(specs(radar(), { apiDocs: docs }), 'width')!.hints).toEqual([{ text: 'The API definition allows up to any wide and 4000 high', rule: MAPS1.maxSizeApiDocs }]);
     expect(one(specs(radar(), { apiDocs: null }), 'width')!.hints).toEqual([]);
     expect(one(specs(radar(), { apiDocs: null }), 'width')!.leftOut).toEqual({ text: 'the server picks one', rule: [MAPS1.widthDefinitionH, MAPS1.heightDefinitionH] });
   });
@@ -266,7 +266,7 @@ describe('the box, size and CRS fields', () => {
       .toEqual([['bbox', []], ['width', []], ['crs', []]]);
     const bare = { ...radar(), crs: undefined } as unknown as Collection;
     expect(one(specs(bare), 'crs')).toMatchObject({ figure: undefined, options: [], hints: [{ text: 'The collection lists no `crs`: only CRS84 is sure to be supported', rule: MAPS1.crsListed }] });
-    expect(one(fieldSpecs(radar(), 'map', { parameters: 0 }, { conformsTo: box.conformsTo, apiDocs: DOCS, apiRequired: ['bbox', 'width', 'crs'] }), 'width')!.requirement).toBe('required by the API docs');
+    expect(one(fieldSpecs(radar(), 'map', { parameters: 0 }, { conformsTo: box.conformsTo, apiDocs: DOCS, apiRequired: ['bbox', 'width', 'crs'] }), 'width')!.requirement).toBe('required by the API definition');
   });
 });
 
@@ -395,11 +395,11 @@ describe('what’s wrong with a box and a size, with the rest of the line', () =
     expect(mapLineIssues(scalingOnly, line({ width: '256' }), null)).toEqual([]);
   });
 
-  it('has a size past the API docs’ maximum an error, as MeteoCore answers 400', () => {
+  it('has a size past the API definition’ maximum an error, as MeteoCore answers 400', () => {
     const width = DOCS.find(param => param.name === 'width')!;
     expect(mapLineIssues(offer(), line({ width: '9000', height: '8000' }), null)).toEqual([{
       id: 'openapi:width:maximum', severity: 'error', source: 'openapi', field: 'width', input: 'form', pointer: width.pointer,
-      message: "width 9000 is past the API docs' maximum, 8000: expect a 4xx", rule: MAPS1.maxSizeApiDocs,
+      message: "width 9000 is past the API definition's maximum, 8000: expect a 4xx", rule: MAPS1.maxSizeApiDocs,
     }]);
     expect(mapLineIssues(offer(), line({ height: '8001' }), null).map(issue => issue.id)).toEqual(['openapi:height:maximum']);
     expect(mapLineIssues(offer(), line({ width: 'wide' }), null)).toEqual([]);

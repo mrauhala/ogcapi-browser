@@ -68,8 +68,8 @@ const offer = (overrides: Partial<Offer> = {}): Offer => ({
 });
 
 describe('declarersOf', () => {
-  it('names the classes the API declares, then the profile, then the API docs', () => {
-    expect(declarersOf('width', offer()).map(each => (each.kind === 'api-docs' ? 'API docs' : each.name))).toEqual(['scaling', 'spatial-subsetting', 'API docs']);
+  it('names the classes the API declares, then the profile, then the API definition', () => {
+    expect(declarersOf('width', offer()).map(each => (each.kind === 'api-docs' ? 'API definition' : each.name))).toEqual(['scaling', 'spatial-subsetting', 'API definition']);
     expect(declarersOf('parameter-name', offer()).map(each => each.kind)).toEqual(['profile', 'api-docs']);
     expect(declarersOf('parameter-name', offer({ profile: null, apiDocs: null }))).toEqual([]);
     // A class the API doesn't declare names nothing
@@ -79,18 +79,18 @@ describe('declarersOf', () => {
 });
 
 describe('undeclaredIssues', () => {
-  it('warns of each name nobody declares, once, on its own field, citing Common where the API docs were read', () => {
+  it('warns of each name nobody declares, once, on its own field, citing Common where the API definition were read', () => {
     const issues = undeclaredIssues(['styles', 'bbox', 'styles', 'orientation', ''], offer(), '/paths/x/get');
     expect(issues).toEqual([
       {
         id: 'openapi:styles:undeclared', severity: 'warning', source: 'openapi', field: 'styles', rule: COMMON1.unknownParameter, pointer: '/paths/x/get',
-        message: "Not declared: no Maps class the API declares, and not the API docs' operation, names styles. Expect a 400, unless the server ignores parameters it doesn't know",
+        message: "Not declared: no Maps class the API declares, and not the API definition's operation, names styles. Expect a 400, unless the server ignores parameters it doesn't know",
       },
       expect.objectContaining({ field: 'orientation' }),
     ]);
   });
 
-  it('says no more than the classes and the profile can, without API docs, and nothing without the conformance', () => {
+  it('says no more than the classes and the profile can, without API definition, and nothing without the conformance', () => {
     const without = undeclaredIssues(['styles', 'bbox', 'parameter-name'], offer({ apiDocs: null }));
     expect(without).toEqual([{
       id: 'metadata:styles:undeclared', severity: 'warning', source: 'metadata', field: 'styles', message: 'Not declared: no Maps class the API declares names styles',

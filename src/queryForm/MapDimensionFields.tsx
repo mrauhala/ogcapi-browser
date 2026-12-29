@@ -113,7 +113,7 @@ export const SubsetValue: React.FC<{ collection: Collection; queryState: UseQuer
           <RuleLinks rule={MAPS1.subsetWithBbox} />
         </Note>
       )}
-      {timeOut.length > 0 && clash && <Note><Said text={`\`time\` not offered: the request has \`datetime\`, and the API docs say "${clash.said}"`} /></Note>}
+      {timeOut.length > 0 && clash && <Note><Said text={`\`time\` not offered: the request has \`datetime\`, and the API definition says "${clash.said}"`} /></Note>}
       {typed.length > 0 && <Note><Said text={`Also declared, to type: ${code(typed)}`} /></Note>}
     </>
   );
@@ -130,7 +130,7 @@ export const MapTimeValue: React.FC<{ collection: Collection; queryState: UseQue
   const fromRun = timesFromRun(temporal, runAsked(subset));
   const clash = apiDocsTimeClash(apiOperation?.params ?? null);
   if (clash && !queryState.datetime.trim() && subsetAxes(subset).some(axis => TIME_AXES.includes(axis))) {
-    return <Note><Said text={`The request has a time in \`subset\`, and the API docs say "${clash.said}": take it out there to pick one here`} /></Note>;
+    return <Note><Said text={`The request has a time in \`subset\`, and the API definition says "${clash.said}": take it out there to pick one here`} /></Note>;
   }
   return (
     <>

@@ -470,7 +470,7 @@ describe('a map’s form', () => {
   });
   const tagsOf = (html: string) => html.split('class="MuiChip-label').slice(1).map(rest => rest.slice(rest.indexOf('>') + 1, rest.indexOf('<')));
 
-  it('is the style, the parameter as rows and the format from the API docs, each tagged, and More', () => {
+  it('is the style, the parameter as rows and the format from the API definition, each tagged, and More', () => {
     around.requestUrl = `${ROOT}/collections/ecmwf-aifs-single/map?parameter-name=2t`;
     around.conformsTo = mapsParams.conformsTo;
     issues.apiOperation = operationFor('/collections/ecmwf-aifs-single/map');
@@ -479,8 +479,8 @@ describe('a map’s form', () => {
     // levels, run and subset'
     expect(blockIds(html)).toEqual(['query', 'style', 'bbox', 'bbox-crs', 'width', 'height', 'crs', 'parameter-name', 'datetime', 'elevation', 'subset', 'f', 'more']);
     expect(tagsOf(field(html, 'style'))).toEqual(['styled-map']);
-    expect(tagsOf(field(html, 'parameter-name'))).toEqual(['MetOcean Maps (draft)', 'API docs']);
-    expect(tagsOf(field(html, 'f'))).toEqual(['API docs']);
+    expect(tagsOf(field(html, 'parameter-name'))).toEqual(['MetOcean Maps (draft)', 'API definition']);
+    expect(tagsOf(field(html, 'f'))).toEqual(['API definition']);
     const parameter = field(html, 'parameter-name');
     expect(count(parameter, 'role="radio"')).toBe(18);
     expect(count(parameter, 'aria-checked="true"')).toBe(1);
@@ -490,12 +490,12 @@ describe('a map’s form', () => {
     expect(shown(field(html, 'style'))).toContain('Style style (path) 3 listed · optional styled-map default contours fmi-hires');
     const format = field(html, 'f');
     expect(shown(format)).toContain('image/png default image/jpeg image/webp');
-    expect(shown(format)).toContain("Left out: by Accept , which the app sends as */* : the server's default, image/png by the API docs");
+    expect(shown(format)).toContain("Left out: by Accept , which the app sends as */* : the server's default, image/png by the API definition");
     // A map has no time or levels said for it here
     expect(shown(html)).not.toContain('No datetime or z');
   });
 
-  it('types the API docs’ parameter-name where the collection has no parameter_names, and leaves out what nobody declares', () => {
+  it('types the API definition’ parameter-name where the collection has no parameter_names, and leaves out what nobody declares', () => {
     around.requestUrl = `${ROOT}/collections/fmi-radar-composite-dbz/map`;
     issues.apiOperation = operationFor('/collections/fmi-radar-composite-dbz/map');
     const html = form(collectionOf('fmi-radar-composite-dbz'), 'map', mapState('fmi-radar-composite-dbz', { mapStyles: { status: 'ready', styles: [], source: null } }));
@@ -503,13 +503,13 @@ describe('a map’s form', () => {
     expect(html).toContain('placeholder="Type a parameter"');
     expect(typedValue(html, 'parameter-name')).toBe('');
     // Without the API's conformance, no class is named
-    expect(tagsOf(field(html, 'parameter-name'))).toEqual(['API docs']);
+    expect(tagsOf(field(html, 'parameter-name'))).toEqual(['API definition']);
     issues.apiOperation = null;
     expect(blockIds(form(collectionOf('fmi-radar-composite-dbz'), 'map', mapState('fmi-radar-composite-dbz', { mapStyles: { status: 'ready', styles: [], source: null } }))))
       .toEqual(['query', 'more']);
   });
 
-  it('types an f the request has where the API docs list no values, and shows a style’s issue in its field', () => {
+  it('types an f the request has where the API definition lists no values, and shows a style’s issue in its field', () => {
     around.requestUrl = `${ROOT}/collections/ecmwf-aifs-single/styles/fmi-hires/map?parameter-name=tp&f=image/gif`;
     issues.list = [{ id: 'metadata:style:unlisted-tp', severity: 'warning', source: 'metadata', field: 'style', message: "fmi-hires isn't listed for tp (its parameters: 2t, 2d): expect a 4xx" }];
     const html = form(collectionOf('ecmwf-aifs-single'), 'map', { ...mapState('ecmwf-aifs-single', { styleId: 'fmi-hires', styleByLink: true }), selectedParameters: ['tp'], selectedFormat: 'image/gif' });
@@ -520,7 +520,7 @@ describe('a map’s form', () => {
   });
 });
 
-// A model's map on MeteoCore: its time, its level as subset=vertical(…) and as the API docs' elevation, its model run
+// A model's map on MeteoCore: its time, its level as subset=vertical(…) and as the API definition's elevation, its model run
 // and its subset, each a field of its own and tagged by who declared it
 describe('a map’s time, levels, run and subset', () => {
   const ROOT = 'https://meteocore.app.meteo.fi/collections/ecmwf-ifs-pressure/map';
@@ -535,8 +535,8 @@ describe('a map’s time, levels, run and subset', () => {
     const html = form(ifs(), 'map', state);
     expect(blockIds(html)).toEqual(['query', 'bbox', 'bbox-crs', 'width', 'height', 'crs', 'datetime', 'subset:vertical', 'elevation', 'subset:reference_time', 'subset', 'more']);
     expect(shown(field(html, 'subset:vertical'))).toContain('Level subset=vertical(…) hPa · optional MetOcean Maps (draft) 1000 925 850');
-    expect(shown(field(html, 'subset:reference_time'))).toContain('Model run subset=reference_time(…) 2 listed · optional MetOcean Maps (draft) API docs Latest 2026-11-12T00:00:00Z 2026-11-11T18:00:00Z');
-    expect(shown(field(html, 'elevation'))).toContain('Level elevation hPa · optional API docs');
+    expect(shown(field(html, 'subset:reference_time'))).toContain('Model run subset=reference_time(…) 2 listed · optional MetOcean Maps (draft) API definition Latest 2026-11-12T00:00:00Z 2026-11-11T18:00:00Z');
+    expect(shown(field(html, 'elevation'))).toContain('Level elevation hPa · optional API definition');
     expect(typedValue(html, 'subset')).toBe('');
     expect(html).toContain('placeholder="axis(low:high), axis(value)"');
     for (const id of ['subset:vertical', 'elevation', 'subset:reference_time', 'subset']) expect(shown(field(html, id)), id).toContain('Left out:');
@@ -582,24 +582,24 @@ describe('a map’s box, size and CRS', () => {
     const html = form(radar(), 'map', state);
     expect(blockIds(html).slice(0, 6)).toEqual(['query', 'bbox', 'bbox-crs', 'width', 'height', 'crs']);
     const box = shown(block(html, 'bbox', 'width'));
-    expect(box.startsWith('Box bbox · bbox-crs optional spatial-subsetting API docs')).toBe(true);
+    expect(box.startsWith('Box bbox · bbox-crs optional spatial-subsetting API definition')).toBe(true);
     expect(box).toContain(`Left out: the whole map: the collection's extent ${MAPS1.wholeMap.label}`);
     expect(box).toContain('Typed: west,south,east,north in CRS84');
     expect(block(html, 'bbox', 'width')).toContain('placeholder="west,south,east,north"');
     expect(block(html, 'bbox', 'width')).toContain('placeholder="CRS84"');
     const size = shown(block(html, 'width', 'crs'));
-    expect(size.startsWith('Size width × height pixels · optional scaling spatial-subsetting API docs')).toBe(true);
+    expect(size.startsWith('Size width × height pixels · optional scaling spatial-subsetting API definition')).toBe(true);
     expect(size).toContain("Use the map's size, 954 × 800");
-    expect(size).toContain('Left out: the server picks one. The API docs: Omitted over an area');
+    expect(size).toContain('Left out: the server picks one. The API definition: Omitted over an area');
     expect(block(html, 'width', 'crs')).toContain(`href="${MAPS1.widthDefinitionH.url}"`);
     const crs = shown(block(html, 'crs', 'datetime'));
-    expect(crs.startsWith('Coordinate system crs 5 listed · optional crs API docs')).toBe(true);
+    expect(crs.startsWith('Coordinate system crs 5 listed · optional crs API definition')).toBe(true);
     expect(crs).toContain('CRS84 EPSG:4326 EPSG:3857 EPSG:3067 EPSG:3035');
     expect(crs).toContain(`Left out: the storage CRS, storageCrs EPSG:3067 ${MAPS1.mapResponseB.label}`);
     // Not under More, which has the background, the centre, the scale and the subset's CRS, closed with none of them asked
     expect(shown(field(html, 'more'))).toBe('More: transparent, bgcolor, void-transparent, void-color, center, center-crs, scale-denominator, subset-crs, Accept, other parameters');
     expect(field(html, 'more')).toContain('aria-expanded="false"');
-    // The service's x-OGC-limits.maps, where its API docs' info has them
+    // The service's x-OGC-limits.maps, where its API definition's info has them
     expect(size).not.toContain('x-OGC-limits');
     around.docsIndex = { mapLimits: { maxWidth: 2048, maxHeight: null, maxPixels: null, pointer: '/info/x-OGC-limits/maps' } };
     expect(shown(block(form(radar(), 'map', state), 'width', 'crs'))).toContain('x-OGC-limits.maps allows up to 2048 wide');
@@ -612,7 +612,7 @@ describe('a map’s box, size and CRS', () => {
       { id: 'maps:bbox:numbers', severity: 'error', source: 'maps', field: 'bbox', message: 'bbox has 3 numbers' },
       { id: 'maps:bbox-crs:valid', severity: 'warning', source: 'maps', field: 'bbox-crs', message: "EPSG:3035 isn't one of bbox-crs's valid values" },
       { id: 'maps:width:integer', severity: 'error', source: 'maps', field: 'width', message: "width 0 isn't a positive integer" },
-      { id: 'openapi:height:maximum', severity: 'error', source: 'openapi', field: 'height', message: "height 9000 is past the API docs' maximum, 8000" },
+      { id: 'openapi:height:maximum', severity: 'error', source: 'openapi', field: 'height', message: "height 9000 is past the API definition's maximum, 8000" },
       { id: 'maps:crs:listed', severity: 'warning', source: 'maps', field: 'crs', message: 'not listed' },
     ];
     const html = form(radar(), 'map', state);
@@ -627,7 +627,7 @@ describe('a map’s box, size and CRS', () => {
     expect(box).toContain('Typed: west,south,east,north');
     const size = shown(block(html, 'width', 'crs'));
     expect(size).toContain("width 0 isn't a positive integer");
-    expect(size).toContain("height 9000 is past the API docs' maximum, 8000");
+    expect(size).toContain("height 9000 is past the API definition's maximum, 8000");
     expect(shown(block(html, 'crs', 'datetime'))).toContain('not listed');
     // The crs asked is pressed, and doesn't open More
     expect(count(block(html, 'crs', 'datetime'), 'aria-pressed="true"')).toBe(1);
@@ -677,16 +677,16 @@ describe('a map’s More', () => {
     const heads = ['transparent', 'void-transparent', 'center', 'scale-denominator', 'subset-crs', 'quality', 'accept'];
     const next = (id: string) => [...heads, 'other'][heads.indexOf(id) + 1];
     const said = (id: string) => shown(block(html, id, next(id)));
-    expect(said('transparent').startsWith('Background transparent · bgcolor optional background API docs true default false')).toBe(true);
+    expect(said('transparent').startsWith('Background transparent · bgcolor optional background API definition true default false')).toBe(true);
     expect(said('transparent')).toContain("Left out: transparent where there's no data: transparent is true without a bgcolor");
     expect(block(html, 'transparent', 'void-transparent')).toContain('placeholder="0xRRGGBB, or a colour name"');
     expect(block(html, 'transparent', 'void-transparent')).toContain('aria-label="No colour"');
-    expect(said('void-transparent').startsWith('Outside the CRS void-transparent · void-color optional background API docs')).toBe(true);
-    expect(said('center').startsWith('Centre center · center-crs optional spatial-subsetting API docs CRS84 EPSG:3067')).toBe(true);
+    expect(said('void-transparent').startsWith('Outside the CRS void-transparent · void-color optional background API definition')).toBe(true);
+    expect(said('center').startsWith('Centre center · center-crs optional spatial-subsetting API definition CRS84 EPSG:3067')).toBe(true);
     expect(block(html, 'center', 'scale-denominator')).toContain('placeholder="lon,lat"');
-    expect(said('scale-denominator').startsWith('Scale scale-denominator optional scaling API docs')).toBe(true);
-    expect(said('subset-crs').startsWith('Subset CRS subset-crs optional spatial-subsetting API docs CRS84 EPSG:3067')).toBe(true);
-    expect(said('quality').startsWith('Quality quality optional API docs The API docs: Encoder quality')).toBe(true);
+    expect(said('scale-denominator').startsWith('Scale scale-denominator optional scaling API definition')).toBe(true);
+    expect(said('subset-crs').startsWith('Subset CRS subset-crs optional spatial-subsetting API definition CRS84 EPSG:3067')).toBe(true);
+    expect(said('quality').startsWith('Quality quality optional API definition The API definition: Encoder quality')).toBe(true);
     expect(typedValue(html, 'quality')).toBe('80');
     expect(said('quality')).not.toContain('Left out');
     expect(said('accept').startsWith('Format by Accept Accept (header) optional core image/png image/jpeg image/webp')).toBe(true);
@@ -717,7 +717,7 @@ describe('a map’s More', () => {
     expect(background).toContain("transparent yes isn't true or false");
     expect(background).toContain('bgcolor nope is neither');
     // yes, pressed beside true and false, and the colour's grammar again while it's wrong
-    expect(background.startsWith('Background transparent · bgcolor optional background API docs true false default yes')).toBe(true);
+    expect(background.startsWith('Background transparent · bgcolor optional background API definition true false default yes')).toBe(true);
     expect(shown(block(html, 'center', 'scale-denominator'))).toContain('bbox with center');
     expect(shown(block(html, 'scale-denominator', 'subset-crs'))).toContain("scale-denominator 0 isn't positive");
     expect(shown(block(html, 'scale-denominator', 'subset-crs'))).toContain('width with bbox and scale-denominator');
