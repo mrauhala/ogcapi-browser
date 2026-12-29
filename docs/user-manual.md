@@ -497,7 +497,7 @@ Every field has the same layout:
 
 - **The head:** a title in plain words, then the parameter name as sent, such as **Parameters**
   `parameter-name`. On the right: a figure, such as **2 of 13**, and whether the parameter is
-  **required**, **required by the API docs** or **optional**.
+  **required**, **required by the API definition** or **optional**.
 - **The control:** a text box, toggles or a picker.
 - **Hints:** how the collection's metadata gives the values, and how to type one.
 - **Left out:** what the server does when you leave the field empty, such as **the server decides
@@ -609,7 +609,7 @@ To filter items by their properties, or to page through them, use search's **Ite
 ### 6.8 OGC API – Maps
 
 A collection with a map link offers a `map` query. Its fields are shown where the API declares
-them: by a Maps conformance class, by the MetOcean Maps profile draft, or in the API docs. A tag in
+them: by a Maps conformance class, by the MetOcean Maps profile draft, or in the API definition. A tag in
 the field's head says which.
 
 | Field | Parameter | Description |
@@ -623,7 +623,7 @@ the field's head says which.
 | Level | `subset=vertical(…)` or `elevation` | The collection's levels. |
 | Model run | `subset=reference_time(…)` | **Latest**, or a run. |
 | Subset | `subset` | `axis(low:high)` or `axis(value)`. |
-| Output format | `f` | Maps 1.0 negotiates the format with `Accept`; `f` is shown where the API docs list it. |
+| Output format | `f` | Maps 1.0 negotiates the format with `Accept`; `f` is shown where the API definition lists it. |
 
 Under **More**: **Background** (`transparent`, `bgcolor`), **Outside the CRS** (`void-transparent`,
 `void-color`), **Centre** (`center`, `center-crs`), **Scale** (`scale-denominator`), **Subset CRS**
@@ -658,7 +658,7 @@ The application checks the request as you build it, against three sources:
 
 - **EDR:** the parameters each query requires, and their grammar.
 - **The collection's metadata:** its parameters, output formats, CRSs, times, levels and extent.
-- **The API docs:** the operation in the OpenAPI document, its required parameters and their values.
+- **The API definition:** the operation in the OpenAPI document, its required parameters and their values.
 
 Each finding is shown under its field:
 
@@ -673,8 +673,8 @@ The line under the query row sums them up, such as **Missing: coords** or **1 er
 is a link to its field. The line also says **✓ Nothing missing**, and **Checked against the API
 docs** when the application has read the OpenAPI document.
 
-Findings link to the section of the standard they rest on. Findings from the API docs have an **API
-docs** chip that opens the document at the parameter.
+Findings link to the section of the standard they rest on. Findings from the API definition have an **API
+definition** chip that opens the document at the parameter.
 
 ### 6.11 Sending
 
@@ -1179,7 +1179,7 @@ To test a service:
    its causes and each field of its entry. Send `/collections/{collectionId}` from the request line
    to check the collection's own document.
 3. Build each query that the collection offers. The form's findings show where the metadata, the
-   API docs and EDR disagree.
+   API definition and EDR disagree.
 4. Send each query, and open **Checks**. Use the **line N** links to find the place in the response.
 5. Look at the data in **Data**. A picture of cells that looks flipped, a profile in the wrong order
    or a chart with gaps is often a server fault that no schema finds.
@@ -1283,7 +1283,7 @@ In search: `↑`, `↓` to move, `Enter` to choose, `Tab` to change tabs, `Esc` 
 | OGC API – Records Part 1: Core | 20-004r1 | 1.0 | Schemas, items, citations |
 | OGC API – Maps Part 1: Core | 20-058 | 1.0 | Schemas, map requests, checks, citations |
 | OGC CoverageJSON | 21-069r2 | 1.0 | Schema, checks, citations |
-| OpenAPI | | 3.0, 3.1 | Validation of the API docs |
+| OpenAPI | | 3.0, 3.1 | Validation of the API definition |
 | GeoJSON | RFC 7946 | | Locations and items |
 | BCP 47 language tags | RFC 5646 | | Parameter labels |
 | MetOcean Common Profile for OGC API | Draft | | Cited in notes only |
@@ -1314,7 +1314,7 @@ description allows repeating intervals; such values are notes. EDR 1.2 removed t
 | JSON pointer | A path to a value in a JSON document, such as `/ranges/t/values/12`. |
 | Landing page | An API's root document, with links to its other resources. |
 | Location | A named place that an EDR collection offers data for. |
-| OpenAPI document | The API's description of its operations, also called its API docs. |
+| OpenAPI document | The API's description of its operations, also called its API definition. |
 | Parameter | A quantity a collection has data for, such as temperature, listed in `parameter_names`. |
 | UCUM | The Unified Code for Units of Measure. |
 | WKT | Well-Known Text, a text form of geometries, such as `POINT(24.94 60.17)`. |
