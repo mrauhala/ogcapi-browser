@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { gunzipSync } from 'zlib';
 import type { ValidationError, ValidationResult } from '../../types/api';
 import { isProblem, serviceValid } from '../severity';
+import SchemaValidator from '../../SchemaValidator';
 
 // What the app found loading five real APIs on 2026-12-19, as the badge counts it: getCollections, then the API
 // definition's structure and its lint, merged as OpenApiContext merges them. Trimmed to the fields grouping by cause
@@ -15,6 +16,37 @@ export const HARVESTS = {
 } as const;
 
 export type HarvestName = keyof typeof HARVESTS;
+
+// The classes that pick the app's schemas, as FMI and KNMI declared them on 2026-12-29. KNMI misspells Common 1's
+// (…/1.0.conf/core), so the app reads none of Common 1
+export const DECLARED = {
+  fmi: [
+    'http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core',
+    'http://www.opengis.net/spec/ogcapi-common-2/1.0/conf/collections',
+    'http://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core',
+    'http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf/core',
+  ],
+  knmi: [
+    'http://www.opengis.net/spec/ogcapi-edr-1/1.0/conf/core',
+    'http://www.opengis.net/spec/ogcapi-common-1/1.0.conf/core',
+    'http://www.opengis.net/spec/ogcapi-common-2/1.0/conf/collections',
+  ],
+} as const;
+
+// The schemas a load checks each of the API's documents against, as SchemaValidator picks them by the classes declared
+// (none: assumed), each passed. Its schemas are fetched: the caller serves them, as from the app's public directory
+export async function checkedSections(conformsTo: readonly string[]): Promise<Pick<ValidationResult, 'landingPageValidation' | 'collectionsValidation' | 'conformanceValidation'>> {
+  const validator = SchemaValidator.getInstance();
+  await validator.loadSchemaBasedOnConformance([...conformsTo]);
+  const passed = (result: { schemaResults?: { schema: string }[] }) => ({
+    isValid: true, errors: null, schemaResults: (result.schemaResults ?? []).map(({ schema }) => ({ schema, isValid: true })),
+  });
+  return {
+    landingPageValidation: passed(await validator.validateLandingPage({ links: [] })),
+    collectionsValidation: passed(await validator.validateCollections({ links: [], collections: [] })),
+    conformanceValidation: passed(await validator.validateConformance({ conformsTo })),
+  };
+}
 
 export function harvestedFindings(name: HarvestName): ValidationError[] {
   return JSON.parse(gunzipSync(readFileSync(new URL(`./${name}-findings.json.gz`, import.meta.url))).toString('utf8')).findings;

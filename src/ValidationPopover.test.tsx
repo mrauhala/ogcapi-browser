@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ValidationPopover, { CauseRow, DocumentRow } from './ValidationPopover';
 import { words } from './coverage/cellsTestData';
@@ -7,7 +9,7 @@ import { UNDECLARED } from './SchemaValidator';
 import { causesOf } from './validation/causes';
 import type { CauseFilter } from './validation/causeFilter';
 import { appFault, notChecked } from './validation/severity';
-import { harvestedResult } from './validation/__fixtures__/findings';
+import { checkedSections, DECLARED, harvestedResult } from './validation/__fixtures__/findings';
 import { passedOverFinding, unavailable, WebPageError } from './validation/openapi/loadServiceDescription';
 
 const state = vi.hoisted(() => ({
@@ -31,6 +33,10 @@ vi.mock('./contexts/OpenApiContext', () => ({ useOpenApi: () => state.openApi })
 vi.mock('./contexts/CollectionContext', () => ({ useCollection: () => ({ collections: state.collections }) }));
 // Open, which the server renderer can't make it
 vi.mock('@mui/material/Popover', () => ({ default: ({ children }: { children: unknown }) => <div>{children as never}</div> }));
+
+// The schemas a load picks come from the app's public directory
+beforeAll(() => vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(join('public', url), 'utf8'))));
+afterAll(() => vi.unstubAllGlobals());
 
 const RED = 'color:#d32f2f';
 const ORANGE = 'color:#ed6c02';
@@ -224,6 +230,30 @@ describe('ValidationPopover', () => {
     });
   });
 
+  // The API definition as OpenApiContext reports it once checked, with what it found
+  const checkedDefinition = (result: ValidationResult, version: string): ValidationResult => ({
+    ...result,
+    openApiValidation: { ...result.openApiValidation!, schemaResults: [{ schema: `OpenAPI ${version} schema`, isValid: true }, { schema: 'EDR consistency', isValid: false }] },
+  });
+
+  describe('says under the causes what the API was checked against', () => {
+    beforeEach(() => {
+      state.openApi = { status: 'ready' };
+      state.collections = [{ id: 'a' }];
+    });
+
+    it('FMI: the EDR versions it declares, Common 1 and 2, OpenAPI 3.1 and the definition against the collections', async () => {
+      const html = render(checkedDefinition({ ...harvestedResult('fmi'), ...await checkedSections(DECLARED.fmi) }, '3.1'));
+      expect(words(html)).toMatch(/ Checked against EDR 1\.2 and EDR 1\.0 \(1\.0\.1 corrigendum\), Common 1 and Common 2 \(not yet published\); OpenAPI 3\.1; the API definition against the collections\.$/);
+      expect(html.split('Checked against').length - 1).toBe(1);
+    });
+
+    it('KNMI: EDR 1.0 and Common 2, as its Common 1 class is misspelt', async () => {
+      const html = render(checkedDefinition({ ...harvestedResult('knmi'), ...await checkedSections(DECLARED.knmi) }, '3.1'));
+      expect(words(html)).toMatch(/ Checked against EDR 1\.0 \(1\.0\.1 corrigendum\) and Common 2 \(not yet published\); OpenAPI 3\.1; the API definition against the collections\.$/);
+    });
+  });
+
   describe('the filter', () => {
     beforeEach(() => {
       state.apiUrl = 'https://opendata.fmi.fi/edr';
@@ -327,12 +357,15 @@ describe('ValidationPopover', () => {
       expect(documentsOf(html)).toBe('Landing page not checked Conformance not checked Collections not checked '
         + 'The app’s: a fault in this app, not counted against the server Not checked: the app couldn\'t load its schemas. Reload to try again.');
       expect(rowsOf(html)).toEqual(['app']);
+      // Nor that it was checked against anything
+      expect(html).not.toContain('Checked against');
     });
 
-    it('assumed: says which schema it was checked against, and why', () => {
+    it('assumed: says under the causes which schema it was checked against, and why, and counts the causes as issues', () => {
       const assumed = section(false, `OGC API EDR Part 1 v1.1${UNDECLARED}`);
       const html = render({ isValid: false, errors: [{ message: 'x', section: 'Collections', severity: 'warning' }], landingPageValidation: assumed, collectionsValidation: assumed, conformanceValidation: assumed });
-      expect(words(html)).toContain('Checked against OGC API EDR Part 1 v1.1, assumed: the API declares no class the app knows.');
+      expect(words(html)).toMatch(/ X Collections Checked against EDR 1\.1, assumed: the API declares no class the app knows\.$/);
+      expect(badgeOf(html)).toEqual([expect.stringContaining('MuiBadge-colorWarning'), '1']);
     });
 
     it('thousands: separates them, and lists 50 causes before the rest on request', () => {

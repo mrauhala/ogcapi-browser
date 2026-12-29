@@ -30,12 +30,12 @@ import { useOpenApi } from './contexts/OpenApiContext';
 import { useApiName } from './hooks/useApiName';
 import type { ValidationResult } from './DataRetrievalAPI';
 import type { Place } from './types/api';
-import { UNDECLARED } from './SchemaValidator';
 import { counted, tallyCauses, tallyText, toneOf, type Tally } from './validation/severity';
 import { causesOf, type Cause, type CauseSeverity } from './validation/causes';
 import { causeMessage, causePlaces, causeTitle } from './validation/causeText';
 import { filterCauses, filterWords, isFiltered, NO_FILTER, toggled, type CauseFilter } from './validation/causeFilter';
 import { canOpen, causeSource, openInRaw, type SourceInputs } from './validation/openCause';
+import { checkedAgainst } from './validation/checkedAgainst';
 import CauseDetails, { type DetailsView } from './validation/CauseDetails';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
 import { documentChecks, documentOf, type FindingDocument } from './overview/apiResources';
@@ -338,12 +338,8 @@ const ValidationPopover: React.FC = () => {
   const notes = shown.filter(cause => cause.severity === 'info');
   const apps = shown.filter(cause => cause.severity === 'app');
   const filteredLabel = filter.document === null ? null : DOCUMENTS.find(({ key }) => key === filter.document)?.label ?? null;
-  // Schemas the API doesn't declare, used since it declares no class the app knows
-  const assumed = [...new Set([validationResult.landingPageValidation, validationResult.collectionsValidation, validationResult.conformanceValidation]
-    .flatMap(section => section?.schemaResults ?? [])
-    .map(result => result.schema)
-    .filter(name => name.endsWith(UNDECLARED))
-    .map(name => name.slice(0, -UNDECLARED.length)))];
+  // What it was checked against, and whether that was assumed, said under the causes
+  const against = checkedAgainst(validationResult);
 
   // A cause opens its document in Raw, its places marked, where the document came: its text is written out only then
   const sources: SourceInputs = { captured: captured ?? {}, openApi: openApi.captured ?? null, urls: endpointUrls ?? {}, responses: rawResponses ?? {}, validation: validationResult };
@@ -394,11 +390,6 @@ const ValidationPopover: React.FC = () => {
           <Button size="small" onClick={() => setFilter(NO_FILTER)} sx={{ py: 0 }}>Show all</Button>
         </Box>
       )}
-      {assumed.length > 0 && (
-        <Typography variant="caption" component="p" sx={{ color: 'text.secondary', m: 0, px: 2, pt: 1 }}>
-          Checked against {assumed.join(' and ')}, assumed: the API declares no class the app knows.
-        </Typography>
-      )}
       <EdrVersionNote rules={causes.map(cause => cause.rules)} declared sx={{ px: 2, pt: 1, mb: 0 }} />
       {problems.length > 0 && <CauseList causes={problems} openerOf={openerOf} />}
       {notes.length > 0 && (filter.severity === 'info' ? <CauseList causes={notes} openerOf={openerOf} /> : (
@@ -416,6 +407,12 @@ const ValidationPopover: React.FC = () => {
         </>
       )}
     </>
+  );
+  // Its line over the last row's, so the two make one where the list ends above it
+  const footer = against && (
+    <Typography variant="caption" component="p" sx={{ flexShrink: 0, color: 'text.secondary', m: 0, mt: '-1px', px: 2, py: 1, borderTop: 1, borderColor: 'divider' }}>
+      {against}
+    </Typography>
   );
 
   return (
@@ -463,6 +460,7 @@ const ValidationPopover: React.FC = () => {
             {header}
             {documents}
             {list}
+            {footer}
           </Box>
         </Dialog>
       ) : (
@@ -482,6 +480,7 @@ const ValidationPopover: React.FC = () => {
           {header}
           {documents}
           <Box sx={{ overflow: 'auto', flex: 1 }}>{list}</Box>
+          {footer}
         </Popover>
       )}
     </>

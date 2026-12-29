@@ -19,6 +19,8 @@ interface SchemaConfig {
   type: SchemaType;
   conformancePattern: string;
   displayName: string;
+  // As a sentence names it among the others: "EDR 1.2", "Common 1". A standard not yet published says so, as its rules do
+  shortName: string;
   schemas: {
     landingPage?: string;
     collections?: string;
@@ -50,6 +52,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     type: 'features-p1-v1.0',
     conformancePattern: '/spec/ogcapi-features-1/1.0/conf/core',
     displayName: 'OGC API Features Part 1 v1.0',
+    shortName: 'Features 1',
     schemas: {
       landingPage: '/schemas/individual/features-p1-v1.0/landingPage.json',
       collections: '/schemas/individual/features-p1-v1.0/collections.json',
@@ -63,6 +66,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     type: 'features-p2-v1.0',
     conformancePattern: '/spec/ogcapi-features-2/1.0/conf/crs',
     displayName: 'OGC API Features Part 2 v1.0 (CRS)',
+    shortName: 'Features 2 (CRS)',
     schemas: {
       // Features Part 2 only defines CRS extensions for collections, no landing page or conformance
       collections: '/schemas/individual/features-p2-v1.0/collections.json'
@@ -75,6 +79,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     type: 'edr-p1-v1.2',
     conformancePattern: '/spec/ogcapi-edr-1/1.2/conf/core',
     displayName: 'OGC API EDR Part 1 v1.2',
+    shortName: 'EDR 1.2',
     schemas: {
       landingPage: '/schemas/individual/edr-p1-v1.2/landingPage.json',
       collections: '/schemas/individual/edr-p1-v1.2/collections.json',
@@ -87,6 +92,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     type: 'edr-p1-v1.1',
     conformancePattern: '/spec/ogcapi-edr-1/1.1/conf/core',
     displayName: 'OGC API EDR Part 1 v1.1',
+    shortName: 'EDR 1.1',
     schemas: {
       landingPage: '/schemas/individual/edr-p1-v1.1/landingPage.json',
       collections: '/schemas/individual/edr-p1-v1.1/collections.json',
@@ -100,6 +106,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     conformancePattern: '/spec/ogcapi-edr-1/1.0/conf/core',
     // schemas.opengis.net's edr/1.0 holds the 1.0.1 corrigendum's (OGC 19-086r5), whose classes are still 1.0's
     displayName: 'OGC API EDR Part 1 v1.0 (1.0.1 corrigendum schemas)',
+    shortName: 'EDR 1.0 (1.0.1 corrigendum)',
     schemas: {
       landingPage: '/schemas/individual/edr-p1-v1.0/landingPage.json',
       collections: '/schemas/individual/edr-p1-v1.0/collections.json',
@@ -113,6 +120,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     type: 'common-p1-v1.0',
     conformancePattern: '/spec/ogcapi-common-1/1.0/conf/core',
     displayName: 'OGC API Common Part 1: Core (v1.0)',
+    shortName: 'Common 1',
     schemas: {
       landingPage: '/schemas/individual/common-p1-v1.0/landingPage.json',
       conformance: '/schemas/individual/common-p1-v1.0/confClasses.json'
@@ -124,6 +132,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     type: 'common-p2-v1.0',
     conformancePattern: '/spec/ogcapi-common-2/1.0/conf/collections',
     displayName: 'OGC API Common Part 2: Collections (v1.0)',
+    shortName: 'Common 2 (not yet published)',
     schemas: {
       landingPage: '/schemas/individual/common-p2-v1.0/landingPage.json',
       conformance: '/schemas/individual/common-p2-v1.0/confClasses.json',
@@ -134,6 +143,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     type: 'records-p1-v1.0',
     conformancePattern: '/spec/ogcapi-records-1/1.0/conf/core',
     displayName: 'OGC API Records Part 1: Core (v1.0)',
+    shortName: 'Records 1',
     schemas: {
       landingPage: '/schemas/individual/records-p1-v1.0/landingPage.json',
       collections: '/schemas/individual/records-p1-v1.0/catalogs.json'
@@ -152,6 +162,7 @@ const SCHEMA_CONFIGS: SchemaConfig[] = [
     type: 'maps-p1-v1.0',
     conformancePattern: '/spec/ogcapi-maps-1/1.0/conf/core',
     displayName: 'OGC API Maps Part 1: Core (v1.0)',
+    shortName: 'Maps 1',
     schemas: {
       landingPage: '/schemas/individual/maps-p1-v1.0/landingPage.json',
       collections: '/schemas/individual/maps-p1-v1.0/collections.json',
@@ -227,6 +238,23 @@ function asTheTextSays(error: Found, schemaType: SchemaType, within: string | nu
 // schema's name says so
 export const UNDECLARED = ' (not declared: assumed)';
 const asUndeclared = (error: Found): Found => (isProblem(error) ? { ...error, severity: 'warning' } : error);
+
+// One of the app's schemas, by the name its results go under: as a sentence names it, the standard it's of ('edr'), its
+// place among the app's schemas, and whether it was assumed. Null for a name that isn't one of them
+export interface NamedSchema {
+  short: string;
+  standard: string;
+  order: number;
+  assumed: boolean;
+}
+export function schemaNamed(name: string): NamedSchema | null {
+  const assumed = name.endsWith(UNDECLARED);
+  const plain = assumed ? name.slice(0, -UNDECLARED.length) : name;
+  const order = SCHEMA_CONFIGS.findIndex(config => config.displayName === plain);
+  if (order < 0) return null;
+  const { shortName, type } = SCHEMA_CONFIGS[order];
+  return { short: shortName, standard: type.slice(0, type.indexOf('-')), order, assumed };
+}
 
 // Where in a collections list one collection's own content is: /collections/0/…, by its place in the list
 const IN_COLLECTION = /^\/collections\/(\d+)/;

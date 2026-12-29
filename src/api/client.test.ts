@@ -7,6 +7,7 @@ import SchemaValidator from '../SchemaValidator';
 import type { AuthCredentials } from '../types/api';
 import { tally } from '../validation/severity';
 import { apiResources, documentChecks, type ApiResource } from '../overview/apiResources';
+import { checkedAgainst } from '../validation/checkedAgainst';
 import { causesOf } from '../validation/causes';
 import { COMMON1, EDR, EDR11, EDR12, FEATURES1, MAPS1 } from '../standards';
 import meteogate from './__fixtures__/meteogate-climate.json';
@@ -266,9 +267,10 @@ describe('getCollections when a check throws', () => {
   });
 });
 
-// What a load says, as the strip's cells say it
+// What a load says, as the strip's cells and the checks' footer say it
 describe('getCollections, on the strip', () => {
   const API = 'https://edr15.example/edr';
+  const fromPublic = async (url: string) => new Response(readFileSync(join('public', url), 'utf8'));
   const cellsOf = async () => {
     const { validation, captured, conformsTo, collections } = await getCollections(API);
     const cells = apiResources({
@@ -287,6 +289,19 @@ describe('getCollections, on the strip', () => {
     expect(cell('landingPage').findings.map(finding => finding.title)).toEqual(['Collections Link Missing']);
     expect(cell('collections').findings.map(finding => finding.title)).not.toContain('Collections Link Missing');
     expect(cell('collections').issues?.problems).toBe(0);
+  });
+
+  it('no schema: the load’s three cells not checked, nothing counted, and nothing said to be checked against', async () => {
+    serve({ [`${API}/?f=json`]: { links: [{ rel: 'data', href: `${API}/collections` }, { rel: 'conformance', href: `${API}/conformance` }] }, ...conformance, ...collections });
+    vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+    try {
+      const { validation, cell } = await cellsOf();
+      for (const key of ['landingPage', 'conformance', 'collections'] as const) expect(cell(key), key).toMatchObject({ note: 'not checked', issues: null });
+      expect(tally(validation.errors)).toEqual({ problems: 0, errors: 0, notes: 0 });
+      expect(checkedAgainst(validation)).toBeNull();
+    } finally {
+      vi.stubGlobal('fetch', fromPublic);
+    }
   });
 });
 
