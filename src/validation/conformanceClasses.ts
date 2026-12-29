@@ -18,7 +18,7 @@ export interface CheckedStandard {
   assumedVersion?: string;
 }
 
-const TITLE = 'Unknown Conformance Class';
+const TITLE = 'Unknown conformance class';
 const SPEC = '/spec/';
 const MAJOR_MINOR = /^\d+\.\d+$/;
 const MAJOR_MINOR_PATCH = /^(\d+\.\d+)\.\d+$/;

@@ -193,10 +193,10 @@ describe('causesOf: the key', () => {
 
   it('files a link the landing page lacks or gives wrong under the landing page, and the list’s hrefs under the list', () => {
     const causes = causesOf([
-      { title: 'Collections Link Missing', check: 'landing.data-link', message: 'No data link', section: 'data link' },
-      { title: 'Conformance Linked as Data', check: 'landing.conformance-rel', message: 'As data', section: 'conformance', severity: 'error' },
-      { title: 'Hrefs Appended to the Request URL', check: 'collections.hrefs', message: '3 hrefs', section: 'data link', severity: 'warning' },
-      { title: 'Conformance Not Found', check: 'reach.not-found', message: '404', section: 'conformance' },
+      { title: 'Collections link missing', check: 'landing.data-link', message: 'No data link', section: 'data link' },
+      { title: 'Conformance linked as data', check: 'landing.conformance-rel', message: 'As data', section: 'conformance', severity: 'error' },
+      { title: 'Hrefs appended to the request URL', check: 'collections.hrefs', message: '3 hrefs', section: 'data link', severity: 'warning' },
+      { title: 'Conformance not found', check: 'reach.not-found', message: '404', section: 'conformance' },
     ]);
     expect(causes.map(cause => `${cause.document} ${cause.check} ${cause.placeCount}`)).toEqual([
       'landingPage landing.data-link 1', 'landingPage landing.conformance-rel 1', 'collections collections.hrefs 1', 'conformance reach.not-found 1',

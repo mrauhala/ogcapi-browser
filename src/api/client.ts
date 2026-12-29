@@ -20,6 +20,12 @@ export function landingUrlOf(apiUrl: string, atRoot: boolean): string {
   return url.toString();
 }
 
+// What a request's title says went wrong, whatever request it names: "Collections unreachable" or "Connection failed"
+// (no answer at all), "Not found" (a 404), "Authentication error" (a 401 or 403)
+const unreached = (title: string) => title.toLowerCase().endsWith('unreachable') || title.toLowerCase() === 'connection failed';
+const notFound = (title: string) => title.toLowerCase().endsWith('not found');
+const unauthorised = (title: string) => title.toLowerCase().endsWith('authentication error');
+
 // How much a request that got no good answer counts against the server. CORS is EDR's Recommendation 3, "cross-origin
 // requests SHOULD be supported": an issue. With no answer at all, a browser can't tell a missing CORS header from a
 // server that's down: once the landing page has answered, another of its links that doesn't is the server's to fix, an
@@ -27,17 +33,17 @@ export function landingUrlOf(apiUrl: string, atRoot: boolean): string {
 // to give, a note. A 404 and any other failure stay errors
 function unreachedSeverity(type: ValidationError['type'], title: string, afterLanding: boolean): Pick<ValidationError, 'severity'> {
   if (type === 'cors') return { severity: 'warning' };
-  if (title.endsWith('Unreachable') || title === 'Connection Failed') return { severity: afterLanding ? 'warning' : 'info' };
-  if (title.endsWith('Authentication Error')) return { severity: 'info' };
+  if (unreached(title)) return { severity: afterLanding ? 'warning' : 'info' };
+  if (unauthorised(title)) return { severity: 'info' };
   return {};
 }
 
 // What a request that got no good answer failed, by its title as unreachedSeverity reads it
 function unreachedCheck(type: ValidationError['type'], title: string): CheckId {
   if (type === 'cors') return 'reach.cors';
-  if (title.endsWith('Unreachable') || title === 'Connection Failed') return 'reach.unreachable';
-  if (title.endsWith('Not Found')) return 'reach.not-found';
-  if (title.endsWith('Authentication Error')) return 'reach.auth';
+  if (unreached(title)) return 'reach.unreachable';
+  if (notFound(title)) return 'reach.not-found';
+  if (unauthorised(title)) return 'reach.auth';
   return 'reach.failed';
 }
 
@@ -77,7 +83,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       // A SHALL in each standard an API of the app's is checked against: EDR's and Features' /req/core/root-op A, "The
       // server SHALL support the HTTP GET operation at the path /", and Common's, "… on the URI {root}/"
       linkWarnings.push({
-        title: 'Landing Page Not at {root}/',
+        title: 'Landing page not at {root}/',
         check: 'landing.root',
         message: `${atRoot} answered 404, so the landing page was read from ${asGiven}. OGC API puts it at {root}/, with the slash.`,
         type: 'unknown',
@@ -104,7 +110,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
 
       if (dataLinks.collections.length === 0) {
         dataLinkError = {
-          title: 'Collections Link Missing',
+          title: 'Collections link missing',
           check: 'landing.data-link',
           message: 'No data/collections link (rel="data") found in landing page. Using fallback URL.',
           type: 'unknown',
@@ -141,7 +147,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       } else if (conformanceAsData) {
         conformanceUrl = conformanceAsData;
         linkWarnings.push({
-          title: 'Conformance Linked as Data',
+          title: 'Conformance linked as data',
           check: 'landing.conformance-rel',
           message: `The landing page links its conformance declaration (${conformanceAsData}) as rel="data" and has no rel="conformance" link. It was used as the conformance link.`,
           type: 'unknown',
@@ -156,7 +162,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       collectionsUrl = `${apiUrl}/collections`;
       collectionsUrlCandidates = [collectionsUrl];
       dataLinkError = {
-        title: 'Collections Link Missing',
+        title: 'Collections link missing',
         check: 'landing.data-link',
         message: 'Landing page has no links array. No data/collections link could be found.',
         type: 'unknown',
@@ -236,7 +242,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       conformsTo = conformanceResult.value;
     } else if (conformanceResult.status === 'rejected') {
       const error = conformanceResult.reason;
-      let errorTitle = 'Conformance Endpoint Error';
+      let errorTitle = 'Conformance endpoint error';
       let errorMessage = 'Failed to fetch conformance information';
       let errorType: 'cors' | 'network' | 'unknown' = 'unknown';
 
@@ -244,17 +250,17 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
         if (error.message.includes('CORS') ||
             error.message.includes('Access-Control-Allow-Origin') ||
             error.message.includes('cross-origin')) {
-          errorTitle = 'Conformance CORS Error';
+          errorTitle = 'Conformance CORS error';
           errorType = 'cors';
           errorMessage = `Conformance endpoint (${conformanceUrl}) does not allow cross-origin requests.`;
         } else if (error.message.includes('Network Error') ||
                    error.message.includes('ERR_NETWORK') ||
                    error.message.includes('Failed to fetch')) {
-          errorTitle = 'Conformance Unreachable';
+          errorTitle = 'Conformance unreachable';
           errorType = 'network';
           errorMessage = `Unable to connect to conformance endpoint (${conformanceUrl}).`;
         } else if (error.message.includes('404')) {
-          errorTitle = 'Conformance Not Found';
+          errorTitle = 'Conformance not found';
           errorType = 'network';
           errorMessage = `Conformance endpoint (${conformanceUrl}) returned 404.`;
         } else {
@@ -265,7 +271,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       // Fallback for ERR_NETWORK code
       if (error && typeof error === 'object' && 'code' in error) {
         if (error.code === 'ERR_NETWORK' && errorType === 'unknown') {
-          errorTitle = 'Conformance Unreachable';
+          errorTitle = 'Conformance unreachable';
           errorType = 'network';
           errorMessage = `Unable to connect to conformance endpoint (${conformanceUrl}). The service may be unreachable or blocking cross-origin requests.`;
         }
@@ -273,13 +279,13 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
 
       // EDR Recommendation 3: "cross-origin requests SHOULD be supported"; /req/core/conformance-success A: "A
       // successful execution of the operation SHALL be reported as a response with an HTTP status code 200."
-      const rule = errorType === 'cors' ? crossOrigin() : errorTitle === 'Conformance Not Found' ? [EDR.conformanceSuccessA, FEATURES1.conformanceSuccessA] : undefined;
+      const rule = errorType === 'cors' ? crossOrigin() : errorTitle === 'Conformance not found' ? [EDR.conformanceSuccessA, FEATURES1.conformanceSuccessA] : undefined;
       conformanceError = { title: errorTitle, check: unreachedCheck(errorType, errorTitle), message: errorMessage, type: errorType, section: 'conformance', ...unreachedSeverity(errorType, errorTitle, true), ...(rule ? { rule } : {}) };
     }
 
     if (!conformanceUrl && !conformanceError) {
       conformanceError = {
-        title: 'Conformance Link Missing',
+        title: 'Conformance link missing',
         check: 'landing.conformance-link',
         message: 'Conformance link (rel="conformance") not found in landing page.',
         type: 'unknown',
@@ -296,7 +302,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     const response = collectionsResult.value;
     if (collectionsUrlCandidates.length > 1) {
       linkWarnings.push({
-        title: 'Multiple Data Links',
+        title: 'Multiple data links',
         check: 'landing.data-link-count',
         message: `The landing page links ${collectionsUrlCandidates.length} different URLs as data (rel="data"): ${collectionsUrlCandidates.join(', ')}. The collections came from ${collectionsUrl}.`,
         type: 'unknown',
@@ -307,7 +313,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     }
     if (!hasCollectionsList(response.data)) {
       linkWarnings.push({
-        title: 'No Collections List',
+        title: 'No collections list',
         check: 'collections.list',
         message: `${collectionsUrl} answered without a "collections" array, so no collections can be listed.`,
         type: 'unknown',
@@ -363,7 +369,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
       repairedHrefs += resolveCollectionHrefs(collection, apiUrl, collectionsRequestUrl);
     }
     const appendedHrefsWarning: CheckedFinding | null = repairedHrefs > 0 ? {
-      title: 'Hrefs Appended to the Request URL',
+      title: 'Hrefs appended to the request URL',
       check: 'collections.hrefs',
       message: `${repairedHrefs} collection link and data query hrefs add their path after the query string of the collections request (${sanitizeUrl(collectionsRequestUrl ?? '')}/…), so they would request the collections list. They were repaired by moving the path in front of the query.`,
       type: 'unknown',
@@ -514,31 +520,31 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     }
 
     const isCollections = errorSection === 'collections endpoint';
-    let errorTitle = isCollections ? 'Collections Error' : 'Error';
+    let errorTitle = isCollections ? 'Collections error' : 'Error';
     if (error instanceof Error) {
       // Common CORS error indicators
       if (error.message.includes('CORS') ||
           error.message.includes('Access-Control-Allow-Origin') ||
           error.message.includes('cross-origin')) {
-        errorTitle = isCollections ? 'Collections CORS Error' : 'CORS Error';
+        errorTitle = isCollections ? 'Collections CORS error' : 'CORS error';
         errorType = 'cors';
         errorMessage = `${errorSection} does not allow cross-origin requests from web browsers. URL: ${failedUrl}`;
       } else if (error.message.includes('Network Error') ||
                  error.message.includes('ERR_NETWORK') ||
                  error.message.includes('Failed to fetch')) {
-        errorTitle = isCollections ? 'Collections Unreachable' : 'Connection Failed';
+        errorTitle = isCollections ? 'Collections unreachable' : 'Connection failed';
         errorType = 'network';
         errorMessage = `Unable to connect to ${errorSection}. This may be due to CORS restrictions or the service being unavailable. URL: ${failedUrl}`;
       } else if (error.message.includes('404')) {
-        errorTitle = isCollections ? 'Collections Not Found' : 'Not Found';
+        errorTitle = isCollections ? 'Collections not found' : 'Not found';
         errorType = 'network';
         errorMessage = `${errorSection} returned 404. URL: ${failedUrl}`;
       } else if (error.message.includes('401') || error.message.includes('403')) {
-        errorTitle = isCollections ? 'Collections Authentication Error' : 'Authentication Error';
+        errorTitle = isCollections ? 'Collections authentication error' : 'Authentication error';
         errorType = 'network';
         errorMessage = `${errorSection} requires authentication or returned access denied. URL: ${failedUrl}`;
       } else {
-        errorTitle = isCollections ? 'Collections Error' : 'Error';
+        errorTitle = isCollections ? 'Collections error' : 'Error';
         errorMessage = `Failed to fetch ${errorSection}: ${error.message}. URL: ${failedUrl}`;
       }
     }
@@ -547,8 +553,8 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     // ERR_NETWORK covers both CORS blocks and real network failures (DNS, unreachable host),
     // so only use it as a fallback when nothing was already classified, and don't assume CORS.
     if (error && typeof error === 'object' && 'code' in error) {
-      if (error.code === 'ERR_NETWORK' && errorTitle === (isCollections ? 'Collections Error' : 'Error')) {
-        errorTitle = isCollections ? 'Collections Unreachable' : 'Connection Failed';
+      if (error.code === 'ERR_NETWORK' && errorTitle === (isCollections ? 'Collections error' : 'Error')) {
+        errorTitle = isCollections ? 'Collections unreachable' : 'Connection failed';
         errorType = 'network';
         errorMessage = `Unable to connect to ${errorSection}. The service may be unreachable or blocking cross-origin requests. URL: ${failedUrl}`;
       }
@@ -558,7 +564,7 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     // "SHALL be reported as a response with an HTTP status code 200" (root-success A, rc-md-success A)
     // A collections list that failed has had the conformance fetched beside it, and so knows whether Maps' cors is declared
     const fatalRule = errorType === 'cors' ? crossOrigin(conformsTo)
-      : errorTitle.endsWith('Not Found') ? (isCollections ? [EDR.collectionsSuccessA, FEATURES1.collectionsSuccessA] : [EDR.rootSuccessA, FEATURES1.rootSuccessA])
+      : notFound(errorTitle) ? (isCollections ? [EDR.collectionsSuccessA, FEATURES1.collectionsSuccessA] : [EDR.rootSuccessA, FEATURES1.rootSuccessA])
         : undefined;
 
     // If there's an error with the request, return empty collections and the error.

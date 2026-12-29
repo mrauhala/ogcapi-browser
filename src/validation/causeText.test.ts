@@ -53,7 +53,7 @@ describe('a cause’s title and places, on real APIs', () => {
 
   it('KNMI: a finding with a title of its own keeps it, and says its message beside it', () => {
     const conformance = causesOf(harvestedFindings('knmi')).find(cause => cause.document === 'conformance')!;
-    expect(causeTitle(conformance)).toBe('Unknown Conformance Class');
+    expect(causeTitle(conformance)).toBe('Unknown conformance class');
     expect(causeMessage(conformance)).toMatch(/^"http:\/\/www\.opengis\.net\/spec\/ogcapi-common-1\/1\.0\.conf\/core" isn't a conformance class/);
     // Its place is the document itself, which is said elsewhere
     expect(causePlaces(conformance)).toBe('');

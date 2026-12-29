@@ -178,25 +178,25 @@ describe('the load’s own checks', () => {
     expect(validation.errors?.length).toBeGreaterThan(0);
     checks(validation.errors);
     const titled = Object.fromEntries((validation.errors ?? []).filter(error => error.title).map(error => [error.title, error.check]));
-    expect(titled).toMatchObject({ 'Conformance Linked as Data': 'landing.conformance-rel', 'Landing Page Not at {root}/': 'landing.root' });
+    expect(titled).toMatchObject({ 'Conformance linked as data': 'landing.conformance-rel', 'Landing page not at {root}/': 'landing.root' });
   });
 
   it('says what each of the landing page’s links lacked', async () => {
     const conformance = `${MG}/conformance`;
     expect(await byTitle({ [`${MG}/?f=json`]: { links: [{ rel: 'data', href: `${MG}/collections` }, { rel: 'data', href: `${MG}/collections/` }, { rel: 'conformance', href: conformance }] }, [`${MG}/collections?f=json`]: COLLECTIONS }))
-      .toMatchObject({ 'Multiple Data Links': 'landing.data-link-count', 'Conformance Not Found': 'reach.not-found' });
+      .toMatchObject({ 'Multiple data links': 'landing.data-link-count', 'Conformance not found': 'reach.not-found' });
     expect(await byTitle({ [`${MG}/?f=json`]: { links: [] }, [`${MG}/collections?f=json`]: COLLECTIONS }))
-      .toMatchObject({ 'Collections Link Missing': 'landing.data-link', 'Conformance Link Missing': 'landing.conformance-link' });
+      .toMatchObject({ 'Collections link missing': 'landing.data-link', 'Conformance link missing': 'landing.conformance-link' });
     expect(checkOf((serve({ [`${MG}/?f=json`]: {}, [`${MG}/collections?f=json`]: COLLECTIONS }), (await getCollections(MG)).validation.errors), 'Landing page has no links array'))
       .toBe('landing.data-link');
     expect(await byTitle({ [`${MG}/?f=json`]: { links: [{ rel: 'data', href: `${MG}/other` }] }, [`${MG}/other?f=json`]: { hello: 'world' } }))
-      .toMatchObject({ 'No Collections List': 'collections.list' });
+      .toMatchObject({ 'No collections list': 'collections.list' });
   });
 
   it('says the collections’ hrefs added their path after the collections request’s query', async () => {
     const collection = { id: 'c', links: [], data_queries: { position: { link: { href: `${MG}/collections?f=json/c/position`, rel: 'data' } } } };
     expect(await byTitle({ [`${MG}/?f=json`]: { links: [{ rel: 'data', href: `${MG}/collections` }] }, [`${MG}/collections?f=json`]: { links: [], collections: [collection] } }))
-      .toMatchObject({ 'Hrefs Appended to the Request URL': 'collections.hrefs' });
+      .toMatchObject({ 'Hrefs appended to the request URL': 'collections.hrefs' });
   });
 
   it('says which way a request got no good answer, the conformance’s and the load’s', async () => {

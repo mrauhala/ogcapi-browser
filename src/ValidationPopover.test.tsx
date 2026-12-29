@@ -378,15 +378,15 @@ describe('ValidationPopover', () => {
     });
 
     it('a load that failed: its cause, as rated, and every document unchecked, the landing page too', () => {
-      const notFound: ValidationError = { title: 'Not Found', check: 'reach.not-found', message: `landing page returned 404. URL: ${API}`, type: 'network', section: 'landing page' };
+      const notFound: ValidationError = { title: 'Not found', check: 'reach.not-found', message: `landing page returned 404. URL: ${API}`, type: 'network', section: 'landing page' };
       const html = render({ isValid: false, errors: [notFound], schemaCount: 0 }, { landingPage: API });
       expect(badgeOf(html)).toEqual([expect.stringContaining('MuiBadge-colorError'), '1']);
       expect(words(html)).toContain('1 cause from 1 finding · the landing page, conformance and the list of collections not checked');
-      expect(documentsOf(html)).toBe(`Landing page 1 error · not checked Conformance not checked Collections not checked Not Found Landing page · Landing page returned 404. URL: ${API}`);
+      expect(documentsOf(html)).toBe(`Landing page 1 error · not checked Conformance not checked Collections not checked Not found Landing page · Landing page returned 404. URL: ${API}`);
     });
 
     it('a landing page with no answer, a note: nothing counted, nothing checked, and no verified shield', () => {
-      const unreachable: ValidationError = { title: 'Connection Failed', check: 'reach.unreachable', message: 'Unable to connect to landing page.', type: 'network', section: 'landing page', severity: 'info' };
+      const unreachable: ValidationError = { title: 'Connection failed', check: 'reach.unreachable', message: 'Unable to connect to landing page.', type: 'network', section: 'landing page', severity: 'info' };
       const html = render({ isValid: false, errors: [unreachable], schemaCount: 0 }, { landingPage: API });
       expect(badgeOf(html)[0]).toContain('MuiBadge-invisible');
       expect(words(html)).toContain('1 note The landing page, conformance and the list of collections not checked Landing page not checked');
@@ -462,8 +462,8 @@ describe('ValidationPopover', () => {
     });
 
     it('counts a link the landing page lacks on the landing page, as the strip does, and leaves a document not asked for unchecked', () => {
-      const html = render({ isValid: false, errors: [{ message: 'No data link', title: 'Collections Link Missing', section: 'data link', check: 'landing.data-link' }], ...SECTIONS }, { landingPage: URLS.landingPage, collections: URLS.collections });
-      expect(documentsOf(html)).toBe('Landing page 1 error Conformance not checked Collections no faults found Collections Link Missing Landing page · No data link');
+      const html = render({ isValid: false, errors: [{ message: 'No data link', title: 'Collections link missing', section: 'data link', check: 'landing.data-link' }], ...SECTIONS }, { landingPage: URLS.landingPage, collections: URLS.collections });
+      expect(documentsOf(html)).toBe('Landing page 1 error Conformance not checked Collections no faults found Collections link missing Landing page · No data link');
       expect(html).toContain(RED);
       expect(html).not.toContain(ORANGE);
     });

@@ -6,7 +6,7 @@ import SchemaValidator from '../../SchemaValidator';
 
 // What the app found loading five real APIs on 2026-12-19, as the badge counts it: getCollections, then the API
 // definition's structure and its lint, merged as OpenApiContext merges them. Trimmed to the fields grouping by cause
-// reads, the values found cut at 300 characters, and gzipped to keep the repo small
+// reads, the values found cut at 300 characters, titles as the app words them now, and gzipped to keep the repo small
 export const HARVESTS = {
   fmi: 'https://opendata.fmi.fi/edr',
   geomet: 'https://api.weather.gc.ca',

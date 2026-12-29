@@ -46,10 +46,10 @@ describe('getCollections', () => {
 
     // No rel="conformance" link breaks root-success B, as no link at all does: an error, said once
     const problems = titles(result.validation.errors);
-    expect(problems).toContain('error: Conformance Linked as Data');
-    expect(problems).not.toContain('error: Conformance Link Missing');
-    expect(problems.some(problem => problem.endsWith('Multiple Data Links'))).toBe(false);
-    expect(result.validation.errors?.find(error => error.title === 'Conformance Linked as Data')?.message)
+    expect(problems).toContain('error: Conformance linked as data');
+    expect(problems).not.toContain('error: Conformance link missing');
+    expect(problems.some(problem => problem.endsWith('Multiple data links'))).toBe(false);
+    expect(result.validation.errors?.find(error => error.title === 'Conformance linked as data')?.message)
       .toBe(`The landing page links its conformance declaration (${MG}/conformance) as rel="data" and has no rel="conformance" link. It was used as the conformance link.`);
     expect(result.validation.conformanceValidation?.isValid).toBe(true);
   });
@@ -67,14 +67,14 @@ describe('getCollections', () => {
     // Every section passes, and the landing page links its conformance as data, an error in no section
     const sections = [validation.landingPageValidation, validation.collectionsValidation, validation.conformanceValidation];
     expect(sections.map(section => section?.isValid)).toEqual([true, true, true]);
-    expect(validation.errors?.filter(error => error.severity !== 'info').map(error => `${error.section}: ${error.title}`)).toEqual(['conformance: Conformance Linked as Data']);
+    expect(validation.errors?.filter(error => error.severity !== 'info').map(error => `${error.section}: ${error.title}`)).toEqual(['conformance: Conformance linked as data']);
     expect(validation.isValid).toBe(false);
 
     // The list linked twice as data, with a conformance link: a note of what the app did, which leaves it valid
     const landing = { links: [{ rel: 'data', href: `${MG}/collections` }, { rel: 'data', href: `${MG}/collections/` }, { rel: 'conformance', href: `${MG}/conformance` }] };
     serve({ ...(meteogate as Responses), [`${MG}/?f=json`]: landing });
     const noted = await getCollections(MG);
-    expect(noted.validation.errors?.find(error => error.title === 'Multiple Data Links')?.severity).toBe('info');
+    expect(noted.validation.errors?.find(error => error.title === 'Multiple data links')?.severity).toBe('info');
     const all = [noted.validation.landingPageValidation, noted.validation.collectionsValidation, noted.validation.conformanceValidation];
     expect(all.map(section => section?.isValid)).toEqual([true, true, true]);
     expect(noted.validation.isValid).toBe(true);
@@ -83,7 +83,7 @@ describe('getCollections', () => {
   it('cites the rule a finding rests on: Meteogate’s conformance linked as data', async () => {
     serve(meteogate as Responses);
     const { validation } = await getCollections(MG);
-    expect(validation.errors?.find(error => error.title === 'Conformance Linked as Data')?.rule).toEqual([EDR.rootConformanceLink, COMMON1.rootConformanceLink, FEATURES1.rootSuccessB]);
+    expect(validation.errors?.find(error => error.title === 'Conformance linked as data')?.rule).toEqual([EDR.rootConformanceLink, COMMON1.rootConformanceLink, FEATURES1.rootSuccessB]);
   });
 
   it('cites a schema’s findings by the requirement its schema is, in the version declared', async () => {
@@ -114,14 +114,14 @@ describe('getCollections', () => {
       [`${API}/collections?f=json`]: { links: [], collections: [] },
     });
     const { validation } = await getCollections(API);
-    const found = validation.errors?.filter(error => error.title === 'Unknown Conformance Class') ?? [];
+    const found = validation.errors?.filter(error => error.title === 'Unknown conformance class') ?? [];
     expect(found.map(error => [error.section, error.severity])).toEqual([['conformance', 'warning']]);
     expect(found[0].message.startsWith(`"${typo}" isn't a conformance class`)).toBe(true);
     // Read against what loaded: EDR 1.0's schemas did, Common Part 1's didn't
     expect(validation.collectionsValidation?.schemaResults?.map(result => result.schema)).toEqual(['OGC API EDR Part 1 v1.0 (1.0.1 corrigendum schemas)']);
     expect(found[0].message.endsWith('So no OGC API Common Part 1 schema checked this API.')).toBe(true);
     // The conformance's own findings, which its verdict and the API's count
-    expect(validation.conformanceValidation?.errors?.filter(error => error.title === 'Unknown Conformance Class')).toHaveLength(1);
+    expect(validation.conformanceValidation?.errors?.filter(error => error.title === 'Unknown conformance class')).toHaveLength(1);
     expect(validation.conformanceValidation?.isValid).toBe(false);
     expect(validation.isValid).toBe(false);
   });
@@ -134,7 +134,7 @@ describe('getCollections', () => {
       [`${API}/collections?f=json`]: { links: [], collections: [] },
     });
     const { validation } = await getCollections(API);
-    expect(validation.conformanceValidation?.errors?.map(error => [error.title, error.source])).toEqual([['Unknown Conformance Class', 'app']]);
+    expect(validation.conformanceValidation?.errors?.map(error => [error.title, error.source])).toEqual([['Unknown conformance class', 'app']]);
     expect(validation.conformanceValidation?.isValid).toBe(true);
   });
 
@@ -145,7 +145,7 @@ describe('getCollections', () => {
 
     expect(result.collections.map(collection => collection.id)).toEqual(['nl-daily']);
     // The landing page links "at least" /collections as data, so more break nothing: a note of what the app did
-    const multiple = result.validation.errors?.find(error => error.title === 'Multiple Data Links');
+    const multiple = result.validation.errors?.find(error => error.title === 'Multiple data links');
     expect(multiple?.severity).toBe('info');
     expect(multiple?.message).toContain(`The collections came from ${MG}/collections.`);
   });
@@ -155,17 +155,17 @@ describe('getCollections', () => {
     const result = await getCollections(MG);
 
     expect(result.collections).toEqual([]);
-    expect(result.validation.errors?.find(error => error.title === 'No Collections List')?.message)
+    expect(result.validation.errors?.find(error => error.title === 'No collections list')?.message)
       .toBe(`${MG}/other answered without a "collections" array, so no collections can be listed.`);
-    expect(result.validation.errors?.find(error => error.title === 'No Collections List')?.rule).toEqual([EDR.collectionsSuccessB, FEATURES1.collectionsSuccessB]);
+    expect(result.validation.errors?.find(error => error.title === 'No collections list')?.rule).toEqual([EDR.collectionsSuccessB, FEATURES1.collectionsSuccessB]);
     // No conformance link either: EDR's root-success B and Common's name it
-    expect(result.validation.errors?.find(error => error.title === 'Conformance Link Missing')?.rule).toEqual([EDR.rootConformanceLink, COMMON1.rootConformanceLink, FEATURES1.rootSuccessB]);
+    expect(result.validation.errors?.find(error => error.title === 'Conformance link missing')?.rule).toEqual([EDR.rootConformanceLink, COMMON1.rootConformanceLink, FEATURES1.rootSuccessB]);
   });
 
   it('cites the landing page’s /collections link where it has none', async () => {
     serve({ [`${MG}?f=json`]: { links: [] }, [`${MG}/collections?f=json`]: meteogate[`${MG}/collections?f=json`] });
     const result = await getCollections(MG);
-    expect(result.validation.errors?.find(error => error.title === 'Collections Link Missing')?.rule).toEqual([EDR.rootDataLink, FEATURES1.rootSuccessB]);
+    expect(result.validation.errors?.find(error => error.title === 'Collections link missing')?.rule).toEqual([EDR.rootDataLink, FEATURES1.rootSuccessB]);
     serve({ [`${MG}?f=json`]: {}, [`${MG}/collections?f=json`]: meteogate[`${MG}/collections?f=json`] });
     const bare = await getCollections(MG);
     expect(bare.validation.errors?.find(error => error.message.startsWith('Landing page has no links array'))?.rule).toEqual([EDR.rootSuccessB, FEATURES1.rootSuccessB]);
@@ -175,7 +175,7 @@ describe('getCollections', () => {
     const landing = { links: [{ rel: 'data', href: `${MG}/collections` }, { rel: 'conformance', href: `${MG}/conformance` }] };
     serve({ [`${MG}?f=json`]: landing, [`${MG}/collections?f=json`]: meteogate[`${MG}/collections?f=json`] });
     const result = await getCollections(MG);
-    expect(result.validation.errors?.find(error => error.title === 'Conformance Not Found')?.rule).toEqual([EDR.conformanceSuccessA, FEATURES1.conformanceSuccessA]);
+    expect(result.validation.errors?.find(error => error.title === 'Conformance not found')?.rule).toEqual([EDR.conformanceSuccessA, FEATURES1.conformanceSuccessA]);
   });
 
   it("asks for the landing page at {root}/, as OGC API Common has it, and from there on as before", async () => {
@@ -185,7 +185,7 @@ describe('getCollections', () => {
     const result = await getCollections(MG);
     expect(get.mock.calls[0][0]).toBe(`${MG}/?f=json`);
     expect(result.landingPageUrl).toBe(`${MG}/?f=json`);
-    expect(titles(result.validation.errors).some(title => title.endsWith('Landing Page Not at {root}/'))).toBe(false);
+    expect(titles(result.validation.errors).some(title => title.endsWith('Landing page not at {root}/'))).toBe(false);
   });
 
   // EDR's and Features' /req/core/root-op A, "The server SHALL support the HTTP GET operation at the path /", and
@@ -196,7 +196,7 @@ describe('getCollections', () => {
     expect(result.collections.map(collection => collection.id)).toEqual(['nl-daily']);
     expect(get.mock.calls.map(([url]) => url).slice(0, 2)).toEqual([`${MG}/?f=json`, `${MG}?f=json`]);
     expect(result.landingPageUrl).toBe(`${MG}?f=json`);
-    const found = result.validation.errors?.find(error => error.title === 'Landing Page Not at {root}/');
+    const found = result.validation.errors?.find(error => error.title === 'Landing page not at {root}/');
     expect(found?.severity).toBe('error');
     expect(found?.message).toBe(`${MG}/?f=json answered 404, so the landing page was read from ${MG}?f=json. OGC API puts it at {root}/, with the slash.`);
     expect(found?.rule).toEqual([EDR.rootOpA, FEATURES1.rootOpA, COMMON1.rootOpA]);
@@ -212,17 +212,17 @@ describe('getCollections', () => {
     failing(network);
     const unreached = await getCollections(MG);
     // A browser can't tell CORS from a server that's down: once the landing page answered, the server's to fix
-    expect(titles(unreached.validation.errors)).toEqual(expect.arrayContaining(['warning: Collections Unreachable', 'warning: Conformance Unreachable']));
+    expect(titles(unreached.validation.errors)).toEqual(expect.arrayContaining(['warning: Collections unreachable', 'warning: Conformance unreachable']));
     vi.restoreAllMocks();
     failing(Object.assign(new Error('Request failed with status code 401'), { config: { url: `${MG}/collections?f=json` } }));
-    expect(titles((await getCollections(MG)).validation.errors)).toContain('info: Collections Authentication Error');
+    expect(titles((await getCollections(MG)).validation.errors)).toContain('info: Collections authentication error');
     vi.restoreAllMocks();
     // The landing page itself: maybe the user's network or address
     vi.spyOn(axios, 'get').mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK', config: { url: `${MG}/?f=json` } }));
-    expect(titles((await getCollections(MG)).validation.errors)).toEqual(['info: Connection Failed']);
+    expect(titles((await getCollections(MG)).validation.errors)).toEqual(['info: Connection failed']);
     vi.restoreAllMocks();
     vi.spyOn(axios, 'get').mockRejectedValue(Object.assign(new Error('CORS: no Access-Control-Allow-Origin'), { config: { url: `${MG}/?f=json` } }));
-    expect((await getCollections(MG)).validation.errors?.[0]).toMatchObject({ title: 'CORS Error', severity: 'warning', rule: [EDR.crossOrigin, FEATURES1.crossOrigin] });
+    expect((await getCollections(MG)).validation.errors?.[0]).toMatchObject({ title: 'CORS error', severity: 'warning', rule: [EDR.crossOrigin, FEATURES1.crossOrigin] });
   });
 
   it('asks once for a root that ends in a slash', async () => {
@@ -286,8 +286,8 @@ describe('getCollections, on the strip', () => {
     serve({ [`${API}/?f=json`]: { links: [{ rel: 'conformance', href: `${API}/conformance` }] }, ...conformance, ...collections });
     const { cell } = await cellsOf();
     expect(cell('landingPage')).toMatchObject({ issues: { problems: 1, errors: 1 }, note: null });
-    expect(cell('landingPage').findings.map(finding => finding.title)).toEqual(['Collections Link Missing']);
-    expect(cell('collections').findings.map(finding => finding.title)).not.toContain('Collections Link Missing');
+    expect(cell('landingPage').findings.map(finding => finding.title)).toEqual(['Collections link missing']);
+    expect(cell('collections').findings.map(finding => finding.title)).not.toContain('Collections link missing');
     expect(cell('collections').issues?.problems).toBe(0);
   });
 
@@ -329,15 +329,15 @@ describe('getCollections when a request fails', () => {
   const fatal = async () => (await getCollections(MG)).validation.errors?.[0];
 
   it.each([
-    [LANDING, new Error('Network Error'), 'Connection Failed', 'network',
+    [LANDING, new Error('Network Error'), 'Connection failed', 'network',
       `Unable to connect to landing page. This may be due to CORS restrictions or the service being unavailable. URL: ${LANDING}`],
-    [COLLECTIONS, new Error('Network Error'), 'Collections Unreachable', 'network',
+    [COLLECTIONS, new Error('Network Error'), 'Collections unreachable', 'network',
       `Unable to connect to collections endpoint. This may be due to CORS restrictions or the service being unavailable. URL: ${COLLECTIONS}`],
-    [COLLECTIONS, new Error('Blocked by CORS policy'), 'Collections CORS Error', 'cors',
+    [COLLECTIONS, new Error('Blocked by CORS policy'), 'Collections CORS error', 'cors',
       `collections endpoint does not allow cross-origin requests from web browsers. URL: ${COLLECTIONS}`],
-    [COLLECTIONS, new Error('Request failed with status code 404'), 'Collections Not Found', 'network',
+    [COLLECTIONS, new Error('Request failed with status code 404'), 'Collections not found', 'network',
       `collections endpoint returned 404. URL: ${COLLECTIONS}`],
-    [LANDING, new Error('Request failed with status code 401'), 'Authentication Error', 'network',
+    [LANDING, new Error('Request failed with status code 401'), 'Authentication error', 'network',
       `landing page requires authentication or returned access denied. URL: ${LANDING}`],
     [LANDING, new Error('socket hang up'), 'Error', 'unknown',
       `Failed to fetch landing page: socket hang up. URL: ${LANDING}`],
@@ -392,7 +392,7 @@ describe('getCollections when a request fails', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     failAt(LANDING, Object.assign(new Error('xhr failed'), { code: 'ERR_NETWORK' }));
     expect(await fatal()).toMatchObject({
-      title: 'Connection Failed',
+      title: 'Connection failed',
       type: 'network',
       message: `Unable to connect to landing page. The service may be unreachable or blocking cross-origin requests. URL: ${LANDING}`,
     });
