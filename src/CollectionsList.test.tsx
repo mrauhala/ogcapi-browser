@@ -134,6 +134,11 @@ describe('CollectionsList', () => {
     const html = render({ isValid: false, errors: [notFound] });
     expect(words(html)).toBe(`Not found Landing page returned 404. URL: ${API} EDR 1.1 /req/core/root-success A, test B.3 Features 1 /req/core/root-success A`);
     expect(html).not.toContain('No collections found');
+    // Only the rules of the standards the API declares, as the checks cite them
+    state.api.conformsTo = ['https://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core'];
+    const cited = render({ isValid: false, errors: [notFound] });
+    expect(cited).toContain('>EDR 1.2 /req/core/root-success A, test B.3</a>');
+    expect(cited).not.toContain('Features 1');
     // The checks' row of the same cause: the same title and the same sentence
     const row = words(renderToStaticMarkup(<CauseRow cause={causesOf([notFound])[0]} />));
     expect(row).toContain('Not found');
@@ -147,6 +152,11 @@ describe('CollectionsList', () => {
     const html = render({ isValid: false, errors: [noList] });
     expect(words(html).split('No collections list')).toHaveLength(2);
     expect(html).not.toContain('No collections found');
+    // A list sent as a bare array has no collections array, and its collections are listed all the same
+    state.collections = [collection];
+    const listed = render({ isValid: false, errors: [noList] });
+    expect(words(listed)).toMatch(/^Found 1 collection /);
+    expect(listed).not.toContain('No collections list');
   });
 
   it('never takes a finding for a failed load where the load didn’t fail: a schema’s, the landing page read elsewhere', () => {

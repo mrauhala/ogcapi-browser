@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   collections: [] as unknown[],
   // The causes the popover lists when it opens, as pressing a chip or a document's row would leave them
   filter: { severity: null, document: null } as CauseFilter,
+  // A phone's width, where the checks are a sheet over the whole screen
+  phone: false,
 }));
 vi.mock('./contexts/ApiContext', () => ({ useApi: () => ({ conformsTo: state.conformsTo, apiUrl: state.apiUrl, title: state.title }) }));
 vi.mock('./validation/causeFilter', async importOriginal => ({
@@ -33,6 +35,8 @@ vi.mock('./contexts/OpenApiContext', () => ({ useOpenApi: () => state.openApi })
 vi.mock('./contexts/CollectionContext', () => ({ useCollection: () => ({ collections: state.collections }) }));
 // Open, which the server renderer can't make it
 vi.mock('@mui/material/Popover', () => ({ default: ({ children }: { children: unknown }) => <div>{children as never}</div> }));
+vi.mock('@mui/material/Dialog', () => ({ default: ({ children }: { children: unknown }) => <div data-sheet="">{children as never}</div> }));
+vi.mock('@mui/material/useMediaQuery', () => ({ default: () => state.phone }));
 
 // The schemas a load picks come from the app's public directory
 beforeAll(() => vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(join('public', url), 'utf8'))));
@@ -187,6 +191,7 @@ describe('ValidationPopover', () => {
     state.openApi = { status: 'none' };
     state.collections = [];
     state.filter = { severity: null, document: null };
+    state.phone = false;
   });
 
   describe('FMI, by cause', () => {
@@ -250,6 +255,14 @@ describe('ValidationPopover', () => {
 
     it('KNMI: EDR 1.0 and Common 2, as its Common 1 class is misspelt', async () => {
       const html = render(checkedDefinition({ ...harvestedResult('knmi'), ...await checkedSections(DECLARED.knmi) }, '3.1'));
+      expect(words(html)).toMatch(/ Checked against EDR 1\.0 \(1\.0\.1 corrigendum\) and Common 2 \(not yet published\); OpenAPI 3\.1; the API definition against the collections\.$/);
+    });
+
+    it('on a phone too, at the end of the sheet', async () => {
+      state.phone = true;
+      const html = render(checkedDefinition({ ...harvestedResult('knmi'), ...await checkedSections(DECLARED.knmi) }, '3.1'));
+      expect(html).toContain('data-sheet');
+      expect(html.split('Checked against').length - 1).toBe(1);
       expect(words(html)).toMatch(/ Checked against EDR 1\.0 \(1\.0\.1 corrigendum\) and Common 2 \(not yet published\); OpenAPI 3\.1; the API definition against the collections\.$/);
     });
   });
