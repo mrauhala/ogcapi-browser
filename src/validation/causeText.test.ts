@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ValidationError } from '../types/api';
 import { causesOf, type Cause } from './causes';
-import { causeExpected, causeFound, causeMessage, causePlaces, causeTitle, placePointer, placesPage, valuesAt, valueWords } from './causeText';
+import { causeExpected, causeFound, causeMessage, causePlaces, causeTitle, placePointer, placesHere, placesPage, valuesAt, valueWords } from './causeText';
 import { appFault, notChecked } from './severity';
 import { harvestedFindings, type HarvestName } from './__fixtures__/findings';
 
@@ -139,6 +139,34 @@ describe('causePlaces', () => {
     expect(causePlaces(causeOf(schema('required', { path: 'root' })))).toBe('');
     expect(causePlaces(causeOf({ message: 'no data link', section: 'data link', check: 'landing.data-link' }))).toBe('');
     expect(causePlaces(causeOf(schema('required', { path: '/links/0' }), schema('required', { path: '/links/1' })))).toBe('2 places');
+  });
+});
+
+describe('placesHere', () => {
+  const entry = (index: number, collectionId: string, within = '/extent'): ValidationError => ({
+    message: 'm', path: `/collections/${index}${within}`, collectionId, section: 'Collections', keyword: 'type', check: 'schema.type', member: 'number',
+  });
+
+  it('FMI’s ecmwf: says its places out of how many in how many collections', () => {
+    const fmi = causesOf(harvestedFindings('fmi'));
+    const at = (where: string) => placesHere(fmi.find(cause => cause.where === where && cause.document === 'collectionEntry')!, 'ecmwf');
+    expect(at('/extent/custom/*/values/*')).toBe('4 places here · 131 in 22 collections');
+    expect(at('/extent/custom/*/interval/*/*')).toBe('2 places here · 44 in 22 collections');
+  });
+
+  it('says only how many collections where each has one, and nothing more where only this one has any', () => {
+    expect(placesHere(causeOf(entry(0, 'a'), entry(1, 'b'), entry(2, 'c')), 'b')).toBe('1 place here · 3 collections');
+    expect(placesHere(causeOf(entry(0, 'a', '/extent/0'), entry(0, 'a', '/extent/1')), 'a')).toBe('2 places here');
+    const many = Array.from({ length: 1234 }, (_, i) => entry(i % 2, i % 2 ? 'b' : 'a', `/extent/custom/0/values/${i}`));
+    expect(placesHere(causeOf(...many), 'a')).toBe('617 places here · 1,234 in 2 collections');
+  });
+
+  it('counts only the places in collections, where a cause has some outside them too', () => {
+    const lint = (collections: string[]): ValidationError => ({
+      message: 'm', path: '/paths/~1x/get', section: 'OpenAPI', check: 'openapi.edr-required-optional', member: 'coords', severity: 'warning',
+      ...(collections.length > 0 ? { places: collections.map(collectionId => ({ path: `/paths/~1collections~1${collectionId}/get`, collectionId })) } : {}),
+    });
+    expect(placesHere(causeOf(lint(['a', 'b']), lint([])), 'a')).toBe('1 place here · 2 collections');
   });
 });
 

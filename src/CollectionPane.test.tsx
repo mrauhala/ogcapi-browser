@@ -172,21 +172,31 @@ describe('CollectionPane', () => {
   // The list checked against a schema, as a load reports it
   const LIST = { isValid: true, errors: null, schemaResults: [{ schema: 'EDR 1.2', isValid: true }] };
 
-  it('counts a collection’s errors and issues on its line, and its notes as no issue', () => {
+  it('counts a collection’s errors and issues on its chip, and its notes as no issue', () => {
     const line = (findings: ValidationResult['collectionErrors']) => words(render(edr, { isValid: true, errors: null, collectionsValidation: LIST, collectionErrors: findings }));
     expect(line({ one: [{ message: 'a note', severity: 'info' }] })).toContain('No faults found · 1 note');
     expect(line({ one: [{ message: 'an issue', severity: 'warning' }, { message: 'a note', severity: 'info' }] })).toContain('1 issue First collection');
     expect(line({ one: [{ message: 'an error' }, { message: 'a note', severity: 'info' }] })).toContain('1 error First collection');
     expect(line({ other: [{ message: 'an error' }] })).toContain('No faults found First collection');
     expect(line({ other: [{ message: 'an error' }] })).not.toContain('note');
-    // The line's own colour, in the style just before it: green with notes only, orange with an issue, red with an error
+    // The chip's own colour, in the style just before it, tinted as the popover's chips are: green with notes only,
+    // orange with an issue, red with an error
     const styleOf = (findings: ValidationResult['collectionErrors'], text: string) => {
       const html = render(edr, { isValid: true, errors: null, collectionsValidation: LIST, collectionErrors: findings });
       return html.slice(html.lastIndexOf('<style', html.indexOf(text)), html.indexOf(text));
     };
-    expect(styleOf({ one: [{ message: 'a note', severity: 'info' }] }, 'No faults found · 1 note')).toContain(';color:#2e7d32;');
-    expect(styleOf({ one: [{ message: 'an issue', severity: 'warning' }] }, '1 issue<')).toContain(';color:#ed6c02;');
-    expect(styleOf({ one: [{ message: 'an error' }] }, '1 error<')).toContain(';color:#d32f2f;');
+    expect(styleOf({ one: [{ message: 'a note', severity: 'info' }] }, 'No faults found · 1 note')).toMatch(/background-color:rgba\(46, 125, 50, 0\.16\);color:#1b5e20;/);
+    expect(styleOf({ one: [{ message: 'an issue', severity: 'warning' }] }, '1 issue<')).toMatch(/background-color:rgba\(237, 108, 2, 0\.16\);color:#e65100;/);
+    expect(styleOf({ one: [{ message: 'an error' }] }, '1 error<')).toMatch(/background-color:rgba\(211, 47, 47, 0\.16\);color:#c62828;/);
+  });
+
+  it('says on its chip, with no colour, where its list couldn’t be checked', () => {
+    const failed = { isValid: true, errors: null, collectionsValidation: { isValid: true, errors: [{ message: 'x', check: 'app.not-checked' as const, severity: 'info' as const, source: 'app' as const }], schemaResults: [] } };
+    const html = render(edr, failed);
+    expect(words(html)).toContain('not checked First collection');
+    const style = html.slice(html.lastIndexOf('<style', html.indexOf('not checked<')), html.indexOf('not checked<'));
+    expect(style).toContain('color:rgba(0, 0, 0, 0.6)');
+    expect(style).not.toMatch(/#2e7d32|#1b5e20/);
   });
 
   it('counts FMI’s ecmwf by cause, as its row does', () => {
@@ -336,9 +346,16 @@ describe('CollectionPane', () => {
     });
   });
 
-  it('keeps the validation details closed at first', () => {
-    const html = render(edr);
-    expect(html).toContain('Show validation');
+  it('opens the checks of its entry from its chip, closed at first, and from nothing else', () => {
+    const html = render(edr, { isValid: true, errors: null, collectionsValidation: LIST, collectionErrors: {} });
+    const chip = /<button[^>]*aria-expanded="false"[^>]*title="Checks of its entry in \/collections"[^>]*>(?:(?!<\/button>).)*No faults found/.exec(html)?.[0] ?? '';
+    expect(chip).toMatch(/aria-controls="[^"]+"/);
+    expect(html).not.toContain('role="region"');
     expect(html).not.toContain('A: ID');
+    expect(words(html)).not.toMatch(/validation/i);
+    // Before the name, as the row's line is
+    expect(html.indexOf('No faults found')).toBeLessThan(html.indexOf('First collection'));
+    // None where nothing was checked
+    expect(render(edr)).not.toContain('aria-controls');
   });
 });

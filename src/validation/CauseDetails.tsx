@@ -57,13 +57,15 @@ function CollectionChip({ id, count, pressed, onClick }: { id: string; count: nu
 }
 
 // An open cause: what was found and what was expected, the schemas that found it, its collections and its places, each of
-// which opens in Raw, and all of them on request, a page at a time
-export default function CauseDetails({ cause, id, onOpen, initial = {} }: {
+// which opens in Raw, and all of them on request, a page at a time. Shown for one collection (here), that one comes first
+// among the collections, and its places are listed until all are asked for
+export default function CauseDetails({ cause, id, onOpen, initial = {}, here }: {
   cause: Cause;
   id?: string;
   // Opens the cause's document in Raw at a place, or at its first; none where the document can't be opened
   onOpen?: (at?: Place) => void;
   initial?: DetailsView;
+  here?: string;
 }) {
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
@@ -76,10 +78,11 @@ export default function CauseDetails({ cause, id, onOpen, initial = {} }: {
   const expected = useMemo(() => causeExpected(cause), [cause]);
   const values = useMemo(() => valuesAt(cause), [cause]);
 
-  const collections = [...cause.collections];
+  const collections = here === undefined ? [...cause.collections] : [...cause.collections].sort(([a], [b]) => Number(b === here) - Number(a === here));
   const chips = everyCollection ? collections : collections.slice(0, first.collections);
   const listed = all ? placesPage(cause.places, collection, page) : null;
-  const places = listed ? listed.places : cause.places.slice(0, first.places);
+  const ofHere = useMemo(() => (here === undefined ? null : cause.places.filter(place => place.collectionId === here)), [cause, here]);
+  const places = listed ? listed.places : (ofHere ?? cause.places).slice(0, first.places);
   const inCollections = collections.length > 0;
   const choose = (chosen: string) => {
     setCollection(collection === chosen ? null : chosen);
@@ -120,6 +123,9 @@ export default function CauseDetails({ cause, id, onOpen, initial = {} }: {
         <Box component="section" aria-label="Places" sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, rowGap: 0.25, mb: 0.5, color: 'text.secondary', fontSize: '0.75rem', minHeight: 24 }}>
             <span>Places</span>
+            {!listed && ofHere && (
+              <span>{places.length < ofHere.length ? `${places.length.toLocaleString('en')} of ${ofHere.length.toLocaleString('en')} in ${here}` : `in ${here}`}</span>
+            )}
             {listed && (
               <>
                 <span>

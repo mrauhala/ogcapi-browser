@@ -1,5 +1,6 @@
 import { IN_ENTRY, isAlternative, type Cause } from './causes';
 import type { Place, ValidationError } from '../types/api';
+import { counted } from './severity';
 
 // A cause in words: its title, said from what was checked and the member at fault, never from AJV's wording, and where
 // its places are. Until the score card's fix texts exist
@@ -146,6 +147,18 @@ export function causePlaces(cause: Cause): string {
     }
   }
   return `${count.toLocaleString('en')} places in ${inCollections}`;
+}
+
+// Where a cause's places are, said for one collection, as its Request pane says them: how many are in it, and where
+// others have some, how many there are in the collections, "4 places here · 131 in 22 collections", or with one in each,
+// "1 place here · 9 collections"
+export function placesHere(cause: Cause, collectionId: string): string {
+  const here = `${counted(cause.collections.get(collectionId) ?? 0, 'place')} here`;
+  if (cause.collections.size <= 1) return here;
+  const inCollections = counted(cause.collections.size, 'collection');
+  let inAll = 0;
+  for (const count of cause.collections.values()) inAll += count;
+  return `${here} · ${inAll === cause.collections.size ? inCollections : `${inAll.toLocaleString('en')} in ${inCollections}`}`;
 }
 
 // The findings that say what a cause found and expected: not those that only said an alternative failed too, unless

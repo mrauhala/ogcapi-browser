@@ -70,6 +70,43 @@ describe('an open cause', () => {
     expect(html).not.toContain('Next 100 places');
   });
 
+  // As the Request pane shows a cause of a collection's entry
+  describe('shown for one collection', () => {
+    const here = (collection: string, initial: DetailsView = {}) => renderToStaticMarkup(<CauseDetails cause={values} initial={initial} onOpen={open} here={collection} />);
+
+    it('lists its places first, its collection first among them, and shows all on request', () => {
+      const html = here('ecmwf_painepinta');
+      const text = words(html);
+      expect(text).toContain('Collections ecmwf_painepinta 3 ecmwf 4');
+      expect(count(html, CHIP)).toBe(8);
+      expect(text).toContain('Places in ecmwf_painepinta ecmwf_painepinta');
+      expect(count(html, POINTER)).toBe(3);
+      expect(text.match(/Places in ecmwf_painepinta (.*) Show all/)?.[1].split(' ').filter(word => word === 'ecmwf_painepinta')).toHaveLength(3);
+      expect(text).toContain('Show all 131 places');
+    });
+
+    it('lists the first 5 of more, saying how many there are', () => {
+      const html = here('enfuser_helsinki_metropolitan');
+      expect(count(html, POINTER)).toBe(5);
+      expect(words(html)).toContain('Places 5 of 8 in enfuser_helsinki_metropolitan');
+    });
+
+    it('lists every collection’s once all are asked for', () => {
+      const html = here('ecmwf_painepinta', { all: true });
+      expect(count(html, POINTER)).toBe(100);
+      expect(words(html)).toContain('Places 1–100 of 131');
+      expect(words(html)).not.toContain('Show all');
+    });
+
+    it('needs no button to show all where all its places are here', () => {
+      const one = causesOf(harvestedFindings('fmi').filter(finding => finding.collectionId === 'ecmwf')).find(cause => cause.where === '/extent/custom/*/values/*')!;
+      const html = renderToStaticMarkup(<CauseDetails cause={one} onOpen={open} here="ecmwf" />);
+      expect(count(html, POINTER)).toBe(4);
+      expect(words(html)).toContain('Places in ecmwf');
+      expect(words(html)).not.toContain('Show all');
+    });
+  });
+
   it('says how many places there are past the first 1,000 the cause keeps', () => {
     const many = causesOf(Array.from({ length: 1200 }, (_, i) => ({
       message: 'm', path: `/links/${i}/href`, section: 'Landing Page', schema: 'S', keyword: 'type', check: 'schema.type', member: 'object', data: i,

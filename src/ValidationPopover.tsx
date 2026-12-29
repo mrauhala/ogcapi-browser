@@ -30,15 +30,15 @@ import { useOpenApi } from './contexts/OpenApiContext';
 import { useApiName } from './hooks/useApiName';
 import type { ValidationResult } from './DataRetrievalAPI';
 import type { Place } from './types/api';
+import { useCauseOpener, type CauseOpener } from './hooks/useCauseOpener';
 import { counted, tallyCauses, tallyText, toneOf, type Tally } from './validation/severity';
 import { causesOf, type Cause, type CauseSeverity } from './validation/causes';
-import { causeMessage, causePlaces, causeTitle } from './validation/causeText';
+import { causeMessage, causePlaces, causeTitle, placesHere } from './validation/causeText';
 import { filterCauses, filterWords, isFiltered, NO_FILTER, toggled, type CauseFilter } from './validation/causeFilter';
-import { canOpen, causeSource, openInRaw, type SourceInputs } from './validation/openCause';
 import { checkedAgainst } from './validation/checkedAgainst';
 import CauseDetails, { type DetailsView } from './validation/CauseDetails';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
-import { documentChecks, documentOf, type FindingDocument } from './overview/apiResources';
+import { documentChecks, type FindingDocument } from './overview/apiResources';
 
 const MONOSPACE = { fontFamily: 'monospace', fontSize: '0.72rem' } as const;
 
@@ -69,7 +69,7 @@ const SEVERITY_ICON: Record<CauseSeverity, ReactNode> = {
 
 // A count in its own colour, tinted as the Checks tab's chips are. Given a press, it filters the causes to its kind, and
 // says whether it does
-function CountChip({ count, word, colour, pressed = false, onClick }: {
+export function CountChip({ count, word, colour, pressed = false, onClick }: {
   count: number;
   word: string;
   colour: 'error' | 'warning' | 'info';
@@ -136,25 +136,29 @@ export function DocumentRow({ label, state, pressed = false, onClick }: { label:
 }
 
 // One cause: its kind, its title, where its places are, the rules it rests on, and whether several schemas found it or
-// alternatives were folded into it. Opened, its places. The app's own have none, and don't open
-export function CauseRow({ cause, onOpen, defaultOpen = false, view }: {
+// alternatives were folded into it. Opened, its places. The app's own have none, and don't open. Shown for one
+// collection (here), its places there are said out of all, and listed first
+export function CauseRow({ cause, onOpen, defaultOpen = false, view, here }: {
   cause: Cause;
   // Opens its document in Raw, its places marked; none where the document can't be opened
   onOpen?: (at?: Place) => void;
   defaultOpen?: boolean;
   view?: DetailsView;
+  here?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
   const app = cause.severity === 'app';
   // The app's own say what they're about in their words, and where the app couldn't check, it has no places
-  const places = app ? '' : causePlaces(cause);
+  const places = app ? '' : here !== undefined ? placesHere(cause, here) : causePlaces(cause);
   // A pointer said whole, as one place outside the collections is, says where already: else the generalised one
-  const pointer = cause.collections.size === 0 && cause.placeCount === 1;
+  const pointer = here === undefined && cause.collections.size === 0 && cause.placeCount === 1;
   const where = !pointer && !app && cause.where ? cause.where : null;
   const message = causeMessage(cause);
-  // Its document, where its place doesn't say it. Not for a notice about the whole load, which names none
-  const document = !where && (!app || cause.findings.some(finding => finding.section)) ? DOCUMENT_NAMES[cause.document] : undefined;
+  // Its document, where its place doesn't say it. Not for a notice about the whole load, which names none, nor for a
+  // collection's entry shown as the collection's, whose checks are of it
+  const own = here !== undefined && cause.document === 'collectionEntry';
+  const document = !where && !own && (!app || cause.findings.some(finding => finding.section)) ? DOCUMENT_NAMES[cause.document] : undefined;
   const parts: ReactNode[] = [
     ...(where ? [<Box component="span" key="where" sx={MONOSPACE}>{where}</Box>] : []),
     ...(document ? [document] : []),
@@ -166,13 +170,15 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view }: {
     ...(cause.folded > 0 ? [`${cause.folded.toLocaleString('en')} folded in`] : []),
   ];
   const toggle = app ? undefined : () => setOpen(!open);
+  // On a phone, and in the Request pane, narrower than the popover, the places go under the title; beside it elsewhere
+  const narrowOr = <T,>(narrow: T, wide: T) => (here !== undefined ? narrow : { xs: narrow, sm: wide });
   return (
     <Box component="li" data-severity={cause.severity} sx={{ borderBottom: 1, borderColor: 'divider' }}>
       {/* The whole row opens it, and its title is the button that says so, for the keyboard. On a phone the places go
           under the title */}
       <Box onClick={toggle} sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: '16px 18px minmax(0, 1fr)', sm: '16px 18px minmax(0, 1fr) fit-content(50%)' },
+        gridTemplateColumns: narrowOr('16px 18px minmax(0, 1fr)', '16px 18px minmax(0, 1fr) fit-content(50%)'),
         columnGap: 0.75, rowGap: 0.25, alignItems: 'baseline', pl: 1, pr: 2, py: 0.75,
         ...(toggle && { cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }),
       }}>
@@ -194,14 +200,14 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view }: {
         )}
         {/* A pointer breaks where it must; beside the title, the words after their colon first, each part whole where it fits */}
         <Typography variant="caption" component="span" sx={{
-          color: 'text.secondary', gridColumn: { xs: '3', sm: 'auto' }, textAlign: { xs: 'left', sm: 'right' }, minWidth: 0, overflowWrap: 'anywhere',
+          color: 'text.secondary', gridColumn: narrowOr('3', 'auto'), textAlign: narrowOr('left', 'right'), minWidth: 0, overflowWrap: 'anywhere',
           ...(pointer && MONOSPACE),
         }}>
           {pointer ? places : places.split(/(?<=:) /).map((part, index) => (
-            <React.Fragment key={part}>{index > 0 && ' '}<Box component="span" sx={{ display: { xs: 'inline', sm: 'inline-block' } }}>{part}</Box></React.Fragment>
+            <React.Fragment key={part}>{index > 0 && ' '}<Box component="span" sx={{ display: narrowOr('inline', 'inline-block') }}>{part}</Box></React.Fragment>
           ))}
         </Typography>
-        <Typography variant="caption" component="span" sx={{ gridColumn: { xs: '3', sm: '3 / 5' }, color: 'text.secondary', minWidth: 0, overflowWrap: 'anywhere' }}>
+        <Typography variant="caption" component="span" sx={{ gridColumn: narrowOr('3', '3 / 5'), color: 'text.secondary', minWidth: 0, overflowWrap: 'anywhere' }}>
           {parts.flatMap((part, index) => (index > 0 ? [' · ', part] : [part]))}
           <RuleLinks rule={cause.rules} declared />
           {also.map((word, index) => <React.Fragment key={word}>{parts.length > 0 || index > 0 ? ' · ' : ''}{word}</React.Fragment>)}
@@ -209,17 +215,15 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view }: {
       </Box>
       {!app && (
         <Collapse in={open} unmountOnExit>
-          <CauseDetails id={bodyId} cause={cause} onOpen={onOpen} initial={view} />
+          <CauseDetails id={bodyId} cause={cause} onOpen={onOpen} initial={view} here={here} />
         </Collapse>
       )}
     </Box>
   );
 }
 
-type Opener = (cause: Cause) => ((at?: Place) => void) | undefined;
-
 // Causes as rows, the first so many of them, and the rest on request
-function CauseList({ causes, openerOf }: { causes: readonly Cause[]; openerOf: Opener }) {
+function CauseList({ causes, openerOf }: { causes: readonly Cause[]; openerOf: CauseOpener }) {
   const [all, setAll] = useState(false);
   const shown = all ? causes : causes.slice(0, FIRST_SHOWN);
   return (
@@ -237,7 +241,7 @@ function CauseList({ causes, openerOf }: { causes: readonly Cause[]; openerOf: O
 }
 
 // A group under a heading of its own, closed at first: the notes
-function Folded({ heading, children }: { heading: ReactNode; children: ReactNode }) {
+export function Folded({ heading, children }: { heading: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -272,8 +276,8 @@ function summaryOf(server: readonly Cause[], counts: Tally, checking: boolean, c
 const errorsFirst = (causes: readonly Cause[]) => causes.filter(cause => cause.severity === 'error').concat(causes.filter(cause => cause.severity === 'warning'));
 
 const ValidationPopover: React.FC = () => {
-  const { validationResult, endpointUrls, rawResponses } = useValidation();
-  const { apiUrl, captured } = useApi();
+  const { validationResult, endpointUrls } = useValidation();
+  const { apiUrl } = useApi();
   const name = useApiName();
   const { collections } = useCollection();
   const openApi = useOpenApi();
@@ -302,6 +306,8 @@ const ValidationPopover: React.FC = () => {
 
   const open = Boolean(anchorEl);
   const close = () => setAnchorEl(null);
+  // A cause opens its document in Raw, its places marked, where the document came
+  const openerOf = useCauseOpener(close);
   const hasService = validationResult.schemaCount !== undefined || validationResult.errors !== null;
   // Counted once per cause: errors and issues, and the notes listed beside them. The app's own are never counted
   const causes = causesOf(validationResult.errors);
@@ -340,19 +346,6 @@ const ValidationPopover: React.FC = () => {
   const filteredLabel = filter.document === null ? null : DOCUMENTS.find(({ key }) => key === filter.document)?.label ?? null;
   // What it was checked against, and whether that was assumed, said under the causes
   const against = checkedAgainst(validationResult);
-
-  // A cause opens its document in Raw, its places marked, where the document came: its text is written out only then
-  const sources: SourceInputs = { captured: captured ?? {}, openApi: openApi.captured ?? null, urls: endpointUrls ?? {}, responses: rawResponses ?? {}, validation: validationResult };
-  const openerOf: Opener = cause => {
-    const about = documentOf(cause);
-    if (!canOpen(about, sources)) return undefined;
-    return at => {
-      const source = causeSource(about, sources);
-      if (!source) return;
-      openInRaw(cause, source, at);
-      close();
-    };
-  };
 
   if (!hasService) return null;
 

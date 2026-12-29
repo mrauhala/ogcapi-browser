@@ -1,11 +1,13 @@
-import { useLayoutEffect, useState } from 'react';
+import { useId, useLayoutEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
 import Collapse from '@mui/material/Collapse';
 import Link from '@mui/material/Link';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import { alpha } from '@mui/material/styles';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
@@ -27,7 +29,7 @@ import { usePanes } from './contexts/PanesContext';
 import { useQueryBuilder } from './contexts/QueryBuilderContext';
 import { useValidation } from './contexts/ValidationContext';
 import { withLinkQueries } from './query/mapQuery';
-import { entryChecks, entrySummary } from './validation/severity';
+import { entryChecks, entrySummary, type Tone } from './validation/severity';
 
 function StepButton({ label, keyName, hint, Icon, target }: {
   label: string;
@@ -159,12 +161,37 @@ function CollectionLocations() {
   );
 }
 
+// The checks of its entry in /collections, summed up as its row sums them up, in their colour: pressed, they open
+function ChecksChip({ text, tone, open, controls, onClick }: { text: string; tone: Tone | null; open: boolean; controls: string; onClick: () => void }) {
+  const Icon = open ? ExpandLess : ExpandMore;
+  return (
+    <ButtonBase
+      aria-expanded={open}
+      aria-controls={controls}
+      title="Checks of its entry in /collections"
+      onClick={onClick}
+      sx={theme => ({
+        display: 'inline-flex', alignItems: 'center', gap: 0.25, mb: 0.75, pl: 1, pr: 0.5, borderRadius: '10px',
+        fontSize: '0.75rem', fontWeight: 500, lineHeight: '20px', textAlign: 'left',
+        bgcolor: tone ? alpha(theme.palette[tone].main, 0.16) : theme.palette.action.selected,
+        color: tone ? theme.palette[tone][theme.palette.mode === 'dark' ? 'light' : 'dark'] : theme.palette.text.secondary,
+        '&:hover': { bgcolor: tone ? alpha(theme.palette[tone].main, 0.28) : theme.palette.action.focus },
+        '&.Mui-focusVisible': { outline: '2px solid', outlineColor: theme.palette.primary.main, outlineOffset: 1 },
+      })}
+    >
+      {text}
+      <Icon sx={{ fontSize: 16 }} />
+    </ButtonBase>
+  );
+}
+
 function OpenCollection({ collection }: { collection: Collection }) {
   const { license } = useApi();
   const { validationResult } = useValidation();
   const queryState = useQueryBuilder();
   const [showAbout, setShowAbout] = useState(false);
   const [showChecks, setShowChecks] = useState(false);
+  const checksId = useId();
 
   const about = aboutCollection(collection, license);
   const summary = aboutSummary(about);
@@ -177,11 +204,7 @@ function OpenCollection({ collection }: { collection: Collection }) {
     // Its own stacking context, so that nothing in it, like the time slider's label, can draw over the row pinned above
     <Box sx={{ isolation: 'isolate' }}>
       <Box sx={{ px: 2, pb: 2 }}>
-        {checks && (
-          <Box sx={{ fontSize: '0.7rem', fontWeight: 500, mb: 0.5, color: checks.tone ? `${checks.tone}.main` : 'text.secondary' }}>
-            {checks.text}
-          </Box>
-        )}
+        {checks && <ChecksChip text={checks.text} tone={checks.tone} open={showChecks} controls={checksId} onClick={() => setShowChecks(!showChecks)} />}
         <Typography variant="subtitle1" component="h1" sx={{ fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
           {collection.title || collection.id || 'Untitled collection'}
         </Typography>
@@ -213,6 +236,15 @@ function OpenCollection({ collection }: { collection: Collection }) {
           </>
         )}
 
+        {/* Under the chip that opens them, above the form they'd otherwise be under */}
+        {checks && (
+          <Collapse in={showChecks} timeout="auto" unmountOnExit>
+            <Box sx={{ pt: 1 }}>
+              <CollectionChecks id={checksId} collection={collection} validationResult={validationResult} />
+            </Box>
+          </Collapse>
+        )}
+
         <Box sx={{ mt: 2 }}>
           {/* A collection served some other way, with neither EDR's queries, items nor a map, has no queries to choose from */}
           {Object.keys(queried.data_queries ?? {}).length > 0 && (
@@ -226,21 +258,7 @@ function OpenCollection({ collection }: { collection: Collection }) {
 
           {hasLocationQuery(collection) && <CollectionLocations />}
         </Box>
-
-        <Button
-          fullWidth
-          variant="outlined"
-          onClick={() => setShowChecks(!showChecks)}
-          endIcon={showChecks ? <ExpandLess /> : <ExpandMore />}
-          sx={{ mt: 2 }}
-        >
-          {showChecks ? 'Hide validation' : 'Show validation'}
-        </Button>
       </Box>
-
-      <Collapse in={showChecks} timeout="auto" unmountOnExit>
-        <CollectionChecks collection={collection} validationResult={validationResult} />
-      </Collapse>
     </Box>
   );
 }
