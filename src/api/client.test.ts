@@ -6,7 +6,7 @@ import { getCollections, landingUrlOf } from './client';
 import SchemaValidator from '../SchemaValidator';
 import type { AuthCredentials } from '../types/api';
 import { tally } from '../validation/severity';
-import { documentChecks } from '../overview/apiResources';
+import { apiResources, documentChecks, type ApiResource } from '../overview/apiResources';
 import { causesOf } from '../validation/causes';
 import { COMMON1, EDR, EDR11, EDR12, FEATURES1, MAPS1 } from '../standards';
 import meteogate from './__fixtures__/meteogate-climate.json';
@@ -263,6 +263,30 @@ describe('getCollections when a check throws', () => {
     for (const other of ['landingPageValidation', 'collectionsValidation', 'conformanceValidation'] as const) {
       if (other !== key) expect(validation[other]).toEqual(clean[other]);
     }
+  });
+});
+
+// What a load says, as the strip's cells say it
+describe('getCollections, on the strip', () => {
+  const API = 'https://edr15.example/edr';
+  const cellsOf = async () => {
+    const { validation, captured, conformsTo, collections } = await getCollections(API);
+    const cells = apiResources({
+      apiUrl: API, loading: false, captured: captured ?? {}, conformsTo: conformsTo ?? null, collectionCount: collections.length,
+      openApi: { status: 'none', url: null, description: null, captured: null }, validation,
+    });
+    return { validation, cell: (key: ApiResource['key']) => cells.find(each => each.key === key)! };
+  };
+  const conformance = { [`${API}/conformance?f=json`]: { conformsTo: ['http://www.opengis.net/spec/ogcapi-edr-1/1.1/conf/core'] } };
+  const collections = { [`${API}/collections?f=json`]: { links: [], collections: [] } };
+
+  it('counts a landing page with no data link on the Landing page cell, where its fix goes, and not on the list’s', async () => {
+    serve({ [`${API}/?f=json`]: { links: [{ rel: 'conformance', href: `${API}/conformance` }] }, ...conformance, ...collections });
+    const { cell } = await cellsOf();
+    expect(cell('landingPage')).toMatchObject({ issues: { problems: 1, errors: 1 }, note: null });
+    expect(cell('landingPage').findings.map(finding => finding.title)).toEqual(['Collections Link Missing']);
+    expect(cell('collections').findings.map(finding => finding.title)).not.toContain('Collections Link Missing');
+    expect(cell('collections').issues?.problems).toBe(0);
   });
 });
 
