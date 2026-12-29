@@ -82,6 +82,11 @@ const noSchemaForTheLoad = (cause: Cause) => cause.check === 'app.no-schema' && 
 // A request of the document's own that failed, or that got something other than a document back
 const requestFailed = (cause: Cause) => !!cause.check && (cause.check.startsWith('reach.') || cause.check === 'openapi.document');
 
+// A load that failed, which leaves no collections to list: the landing page's or the list's own request got no good
+// answer, or the list came without a collections array
+export const loadFailed = (cause: Cause) => cause.check === 'collections.list'
+  || (!!cause.check?.startsWith('reach.') && (cause.document === 'landingPage' || cause.document === 'collections'));
+
 export function documentChecks(causes: readonly Cause[], document: FindingDocument): DocumentChecks {
   const about = causes.filter(cause => documentOf(cause) === document);
   const counts = tallyCauses(about);
