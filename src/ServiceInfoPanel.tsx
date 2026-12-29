@@ -7,35 +7,28 @@ import ListItemButton from '@mui/material/ListItemButton';
 import Collapse from '@mui/material/Collapse';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
-import ErrorIcon from '@mui/icons-material/Error';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import InfoIcon from '@mui/icons-material/Info';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import { formatConformanceClass, normalizeHref } from './DataRetrievalAPI';
 import ConformanceClassChip from './ConformanceClassChip';
-import ValidationResults from './ValidationResult';
 import KeywordChips from './KeywordChips';
 import { useApi } from './contexts/ApiContext';
-import { useValidation } from './contexts/ValidationContext';
-import { tally, tallyText, toneOf, type Tone } from './validation/severity';
 
-// Each colour's tint, as the panel's other headings have theirs
-const TINTS: Record<Tone, string> = { error: '211, 47, 47', warning: '237, 108, 2', success: '46, 125, 50' };
-
+// What the API says of itself. What was found checking it is in its checks, the shield in the top bar
 const ServiceInfoPanel = () => {
   const { title: landingPageTitle, description: landingPageDescription, keywords: landingPageKeywords, conformsTo, links: landingPageLinks } = useApi();
-  const { validationResult } = useValidation();
   const [showConformanceClasses, setShowConformanceClasses] = useState(false);
   const [showServiceLinks, setShowServiceLinks] = useState(false);
-  const [showValidation, setShowValidation] = useState(false);
-  const [showValidationDetails, setShowValidationDetails] = useState(false);
+
+  // Nothing, rather than an empty card, where the API said nothing of itself, as where its load failed
+  const saysSomething = !!landingPageTitle || !!landingPageDescription || !!landingPageLinks?.length
+    || !!conformsTo?.some(url => formatConformanceClass(url) !== null);
+  if (!saysSomething) return null;
 
   return (
     <Card sx={{ minWidth: 275 }}>
-      <CardContent>
+      {/* No room under the last section beyond the card's own */}
+      <CardContent sx={{ '& > :last-child': { mb: 0 } }}>
         {/* Service Information from Landing Page */}
         {(landingPageTitle || landingPageDescription) && (
           <Box sx={{ mb: 2, p: 2, backgroundColor: 'rgba(25, 118, 210, 0.08)', borderRadius: 1 }}>
@@ -170,84 +163,6 @@ const ServiceInfoPanel = () => {
             </Collapse>
           </Box>
         )}
-
-        {/* Schema Validation Section */}
-        <Box sx={{ mb: 2 }}>
-          {(() => {
-            const schemasSkipped = !validationResult.schemaCount;
-            // The same count and colour as the validation badge: errors and issues, not notes, red where one is an error
-            const counts = tally(validationResult.errors);
-            // A count where there's one, also with the schemas skipped: a request that failed is counted all the same
-            const tone: Tone = counts.problems > 0 ? toneOf(counts)
-              : schemasSkipped || !validationResult.isValid ? 'warning' : 'success';
-
-            return (
-              <ListItemButton
-                onClick={() => setShowValidation(!showValidation)}
-                sx={{
-                  p: 1.5,
-                  backgroundColor: `rgba(${TINTS[tone]}, 0.08)`,
-                  borderRadius: 1,
-                  '&:hover': { backgroundColor: `rgba(${TINTS[tone]}, 0.15)` },
-                }}
-              >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1 }}>
-                  {schemasSkipped && counts.problems === 0 ? (
-                    <InfoIcon sx={{ fontSize: 20, color: 'warning.main' }} />
-                  ) : tone === 'success' ? (
-                    <CheckCircleIcon sx={{ fontSize: 20, color: 'success.main' }} />
-                  ) : (
-                    <ErrorIcon sx={{ fontSize: 20, color: `${tone}.main` }} />
-                  )}
-                  <ListItemText
-                    primary={
-                      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                        Schema Validation Status
-                        {schemasSkipped && (
-                          <Chip
-                            label="Skipped"
-                            size="small"
-                            color="warning"
-                            variant="outlined"
-                            sx={{ ml: 1, height: 20 }}
-                          />
-                        )}
-                        {counts.problems > 0 && (
-                          <Chip
-                            label={tallyText(counts)}
-                            size="small"
-                            color={toneOf(counts)}
-                            sx={{ ml: 1, height: 20 }}
-                          />
-                        )}
-                      </Typography>
-                    }
-                  />
-                </Box>
-                {showValidation ? <ExpandLess /> : <ExpandMore />}
-              </ListItemButton>
-            );
-          })()}
-          <Collapse in={showValidation} timeout="auto" unmountOnExit>
-            <Box sx={{ p: 2 }}>
-              <ValidationResults
-                validation={validationResult}
-                expanded={showValidationDetails}
-              />
-
-              {validationResult.errors && validationResult.errors.length > 0 && (
-                <Button
-                  variant="outlined"
-                  size="small"
-                  onClick={() => setShowValidationDetails(!showValidationDetails)}
-                  sx={{ mt: 1 }}
-                >
-                  {showValidationDetails ? 'Hide details' : 'Show details'}
-                </Button>
-              )}
-            </Box>
-          </Collapse>
-        </Box>
       </CardContent>
     </Card>
   );

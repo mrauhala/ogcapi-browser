@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionsList from './CollectionsList';
 import type { Collection, ValidationError, ValidationResult } from './types/api';
-import { COMMON1, EDR, FEATURES1 } from './standards';
+import { EDR, FEATURES1 } from './standards';
 import { words } from './coverage/cellsTestData';
 import { causesOf } from './validation/causes';
 import { harvestedResult } from './validation/__fixtures__/findings';
@@ -160,29 +160,32 @@ describe('CollectionsList', () => {
     expect(html).not.toContain('read from elsewhere');
   });
 
-  it("doesn't take a conformance or data link problem for a failed load, and shows each", () => {
-    const html = render({
-      isValid: false,
-      errors: [
-        { message: 'No conformance', section: 'conformance', title: 'Conformance Unavailable' },
-        { message: 'Odd link', section: 'data link', title: 'Collections Link Issue' },
-      ],
-    });
-    expect(html).toContain('No collections found');
-    expect(html).toContain('No conformance');
-    expect(html).toContain('Odd link');
+  // Each has its home in the checks: above the list, only a load that failed
+  it('says nothing of KNMI’s conformance issue, nor of a link the load worked around, where the load didn’t fail', () => {
+    const knmi = harvestedResult('knmi');
+    expect(knmi.errors!.some(finding => finding.section === 'conformance' && finding.severity === 'warning')).toBe(true);
+    state.collections = [collection];
+    expect(words(render(knmi))).toMatch(/^Found 1 collection /);
+    const links: ValidationError[] = [
+      { title: 'Collections Link Missing', check: 'landing.data-link', message: 'No data link', section: 'data link' },
+      { title: 'Conformance Link Missing', check: 'landing.conformance-link', message: 'No conformance', section: 'conformance' },
+    ];
+    const html = render({ isValid: false, errors: links });
+    expect(html).not.toContain('No data link');
+    expect(html).not.toContain('No conformance');
+    expect(html).not.toContain('MuiAlert-colorError');
   });
 
-  it('shows a conformance problem once, next to a failed load', () => {
+  it('says only the failed load’s cause beside a conformance problem', () => {
     const html = render({
       isValid: false,
       errors: [
         failedAt('reach.failed', 'Collections Error', 'A 500', { section: 'collections endpoint' }),
-        { message: 'No conformance', section: 'conformance' },
+        { title: 'Conformance Not Found', check: 'reach.not-found', message: 'No conformance', section: 'conformance' },
       ],
     });
     expect(html).toContain('A 500');
-    expect(html.split('No conformance').length - 1).toBe(1);
+    expect(html).not.toContain('No conformance');
   });
 
   it('offers Close only on the open one, and marks it as open', () => {
@@ -213,24 +216,13 @@ describe('CollectionsList', () => {
     expect(html).not.toContain('Data Query');
   });
 
-  it('cites the rule a load problem rests on, in the EDR version the API declares', () => {
-    state.collections = [collection];
-    const problems = [
-      { title: 'Conformance Link Missing', message: 'No conformance', section: 'conformance', rule: [EDR.rootConformanceLink, COMMON1.rootConformanceLink] },
-      { title: 'Collections Link Missing', message: 'No data link', section: 'data link', severity: 'warning' as const },
-    ];
-    const html = render({ isValid: false, errors: problems });
-    expect(html).toContain('No conformance');
-    expect(html).toContain('>EDR 1.1 /req/core/root-success B, test B.3</a>');
-    expect(html).toContain('>Common 1 /req/landing-page/root-success B</a>');
-    // The one without a rule cites none
-    expect(html.split('target="_blank"').length - 1).toBe(2);
+  it('cites the rule a failed load rests on, in the EDR version the API declares', () => {
+    const blocked: ValidationError = { title: 'Collections CORS Error', check: 'reach.cors', message: 'blocked', type: 'cors', section: 'collections endpoint', rule: EDR.crossOrigin };
+    expect(render({ isValid: false, errors: [blocked] })).toContain('>EDR 1.1 Recommendation 3</a>');
     state.api.conformsTo = ['https://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core'];
-    expect(render({ isValid: false, errors: problems })).toContain('>EDR 1.2 /req/core/root-success B, test B.3</a>');
-    // A failed load cites its rule too
-    state.collections = [];
-    expect(render({ isValid: false, errors: [{ title: 'Collections CORS Error', check: 'reach.cors', message: 'blocked', type: 'cors', section: 'collections endpoint', rule: EDR.crossOrigin }] }))
-      .toContain('>EDR 1.2 Recommendation 3</a>');
+    const html = render({ isValid: false, errors: [blocked] });
+    expect(html).toContain('>EDR 1.2 Recommendation 3</a>');
+    expect(html.split('target="_blank"').length - 1).toBe(1);
   });
 
   it("falls back on the API's licence for a collection without one", () => {

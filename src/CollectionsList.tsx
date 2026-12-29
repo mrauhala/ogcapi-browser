@@ -78,7 +78,6 @@ const CollectionsList = () => {
   const openIndex = selectedCollection ? collections.indexOf(selectedCollection) : -1;
   // Where the load failed, why, where the list would be: each cause as the checks say it
   const failed = collections.length === 0 ? causesOf(validationResult.errors).filter(loadFailed) : [];
-  const saidAbove = new Set(failed.flatMap(cause => cause.findings));
 
   // Opened from elsewhere, it's in view on coming back. A row already in view stays where it is.
   useEffect(() => {
@@ -120,26 +119,6 @@ const CollectionsList = () => {
           )}
         </>
       )}
-      {/* Conformance problems (missing or misfiled link, failed fetch) — non-fatal but always visible */}
-      {!isLoading && validationResult.errors?.some(err => err.section === 'conformance') &&
-        validationResult.errors.filter(err => err.section === 'conformance').map((error, index) => (
-          <Alert key={`conf-${index}`} severity={alertSeverity(error.severity)} sx={{ mt: 1 }}>
-            <AlertTitle>{error.title ?? 'Conformance Unavailable'}</AlertTitle>
-            {error.message}
-            <RuleLinks rule={error.rule} />
-          </Alert>
-        ))
-      }
-      {/* Data link problems (missing, multiple or repaired links) — non-fatal but always visible */}
-      {!isLoading && validationResult.errors?.some(err => err.section === 'data link' && !saidAbove.has(err)) &&
-        validationResult.errors.filter(err => err.section === 'data link' && !saidAbove.has(err)).map((error, index) => (
-          <Alert key={`data-${index}`} severity={alertSeverity(error.severity)} sx={{ mt: 1 }}>
-            <AlertTitle>{error.title ?? 'Collections Link Issue'}</AlertTitle>
-            {error.message}
-            <RuleLinks rule={error.rule} />
-          </Alert>
-        ))
-      }
       {collections.map((collection, index) => (
         <Box
           key={index}
