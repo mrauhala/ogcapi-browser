@@ -1029,9 +1029,9 @@ Features items, Records, STAC and IWXXM responses are not checked in the Respons
 
 ### 9.5 Validating the service
 
-<img src="images/manual/validation.webp" alt="The checks of FMI Open Data: 10 causes from 1,922 findings, a cause open with what was found and expected, its collections and its first places, and under the list what the API was checked against" width="380">
+<img src="images/manual/validation.webp" alt="The checks of KNMI EDR: 4 causes from 23 findings, a note open with its collections, its first places, Show all 20 places and Open in Raw, and under the list what the API was checked against" width="380">
 
-*Figure 18. The checks of FMI's EDR API, with one cause open.*
+*Figure 18. The checks of KNMI's EDR API, with one note open.*
 
 When an API loads, the application validates its landing page, conformance and collections with the
 JSON schemas of the standards it declares:
