@@ -88,8 +88,9 @@ describe('ResponseChecks', () => {
       expect.stringMatching(/^info: No crs_details in variables 329 places/),
       expect.stringMatching(/^info: Not a date-time 100 places in 47 collections \/collections\/\*\/extent\/temporal\/values\/\*/),
     ]);
-    // The notes folded under their count, the rest open to see; and the count on the schema's line as on the tab
-    expect(words(html)).toContain('5 notes');
+    // The notes folded under a heading that says what they are, and their count, the rest open to see; and the count on
+    // the schema's line as on the tab
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>(?:(?!<\/button>).)*>Notes<\/span>(?:(?!<\/button>).)*>5 notes<(?:(?!<\/button>).)*<\/button>/);
     expect(html).toContain('schema: 2 errors · 3 issues · 5 notes');
     expect(renderToStaticMarkup(<ChecksTabLabel findings={findings} />)).toContain('>2 errors · 3 issues<');
     expect(html).not.toContain('more, flagged in Raw');

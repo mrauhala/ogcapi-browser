@@ -6,7 +6,7 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
-import { CauseRow, CountChip, Folded } from './ValidationPopover';
+import { CauseRow, CountChip, Folded, NotesHeading } from './ValidationPopover';
 import { fieldsFound, NOT_CHECKED, reportedBy, type FieldFound } from './collectionFieldChecks';
 import { useApi } from './contexts/ApiContext';
 import { useOpenApi } from './contexts/OpenApiContext';
@@ -174,7 +174,7 @@ export default function CollectionChecks({ collection, validationResult, id }: {
         </Typography>
       )}
       {notes.length > 0 && (
-        <Folded heading={<CountChip count={notes.length} word="note" colour="info" />}>
+        <Folded heading={<NotesHeading count={notes.length} />}>
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {notes.map(each => <CauseRow key={each.here.key} cause={each.whole} here={collectionId} onOpen={openerHere(openerOf, each.whole, each.here, collectionId)} />)}
           </Box>

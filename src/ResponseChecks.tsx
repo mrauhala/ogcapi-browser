@@ -12,7 +12,7 @@ import { checksCount } from './responseTabs';
 import { counted, isAppFault, tallyCauses, tallyText, toneOf, type Tally } from './validation/severity';
 import { causesOf, type Cause } from './validation/causes';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
-import { CauseList, CountChip, Folded } from './ValidationPopover';
+import { CauseList, Folded, NotesHeading } from './ValidationPopover';
 import { useCitedEdr } from './hooks/useCitedEdr';
 import type { MapFindings } from './query/mapFindings';
 import type { Citation, Place, ValidationError } from './types/api';
@@ -194,7 +194,7 @@ export default function ResponseChecks({ schemaName, schemaRule, checkedAs, find
         <Box role="region" aria-label="Causes in this response" sx={{ mt: 1, border: 1, borderBottom: 0, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
           {problems.length > 0 && <CauseList causes={problems} openerOf={openerOf} edr={edr} />}
           {notes.length > 0 && (
-            <Folded heading={<CountChip count={notes.length} word="note" colour="info" />}>
+            <Folded heading={<NotesHeading count={notes.length} />}>
               <CauseList causes={notes} openerOf={openerOf} edr={edr} />
             </Folded>
           )}

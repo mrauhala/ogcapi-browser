@@ -110,8 +110,10 @@ describe('CollectionChecks', () => {
     });
 
     it('folds its 5 notes', () => {
-      const notes = foldOf(html(), '5 notes')!;
+      // Under a heading that says what they are, as its queries' fold says what they are
+      const notes = foldOf(html(), 'Notes 5 notes')!;
       expect(notes.closed).toBe(true);
+      expect(notes.body.slice(0, notes.body.indexOf('</button>'))).toMatch(/>Notes<\/span>.*>5 notes</);
       expect(notes.rows).toEqual(['info', 'info', 'info', 'info', 'info']);
       expect(rowTexts(notes.body)[0]).toMatch(/^No title in variables 7 places here · 329 in 47 collections/);
       // Apart from its own description, missing at the entry
@@ -143,7 +145,7 @@ describe('CollectionChecks', () => {
       expect.stringMatching(/^No width_units in variables 1 place here · 6 collections/),
     ]);
     expect(foldOf(html, QUERIES)?.heading).toBe(`${QUERIES} 8 issues`);
-    expect(foldOf(html, '2 notes')?.rows).toEqual(['info', 'info']);
+    expect(foldOf(html, 'Notes 2 notes')?.rows).toEqual(['info', 'info']);
     expect(entrySummary(entryChecks(harvestedResult('polytope'), 'extremes-dt'))?.text).toBe('3 errors');
     // Its field check of output_formats, which the schema found missing, is that cause, rated as it is, and no other
     const fields = foldOf(html, FIELDS)!;
@@ -169,7 +171,7 @@ describe('CollectionChecks', () => {
     expect(words(html)).toContain('not checked until it’s sent. 3 issues ');
     expect(rowTexts(entryOf(html)).map(row => row.slice(0, row.indexOf(' 1 place')))).toEqual(['No title', 'No description', 'No keywords']);
     expect(foldOf(html, QUERIES)?.heading).toBe(`${QUERIES} 1 note`);
-    expect(foldOf(html, '1 note')?.rows).toEqual(['info']);
+    expect(foldOf(html, 'Notes 1 note')?.rows).toEqual(['info']);
   });
 
   it('MeteoCore: no faults found, and nothing to list but its fields', () => {
@@ -289,8 +291,8 @@ describe('CollectionChecks', () => {
       expect(words(body)).toContain('served under none of the standards checked here');
       expect(rowTexts(body)).toContain('title Not given.');
       // Said once among its notes, and nothing of each field
-      expect(foldOf(html, '1 note')?.rows).toEqual(['info']);
-      expect(words(foldOf(html, '1 note')!.body)).toContain(`Served under none of the standards checked 1 place here ${NOT_CHECKED}`);
+      expect(foldOf(html, 'Notes 1 note')?.rows).toEqual(['info']);
+      expect(words(foldOf(html, 'Notes 1 note')!.body)).toContain(`Served under none of the standards checked 1 place here ${NOT_CHECKED}`);
     });
   });
 });

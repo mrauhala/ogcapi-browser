@@ -262,8 +262,8 @@ describe('ValidationPopover', () => {
       // The variables' description apart from the entries', by where it's missing
       expect(text).toContain('No description in variables 329 places: 7 query types in 47 collections');
       expect(text).toContain('The API definition marks corridor-height optional; EDR requires it 47 collections');
-      expect(html).toMatch(/aria-expanded="false"[^>]*>.*?5 notes/);
-      expect(text.indexOf('5 notes No title in variables')).toBeGreaterThan(text.indexOf('height-units'));
+      expect(html).toMatch(/aria-expanded="false"[^>]*>(?:(?!<\/button>).)*>Notes<\/span>(?:(?!<\/button>).)*5 notes/);
+      expect(text.indexOf('Notes 5 notes No title in variables')).toBeGreaterThan(text.indexOf('height-units'));
     });
   });
 

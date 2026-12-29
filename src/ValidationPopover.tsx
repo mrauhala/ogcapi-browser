@@ -245,6 +245,16 @@ export function CauseList({ causes, openerOf, edr }: { causes: readonly Cause[];
   );
 }
 
+// The notes' heading, which a folded group of them goes under
+export function NotesHeading({ count }: { count: number }) {
+  return (
+    <>
+      <Typography variant="body2" component="span">Notes</Typography>
+      <CountChip count={count} word="note" colour="info" />
+    </>
+  );
+}
+
 // A group under a heading of its own, closed at first: the notes
 export function Folded({ heading, children }: { heading: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -253,7 +263,7 @@ export function Folded({ heading, children }: { heading: ReactNode; children: Re
       <ButtonBase
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', gap: 0.75, px: 1.5, py: 0.75, borderBottom: 1, borderColor: 'divider', '&:hover': { bgcolor: 'action.hover' } }}
+        sx={{ display: 'flex', alignItems: 'center', width: '100%', justifyContent: 'flex-start', gap: 0.75, px: 1.5, py: 0.75, borderBottom: 1, borderColor: 'divider', '&:hover': { bgcolor: 'action.hover' } }}
       >
         <ChevronRightIcon sx={{ fontSize: 18, color: 'text.secondary', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 0.1s' }} />
         {heading}
@@ -391,7 +401,7 @@ const ValidationPopover: React.FC = () => {
       <EdrVersionNote rules={causes.map(cause => cause.rules)} declared sx={{ px: 2, pt: 1, mb: 0 }} />
       {problems.length > 0 && <CauseList causes={problems} openerOf={openerOf} />}
       {notes.length > 0 && (filter.severity === 'info' ? <CauseList causes={notes} openerOf={openerOf} /> : (
-        <Folded heading={<CountChip count={notes.length} word="note" colour="info" />}>
+        <Folded heading={<NotesHeading count={notes.length} />}>
           <CauseList causes={notes} openerOf={openerOf} />
         </Folded>
       ))}
