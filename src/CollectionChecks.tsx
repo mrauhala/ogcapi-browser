@@ -7,12 +7,12 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
 import { CauseRow, CountChip, Folded } from './ValidationPopover';
-import { fieldsFound, NOT_CHECKED, type FieldFound } from './collectionFieldChecks';
+import { fieldsFound, NOT_CHECKED, reportedBy, type FieldFound } from './collectionFieldChecks';
 import { useApi } from './contexts/ApiContext';
 import { useOpenApi } from './contexts/OpenApiContext';
 import { openerHere, useCauseOpener } from './hooks/useCauseOpener';
 import { useCitedEdr } from './hooks/useCitedEdr';
-import type { Collection, ValidationResult } from './types/api';
+import type { Collection, ValidationError, ValidationResult } from './types/api';
 import { causesOf, type Cause } from './validation/causes';
 import { counted, entryChecks, tallyCauses } from './validation/severity';
 
@@ -63,9 +63,20 @@ function fieldsTally(found: readonly FieldFound[]): string {
   ].join(' · ');
 }
 
-// The collection's fields, one line each: a tick for each given as its standard asks, and what's wrong where one isn't,
-// with the rule it rests on
-function FieldList({ found }: { found: readonly FieldFound[] }) {
+// A field as the entry's causes count it: rated as the schema finding that reports its fault where one does, which the
+// load counts in its place, or else as its own
+const WORST: readonly FieldFound['severity'][] = ['error', 'warning', 'info'];
+function asCounted(line: FieldFound, found: readonly ValidationError[]): FieldFound {
+  const reported = reportedBy(line, found);
+  if (reported.length === 0) return line;
+  const severity = WORST.find(each => reported.some(finding => (finding.severity ?? 'error') === each)) ?? line.severity;
+  return { ...line, severity };
+}
+
+// The collection's fields, one line each: a tick for each given as its standard asks, and an icon where one isn't, its
+// cause above saying what's wrong. A collection under none of the standards checked has its fields shown, which only
+// its lines say
+function FieldList({ found, shown }: { found: readonly FieldFound[]; shown: boolean }) {
   return (
     <Box component="ul" sx={{ listStyle: 'none', m: 0, px: 1.5, py: 0.5 }}>
       {found.map(line => (
@@ -75,7 +86,7 @@ function FieldList({ found }: { found: readonly FieldFound[] }) {
           <Box component="span" sx={{ fontSize: '1rem', display: 'inline-flex', alignSelf: 'start', pt: '1px' }}>{FIELD_ICON[line.severity]}</Box>
           <Typography variant="body2" component="span" sx={{ minWidth: 0, overflowWrap: 'break-word' }}>
             {line.title}
-            {line.severity !== 'pass' && (
+            {shown && line.severity !== 'pass' && (
               <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.75rem' }}>
                 {line.says}
                 {line.rule && <RuleLinks rule={line.rule} />}
@@ -117,6 +128,7 @@ export default function CollectionChecks({ collection, validationResult, id }: {
     ? validationResult.collectionsValidation?.errors?.find(finding => finding.check === 'app.not-checked')?.message ?? 'The list of collections couldn’t be checked.'
     : null;
   const fields = fieldsFound(collection, conformsTo, version);
+  const fieldLines = fields.found.map(line => asCounted(line, Array.isArray(checks) ? checks : []));
 
   const counts = tallyCauses(entry.map(each => each.here));
 
@@ -171,13 +183,13 @@ export default function CollectionChecks({ collection, validationResult, id }: {
       <Folded heading={(
         <>
           <Typography variant="body2" component="span">The collection’s fields</Typography>
-          <Typography variant="caption" component="span" sx={{ color: 'text.secondary' }}>{fieldsTally(fields.found)}</Typography>
+          <Typography variant="caption" component="span" sx={{ color: 'text.secondary' }}>{fieldsTally(fieldLines)}</Typography>
         </>
       )}>
         {fields.standard === 'other' && (
           <Typography variant="caption" component="p" sx={{ color: 'text.secondary', m: 0, px: 1.5, pt: 1 }}>{NOT_CHECKED}</Typography>
         )}
-        <FieldList found={fields.found} />
+        <FieldList found={fieldLines} shown={fields.standard === 'other'} />
       </Folded>
     </Box>
   );

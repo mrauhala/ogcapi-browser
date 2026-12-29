@@ -321,17 +321,17 @@ describe('apiResources', () => {
       expect(pick({ validation: missing }, 'collections')).toMatchObject({ issues: { problems: 0 }, findings: [] });
     });
 
-    it('count FMI’s list as 2 errors and 1 issue, and its API definition as 2 issues', () => {
+    it('count FMI’s list as 2 errors and 3 issues, its entries’ field checks’ among them, and its API definition as 2 issues', () => {
       const fmi = apiResources(inputs({ validation: harvestedResult('fmi'), openApi: readyOpenApi() }));
       const issues = Object.fromEntries(fmi.map(resource => [resource.key, resource.issues]));
       expect(issues).toEqual({
         landingPage: { problems: 0, errors: 0, notes: 0 },
         conformance: { problems: 0, errors: 0, notes: 0 },
         openApi: { problems: 2, errors: 0, notes: 0 },
-        collections: { problems: 3, errors: 2, notes: 5 },
+        collections: { problems: 5, errors: 2, notes: 5 },
       });
-      // Its Checks list every finding of the list's causes
-      expect(fmi.find(resource => resource.key === 'collections')!.findings).toHaveLength(1920);
+      // Its Checks list every finding of the list's causes: the schemas' 1,920 and the field checks' 40
+      expect(fmi.find(resource => resource.key === 'collections')!.findings).toHaveLength(1960);
     });
 
     it.each(Object.keys(HARVESTS) as HarvestName[])('add up to the badge on %s', name => {

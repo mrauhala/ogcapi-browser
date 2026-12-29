@@ -210,7 +210,8 @@ describe('the load’s own checks', () => {
     const first = async (failingUrl: string, error: Error) => {
       failing(failingUrl, error);
       const { validation } = await getCollections(MG);
-      return checks(validation.errors?.filter(finding => finding.title)).join(', ');
+      // Its collection's fields aside, which have no keywords
+      return checks(validation.errors?.filter(finding => finding.title && !finding.check?.startsWith('fields.'))).join(', ');
     };
     const CONFORMANCE = `${MG}/conformance?f=json`;
     expect(await first(CONFORMANCE, new Error('Blocked by CORS policy'))).toBe('reach.cors');

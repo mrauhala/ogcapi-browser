@@ -92,9 +92,9 @@ describe('tally', () => {
     expect(tally([at(0), at(1, { member: 'object' }), at(2, { severity: 'warning' })])).toEqual({ problems: 3, errors: 2, notes: 0 });
   });
 
-  it('counts FMI’s 1,922 findings as 2 errors, 3 issues and 5 notes', () => {
-    expect(harvestedFindings('fmi')).toHaveLength(1922);
-    expect(tally(harvestedFindings('fmi'))).toEqual({ problems: 5, errors: 2, notes: 5 });
+  it('counts FMI’s 1,962 findings, its entries’ field checks’ among them, as 2 errors, 5 issues and 5 notes', () => {
+    expect(harvestedFindings('fmi')).toHaveLength(1962);
+    expect(tally(harvestedFindings('fmi'))).toEqual({ problems: 7, errors: 2, notes: 5 });
   });
 
   it('counts nothing in nothing', () => {
@@ -165,6 +165,17 @@ describe('entryChecks', () => {
     const threw = { isValid: true, errors: [notChecked('The list of collections', new Error('boom'), { section: 'collections' })] };
     expect(entryChecks({ isValid: true, errors: null, collectionsValidation: threw }, 'one')).toBe('not checked');
   });
+
+  it('gives what the field checks found of an entry where no schema ran, as they ran all the same', () => {
+    const field: ValidationError = { message: 'Every Collection … SHOULD have a description parameter.', title: 'No description', severity: 'warning', check: 'fields.description', collectionId: 'one', section: 'Collections', path: '/collections/0' };
+    const noSchema = { isValid: false, errors: [appFault('No schemas loaded. Validation skipped.', { check: 'app.no-schema' }), field] };
+    expect(entryChecks({ isValid: false, errors: noSchema.errors, collectionsValidation: noSchema, collectionErrors: { one: [field] } }, 'one')).toEqual([field]);
+    const threw = { isValid: false, errors: [notChecked('The list of collections', new Error('boom'), { section: 'collections' }), field] };
+    const result = { isValid: false, errors: threw.errors, collectionsValidation: threw, collectionErrors: { one: [field] } };
+    expect(entryChecks(result, 'one')).toEqual([field]);
+    // Where they found nothing, as before
+    expect(entryChecks(result, 'two')).toBe('not checked');
+  });
 });
 
 describe('entrySummary', () => {
@@ -188,11 +199,12 @@ describe('entrySummary', () => {
     expect(entrySummary(null)).toBeNull();
     expect(entrySummary('not checked')).toEqual({ text: 'not checked', tone: null });
   });
-  it('counts FMI’s ecmwf as 2 errors and 1 issue, and opendata as 1 issue, from their many findings', () => {
+  it('counts FMI’s ecmwf as 2 errors and 3 issues, and opendata as 1 issue, from their many findings', () => {
     const fmi = harvestedResult('fmi');
     const ecmwf = entryChecks(fmi, 'ecmwf');
     expect(Array.isArray(ecmwf) && ecmwf.length).toBeGreaterThan(3);
-    expect(entrySummary(ecmwf)).toEqual({ text: '2 errors · 1 issue', tone: 'error' });
+    // Its description and keywords missing among them, SHOULDs of EDR's
+    expect(entrySummary(ecmwf)).toEqual({ text: '2 errors · 3 issues', tone: 'error' });
     expect(entrySummary(entryChecks(fmi, 'opendata'))).toEqual({ text: '1 issue', tone: 'warning' });
   });
 });

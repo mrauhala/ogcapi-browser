@@ -1,12 +1,14 @@
 import { hasMapsSupport } from './api/maps';
 import { declaredClasses } from './query/declared';
 import { MAPS_CONF } from './query/mapOffer';
-import { collectionInfoLetter, EDR, FEATURES1, MAPS1, RECORDS1, type CitedEdr } from './standards';
-import { OGC_REL, type CheckedFinding, type Citation } from './types/api';
+import { citedEdrOf, collectionInfoLetter, EDR, FEATURES1, MAPS1, RECORDS1, type CitedEdr } from './standards';
+import { OGC_REL, type CheckedFinding, type Citation, type ValidationError } from './types/api';
 import { readTemporalExtent, type ExtentFault } from './utils/extents/temporal';
 import { readVerticalExtent } from './utils/extents/vertical';
+import { IN_ENTRY } from './validation/causes';
 import { FIELD_CHECKS, type CheckId, type FieldName } from './validation/checks';
 import { collectionStandard, type CollectionStandard } from './validation/collectionStandard';
+import { isProblem } from './validation/severity';
 import type { Collection } from './DataRetrievalAPI';
 
 type Cited = Citation | readonly Citation[];
@@ -27,6 +29,12 @@ interface Found {
   part?: { number?: number; name: string };
   check?: CheckId;
   rule?: Cited | null;
+  // What's wrong, in a few words, where it isn't the field missing ("No description")
+  brief?: string;
+  // Where in the collection what it's about is, where that isn't the field's member: a part of the extent, a link. And
+  // whether that's given, where it isn't by its pointer: a link the field asks for, missing among the links given
+  at?: string;
+  given?: boolean;
 }
 
 interface FieldCheck {
@@ -45,16 +53,20 @@ const GIVEN = 'Given.';
 interface Missing {
   severity: 'error' | 'warning' | 'info';
   says: string;
+  brief?: string;
 }
 const required = (says: string): Missing => ({ severity: 'error', says });
 const recommended = (says: string): Missing => ({ severity: 'warning', says });
 const notAsked = (says: string): Missing => ({ severity: 'info', says });
-const missingFound = ({ severity, says }: Missing): Found => ({ severity, says, ...(severity === 'info' ? { rule: null } : {}) });
+const missingFound = ({ severity, says, brief }: Missing): Found => ({ severity, says, ...(brief ? { brief } : {}), ...(severity === 'info' ? { rule: null } : {}) });
 
 // A field: given, or what its standard says of it where it isn't
 function field(name: FieldName, rule: Cited | undefined, given: boolean, missing: Missing, member?: string): FieldCheck {
   return { name, rule, member, found: [given ? { severity: 'pass', says: GIVEN } : missingFound(missing)] };
 }
+
+// A link a field asks for, which isn't given where it's missing, whatever other links are
+const absentLink = (check: FieldCheck): FieldCheck => ({ ...check, found: check.found.map(each => (each.severity === 'pass' ? each : { ...each, given: false })) });
 
 // CRSs, as a list
 const listed = (values: unknown) => (Array.isArray(values) ? values.join(', ') : String(values));
@@ -116,7 +128,7 @@ function edrChecks(collection: Collection, conformsTo: readonly string[] | null)
     field('OUTPUT_FORMATS', EDR.collectionOutputFormats, Array.isArray(collection.output_formats),
       maps
         ? notAsked('Not applicable — OGC API Maps collections advertise image formats via conformance classes rather than output_formats.')
-        : required('Every collection within a collections array SHALL have an output_formats parameter.')),
+        : { ...required('Every collection within a collections array SHALL have an output_formats parameter.'), ...(collection.output_formats !== undefined ? { brief: 'output_formats, not an array' } : {}) }),
     field('PARAMETER_NAMES', EDR.collectionParameterNames, typeof collection.parameter_names != 'undefined',
       maps
         ? notAsked('Not applicable — OGC API Maps collections do not declare parameter_names.')
@@ -138,9 +150,9 @@ function featuresChecks(collection: Collection, records: boolean): FieldCheck[] 
   const type = (collection as { type?: unknown }).type;
   return [
     field('ID', mandatory, typeof collection.id != 'undefined', requires('an id')),
-    ...(records ? [field('TYPE', RECORDS1.catalogProperties, type === 'Collection', required(type === undefined
-      ? 'A catalog SHALL include all the mandatory properties listed in Table 11, a type with the fixed value of “Collection” among them.'
-      : `Its type is ${JSON.stringify(type)}, where Table 11 has the fixed value of “Collection”.`))] : []),
+    ...(records ? [field('TYPE', RECORDS1.catalogProperties, type === 'Collection', type === undefined
+      ? required('A catalog SHALL include all the mandatory properties listed in Table 11, a type with the fixed value of “Collection” among them.')
+      : { ...required(`Its type is ${JSON.stringify(type)}, where Table 11 has the fixed value of “Collection”.`), brief: 'type, not “Collection”' })] : []),
     field('TITLE', records ? RECORDS1.catalogTitle : undefined, typeof collection.title != 'undefined',
       records ? recommended('A catalog SHOULD include the title property.') : notAskedHere),
     field('DESCRIPTION', records ? RECORDS1.catalogDescription : undefined, typeof collection.description != 'undefined',
@@ -148,9 +160,9 @@ function featuresChecks(collection: Collection, records: boolean): FieldCheck[] 
     field('KEYWORDS', records ? RECORDS1.catalogKeywords : undefined, typeof collection.keywords != 'undefined',
       records ? recommended('Implementations SHOULD use the keywords property to provide free-form terms or tags associated with this catalog.') : notAskedHere),
     field('LINKS', mandatory, typeof collection.links != 'undefined', requires('links')),
-    field('ITEMS', records ? RECORDS1.catalogItemsLink : FEATURES1.collectionItemsLinks, items.length > 0, required(records
+    absentLink(field('ITEMS', records ? RECORDS1.catalogItemsLink : FEATURES1.collectionItemsLinks, items.length > 0, { ...required(records
       ? 'A link (relation: items) SHALL be included in the links section of the catalog pointing to an endpoint for accessing the records of this catalog via an API.'
-      : 'For each feature collection included in the response, the links property of the collection SHALL include an item for each supported encoding with a link to the features resource (relation: items).'), 'links'),
+      : 'For each feature collection included in the response, the links property of the collection SHALL include an item for each supported encoding with a link to the features resource (relation: items).'), brief: 'No items link' }, 'links')),
     extentField(collection, FEATURES1.collectionExtent, records ? RECORDS_EXTENT : FEATURES_EXTENT),
     field('CRS', undefined, typeof collection.crs != 'undefined', notAskedHere),
   ];
@@ -159,12 +171,14 @@ function featuresChecks(collection: Collection, records: boolean): FieldCheck[] 
 // A link a standard asks for by its relation: given where one is named as the standard names it, by a URI (http or
 // https) or a safe CURIE, and wrong where its rule is cited and the link has only the bare name some servers use
 function relationField(name: FieldName, rule: Cited | undefined, links: Collection['links'], rels: readonly string[], named: string): FieldCheck {
-  const found = (Array.isArray(links) ? links : []).filter(link => typeof link?.rel === 'string' && rels.includes(link.rel));
+  const all = Array.isArray(links) ? links : [];
+  const found = all.filter(link => typeof link?.rel === 'string' && rels.includes(link.rel));
+  const words = `${name.toLowerCase()} link`;
   if (rule && found.length > 0 && !found.some(link => link.rel?.includes(':'))) {
     const says = `Its relation is “${found[0].rel}”, where the rule names ${named}.`;
-    return { name, rule, member: 'links', found: [{ severity: 'error', says }] };
+    return { name, rule, member: 'links', found: [{ severity: 'error', says, brief: `A ${words} with the bare relation “${found[0].rel}”`, at: `/links/${all.indexOf(found[0])}` }] };
   }
-  return field(name, rule, found.length > 0, notAsked('Not given.'), 'links');
+  return absentLink(field(name, rule, found.length > 0, { ...notAsked('Not given.'), brief: `No ${words}` }, 'links'));
 }
 
 // A URI, which has a scheme ("http:", "urn:"), or a safe CURIE ("[EPSG:4326]")
@@ -195,7 +209,7 @@ function mapsChecks(collection: Collection, conformsTo: readonly string[] | null
     // Where there's no list, "only https://www.opengis.net/def/crs/OGC/1.3/CRS84 SHALL be supported"
     // (/req/crs/crs-definition B)
     collectionMap && notUris.length > 0
-      ? { name: 'CRS', rule: MAPS1.collectionCrs, found: [{ severity: 'error', says: notUrisSays }] }
+      ? { name: 'CRS', rule: MAPS1.collectionCrs, found: [{ severity: 'error', says: notUrisSays, brief: 'crs, not URIs or safe CURIEs' }] }
       : field('CRS', collectionMap ? MAPS1.collectionCrs : undefined, typeof crs != 'undefined',
         notAsked('Not given, so only CRS84 is supported.')),
   ];
@@ -232,8 +246,24 @@ const NO_SPATIAL = 'No spatial extent with a bounding box given.';
 const LEGACY_BBOX = 'Legacy bbox format';
 const spatialName = (rules: ExtentRules) => (rules.spatialRequired ? 'Spatial Extent (Mandatory)' : 'Spatial Extent (Optional)');
 
+// What's wrong with the temporal or vertical extent, in a few words, by how its reading rates it: not given (a note),
+// not readable (an error), or with nothing in it (an issue)
+const PART_BRIEFS: Record<'temporal' | 'vertical', Record<ExtentFault['severity'], string>> = {
+  temporal: { info: 'No temporal extent', error: 'A temporal extent that can’t be read', warning: 'A temporal extent with no times' },
+  vertical: { info: 'No vertical extent', error: 'A vertical extent that can’t be read', warning: 'A vertical extent with no levels' },
+};
+
 // A part of the extent shown under a plain title: given, or what's wrong with it
-const partFound = (fault: ExtentFault | null, part: Found['part'], check: CheckId): Found => ({ severity: fault?.severity ?? 'pass', says: fault?.says ?? GIVEN, part, check, rule: null });
+const partFound = (fault: ExtentFault | null, part: Found['part'], check: CheckId, of: 'temporal' | 'vertical'): Found => ({
+  severity: fault?.severity ?? 'pass', says: fault?.says ?? GIVEN, part, check, rule: null, at: `/extent/${of}`,
+  ...(fault ? { brief: PART_BRIEFS[of][fault.severity] } : {}),
+});
+
+// What's missing of a spatial extent, in a few words
+function spatialBrief(spatial: unknown, bbox: unknown): string {
+  if (!spatial || typeof spatial !== 'object') return 'No spatial extent';
+  return bbox ? 'No crs in the spatial extent' : 'No bbox in the spatial extent';
+}
 
 // The extent, and its spatial, temporal and vertical parts numbered under its letter: what's found of each, and how
 // they're shown
@@ -247,15 +277,16 @@ function extentField(collection: Collection, rule: Cited | undefined, rules: Ext
   const spatialGiven = Boolean(spatial && bbox && (spatial.crs || !rules.spatialRequired));
   const temporal = readTemporalExtent(extent.temporal).fault;
   const vertical = extent.vertical ? readVerticalExtent(extent.vertical).fault : null;
+  const spatialPart = { part: { number: 1, name: spatialName(rules) }, check: 'fields.extent-spatial' as const, rule: null, at: '/extent/spatial' };
   const found: Found[] = [
     { severity: 'pass', says: GIVEN },
-    spatialGiven ? { severity: 'pass', says: GIVEN, part: { number: 1, name: spatialName(rules) }, check: 'fields.extent-spatial', rule: null }
-      : { severity: rules.spatialRequired ? 'error' : 'info', says: rules.spatialRequired ? SPATIAL_REQUIRED : NO_SPATIAL, part: { number: 1, name: spatialName(rules) }, check: 'fields.extent-spatial', rule: null },
+    spatialGiven ? { severity: 'pass', says: GIVEN, ...spatialPart }
+      : { severity: rules.spatialRequired ? 'error' : 'info', says: rules.spatialRequired ? SPATIAL_REQUIRED : NO_SPATIAL, brief: spatialBrief(spatial, bbox), ...spatialPart },
     ...(spatialGiven && rules.bbox && !Array.isArray(bbox![0])
-      ? [{ severity: 'error' as const, says: `This collection uses a flat array format instead of ${rules.bbox.standard} array-of-bbox-arrays format.`, part: { name: LEGACY_BBOX }, check: 'fields.extent-bbox' as const, rule: rules.bbox.rule }]
+      ? [{ severity: 'error' as const, says: `This collection uses a flat array format instead of ${rules.bbox.standard} array-of-bbox-arrays format.`, brief: 'bbox, a flat array, not an array of boxes', part: { name: LEGACY_BBOX }, check: 'fields.extent-bbox' as const, rule: rules.bbox.rule, at: '/extent/spatial/bbox' }]
       : []),
-    partFound(temporal, { number: 2, name: 'Temporal Extent (Optional)' }, 'fields.extent-temporal'),
-    ...(extent.vertical ? [partFound(vertical, { number: 3, name: 'Vertical Extent (Optional)' }, 'fields.extent-vertical')] : []),
+    partFound(temporal, { number: 2, name: 'Temporal Extent (Optional)' }, 'fields.extent-temporal', 'temporal'),
+    ...(extent.vertical ? [partFound(vertical, { number: 3, name: 'Vertical Extent (Optional)' }, 'fields.extent-vertical', 'vertical')] : []),
   ];
   return { name: 'EXTENT', rule, found };
 }
@@ -271,7 +302,8 @@ function fieldChecksOf(collection: Collection, conformsTo: readonly string[] | n
 }
 
 // What one check found of a field, or of a part of it: its title, lettered as its statement is, what it found, the rule
-// it rests on, and where the field is, if it's there
+// it rests on, and where the field is, if it's there. Where something's wrong, what in a few words. And where in the
+// collection what it checked is, and whether that's given
 export interface FieldFound {
   title: string;
   severity: Found['severity'];
@@ -279,6 +311,23 @@ export interface FieldFound {
   check: CheckId;
   rule?: Cited;
   path?: string;
+  brief?: string;
+  at: string;
+  given: boolean;
+}
+
+// The deepest part of a pointer a collection gives: the pointer itself where it's given. A member set to undefined, as
+// JSON can't have one, isn't
+function nearest(collection: object, pointer: string): string {
+  let value: unknown = collection;
+  let reached = '';
+  for (const segment of pointer.split('/').slice(1)) {
+    const next = value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, segment) ? (value as Record<string, unknown>)[segment] : undefined;
+    if (next === undefined) break;
+    value = next;
+    reached += `/${segment}`;
+  }
+  return reached;
 }
 
 // What the field checks found of a collection, in order, and the standard it was checked under. What each checked is
@@ -293,6 +342,7 @@ export function fieldsFound(collection: Collection, conformsTo: readonly string[
       const title = !found.part ? name : found.part.number && letter ? `${letter}.${found.part.number}: ${found.part.name}` : found.part.name;
       const member = check.member ?? check.name.toLowerCase();
       const rule = found.rule === null ? undefined : found.rule ?? check.rule;
+      const at = found.at ?? `/${member}`;
       return {
         title,
         severity: found.severity,
@@ -300,6 +350,9 @@ export function fieldsFound(collection: Collection, conformsTo: readonly string[
         check: found.check ?? FIELD_CHECKS[check.name],
         ...(rule ? { rule } : {}),
         ...(has(member) ? { path: `/${member}` } : {}),
+        ...(found.severity !== 'pass' ? { brief: found.brief ?? `No ${member}` } : {}),
+        at,
+        given: found.given ?? nearest(collection, at) === at,
       };
     })),
   };
@@ -312,6 +365,77 @@ export function collectionFieldFindings(collection: Collection, conformsTo: read
   const { standard, found } = fieldsFound(collection, conformsTo, version);
   return [
     ...(standard === 'other' ? [{ message: NOT_CHECKED, severity: 'info' as const, source: 'fields' as const, check: 'fields.standard' as const }] : []),
-    ...found.map(({ title, says, ...rest }): CheckedFinding => ({ message: `${title}: ${says}`, source: 'fields', ...rest })),
+    ...found.map((line): CheckedFinding => ({
+      message: `${line.title}: ${line.says}`,
+      source: 'fields',
+      severity: line.severity,
+      check: line.check,
+      ...(line.rule ? { rule: line.rule } : {}),
+      ...(line.path ? { path: line.path } : {}),
+    })),
   ];
+}
+
+// The schema findings that report what a field check found wrong, of the same collection: what it's about missing, where
+// it isn't given, or wrong at it or within it, where it is. Only a problem reports it, as a note says nothing's wrong.
+// Their pointers are within the collection, or within its entry in the list
+const REPORTS_MISSING: ReadonlySet<string> = new Set(['schema.required', 'schema.dependentRequired', 'schema.dependencies']);
+export function reportedBy(found: FieldFound, findings: readonly ValidationError[]): ValidationError[] {
+  if (found.severity === 'pass') return [];
+  const cut = found.at.lastIndexOf('/');
+  const parent = found.at.slice(0, cut);
+  const last = found.at.slice(cut + 1);
+  return findings.filter(finding => {
+    if (!isProblem(finding) || finding.check?.startsWith('fields.')) return false;
+    const path = (finding.path ?? '').replace(IN_ENTRY, '');
+    if (path === parent && finding.member === last && finding.check !== undefined && REPORTS_MISSING.has(finding.check)) return true;
+    return path === found.at || (found.given && path.startsWith(`${found.at}/`));
+  });
+}
+
+// An entry's place in the list
+const ENTRY_INDEX = /^\/collections\/(\d+)(?=\/|$)/;
+
+// What's said of a collection served under none of the standards checked, in a few words
+const NOT_CHECKED_BRIEF = 'Served under none of the standards checked';
+
+// The field checks of every entry in a list of collections, as the load runs them on the list it has, with no request
+// of their own: what they find, rated as they rate it, at its place in the entry, where the schemas haven't reported it
+// already. The schemas' findings are the list's. A collection served under none of the standards checked has its
+// fields shown, not checked, and only that is said of it
+export function entryFieldFindings(list: readonly unknown[], conformsTo: readonly string[] | null | undefined, schemaFindings: readonly ValidationError[] | null | undefined): CheckedFinding[] {
+  const { version } = citedEdrOf(conformsTo);
+  const byEntry = new Map<number, ValidationError[]>();
+  for (const finding of schemaFindings ?? []) {
+    const index = ENTRY_INDEX.exec(finding.path ?? '')?.[1];
+    if (index === undefined || !isProblem(finding)) continue;
+    const of = byEntry.get(Number(index));
+    if (of) of.push(finding);
+    else byEntry.set(Number(index), [finding]);
+  }
+  const findings: CheckedFinding[] = [];
+  list.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+    const collection = entry as Collection;
+    const { standard, found } = fieldsFound(collection, conformsTo ?? null, version);
+    const reported = byEntry.get(index) ?? [];
+    const collectionId = collection.id ? String(collection.id) : undefined;
+    const placed = (at: string) => ({ section: 'Collections', path: `/collections/${index}${nearest(collection, at)}`, ...(collectionId !== undefined ? { collectionId } : {}) });
+    if (standard === 'other') {
+      findings.push({ title: NOT_CHECKED_BRIEF, message: NOT_CHECKED, severity: 'info', check: 'fields.standard', ...placed('') });
+      return;
+    }
+    for (const line of found) {
+      if (line.severity === 'pass' || reportedBy(line, reported).length > 0) continue;
+      findings.push({
+        title: line.brief ?? line.title,
+        message: line.says,
+        severity: line.severity,
+        check: line.check,
+        ...placed(line.at),
+        ...(line.rule ? { rule: line.rule } : {}),
+      });
+    }
+  });
+  return findings;
 }

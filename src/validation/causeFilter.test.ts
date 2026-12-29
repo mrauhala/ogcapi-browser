@@ -15,18 +15,19 @@ describe('the popover’s filter', () => {
 
   it('keeps the causes of one kind', () => {
     expect(kinds({ severity: 'error', document: null })).toEqual(['error', 'error']);
-    expect(kinds({ severity: 'warning', document: null })).toEqual(['warning', 'warning', 'warning']);
+    expect(kinds({ severity: 'warning', document: null })).toEqual(['warning', 'warning', 'warning', 'warning', 'warning']);
     expect(kinds({ severity: 'info', document: null })).toHaveLength(5);
   });
 
   it('keeps a document’s causes, a collection’s entry counted in the list’s', () => {
     expect(filterCauses(fmi, { severity: null, document: 'openApi' }).map(cause => cause.document)).toEqual(['openApi', 'openApi']);
-    expect(filterCauses(fmi, { severity: null, document: 'collections' })).toHaveLength(8);
+    // Its entries' field checks' 2 among them
+    expect(filterCauses(fmi, { severity: null, document: 'collections' })).toHaveLength(10);
     expect(filterCauses(fmi, { severity: null, document: 'landingPage' })).toEqual([]);
   });
 
   it('keeps what both let through', () => {
-    expect(kinds({ severity: 'warning', document: 'collections' })).toEqual(['warning']);
+    expect(kinds({ severity: 'warning', document: 'collections' })).toEqual(['warning', 'warning', 'warning']);
     expect(kinds({ severity: 'error', document: 'openApi' })).toEqual([]);
   });
 

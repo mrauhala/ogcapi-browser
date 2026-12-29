@@ -95,11 +95,11 @@ describe('CollectionsList', () => {
     expect(html).toContain('border-color:transparent');
   });
 
-  it('counts FMI’s ecmwf by cause: 2 errors and 1 issue from its many findings', () => {
+  it('counts FMI’s ecmwf by cause: 2 errors and 3 issues from its many findings', () => {
     const fmi = harvestedResult('fmi');
     state.collections = [{ ...collection, id: 'ecmwf', title: 'ECMWF' }, { ...collection, id: 'opendata', title: 'Opendata' }];
     const text = words(render(fmi));
-    expect(text).toContain('2 errors · 1 issue ECMWF');
+    expect(text).toContain('2 errors · 3 issues ECMWF');
     expect(text).toContain('1 issue Opendata');
   });
 

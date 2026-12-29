@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { collectionFieldFindings, fieldsFound, NOT_CHECKED, type FieldFound } from './collectionFieldChecks';
-import { citedEdrOf, citedRules, EDR } from './standards';
-import type { Collection } from './types/api';
+import { collectionFieldFindings, entryFieldFindings, fieldsFound, NOT_CHECKED, reportedBy, type FieldFound } from './collectionFieldChecks';
+import { citedEdrOf, citedRules, EDR, FEATURES1 } from './standards';
+import type { Collection, ValidationError } from './types/api';
+import { causesOf } from './validation/causes';
+import { harvestedFindings, recordedCollections } from './validation/__fixtures__/findings';
 import root from './validation/__fixtures__/meteocore-root-collections.json';
 import polytope from './validation/__fixtures__/polytope-edr-maps.json';
 import vedur from './validation/__fixtures__/vedur-collection-10min.json';
@@ -502,7 +504,9 @@ describe('collectionFieldFindings', () => {
     it(`finds what the field checks find, one finding each: ${name}`, () => {
       const { found } = fieldsFound(collection as Collection, conformsTo, conformsTo === EDR_1_2 ? '1.2' : '1.1');
       expect(found.length).toBeGreaterThan(0);
-      expect(findings(collection, conformsTo)).toEqual(found.map(({ title, says, ...rest }) => ({ message: `${title}: ${says}`, source: 'fields', ...rest })));
+      expect(findings(collection, conformsTo)).toEqual(found.map(({ title, says, severity, check, rule, path }) => ({
+        message: `${title}: ${says}`, source: 'fields', severity, check, ...(rule ? { rule } : {}), ...(path ? { path } : {}),
+      })));
     });
   }
 
@@ -535,5 +539,97 @@ describe('collectionFieldFindings', () => {
     const found = findings(coverage, FEATURES);
     expect(found[0]).toEqual({ message: NOT_CHECKED, severity: 'info', source: 'fields', check: 'fields.standard' });
     expect(found.slice(1).every(finding => finding.severity === 'pass' || finding.severity === 'info')).toBe(true);
+  });
+});
+
+describe('entryFieldFindings: the field checks of every entry, as the load runs them', () => {
+  // A schema's finding in an entry of the list
+  const schema = (path: string, keyword: string, extra: Partial<ValidationError> = {}): ValidationError => ({
+    message: `${path}: ${keyword}`, keyword, check: `schema.${keyword}` as ValidationError['check'], path, section: 'Collections', schema: 'EDR 1.2', ...extra,
+  });
+  const missing = (index: number, member: string, parent = '') => schema(`/collections/${index}${parent}`, 'required', { member, params: { missingProperty: member } });
+  const checksOf = (found: readonly ValidationError[]) => found.map(finding => `${finding.check} ${finding.path}`);
+  // Every field given, its temporal extent too
+  const given = { ...full, extent: { ...full.extent, temporal: { interval: [['2020-01-01T00:00:00Z', '2021-01-01T00:00:00Z']] } } };
+
+  it('finds a fault where its entry has it, in the list, rated and cited as its check has it', () => {
+    const found = entryFieldFindings([given, { ...given, id: 'two', description: undefined }], EDR_1_2, null);
+    expect(found).toEqual([{
+      title: 'No description', message: 'Every Collection within a collections array SHOULD have a description parameter.', severity: 'warning',
+      check: 'fields.description', section: 'Collections', path: '/collections/1', collectionId: 'two', rule: EDR.collectionDescription,
+    }]);
+    // Nothing of what's given, or asked of nothing
+    expect(entryFieldFindings([given], EDR_1_2, null)).toEqual([]);
+  });
+
+  it('makes one cause of a field missing in many collections, in their entries', () => {
+    const list = ['a', 'b', 'c'].map(id => ({ ...given, id, keywords: undefined }));
+    const causes = causesOf(entryFieldFindings(list, EDR_1_2, null));
+    expect(causes).toHaveLength(1);
+    expect(causes[0]).toMatchObject({ document: 'collectionEntry', where: '', check: 'fields.keywords', severity: 'warning', placeCount: 3 });
+    expect([...causes[0].collections.keys()]).toEqual(['a', 'b', 'c']);
+  });
+
+  it('adds no second cause for what a schema found: a member missing, or wrong at it or within it', () => {
+    const bare = { id: 'one', title: 't', description: 'd', keywords: [], output_formats: 'CoverageJSON', extent: { ...given.extent, spatial: { bbox: [1, 2, 3, 4], crs: 'CRS84' } } };
+    const alone = entryFieldFindings([bare], EDR_1_2, null);
+    expect(checksOf(alone)).toEqual([
+      'fields.links /collections/0', 'fields.extent-bbox /collections/0/extent/spatial/bbox', 'fields.data_queries /collections/0',
+      'fields.crs /collections/0', 'fields.output_formats /collections/0/output_formats', 'fields.parameter_names /collections/0',
+    ]);
+    const reported = [
+      missing(0, 'links'), missing(0, 'data_queries'), missing(0, 'crs'), missing(0, 'parameter_names'),
+      schema('/collections/0/output_formats', 'type', { member: 'string' }),
+      schema('/collections/0/extent/spatial/bbox/0', 'type', { member: 'number' }),
+    ];
+    expect(entryFieldFindings([bare], EDR_1_2, reported)).toEqual([]);
+    // Another entry's, or a note, reports nothing of this one
+    expect(entryFieldFindings([bare], EDR_1_2, reported.map(finding => ({ ...finding, path: finding.path!.replace('/0', '/1') })))).toEqual(alone);
+    expect(entryFieldFindings([bare], EDR_1_2, reported.map(finding => ({ ...finding, severity: 'info' })))).toEqual(alone);
+  });
+
+  it('keeps a link asked for that isn’t given, whatever’s wrong with the other links', () => {
+    const line = (collection: object) => fieldsFound(collection as Collection, FEATURES, '1.1').found.find(found => found.check === 'fields.items')!;
+    const noItems = line({ id: 'f', links: [{ href: 'x', rel: 'self' }], itemType: 'feature' });
+    // Not where it's a Features collection by its itemType: no items link
+    expect(noItems).toMatchObject({ severity: 'error', at: '/links', given: false, brief: 'No items link' });
+    expect(reportedBy(noItems, [schema('/collections/0/links/0/href', 'type')])).toEqual([]);
+    expect(reportedBy(noItems, [missing(0, 'links')])).toHaveLength(1);
+  });
+
+  it('holds a Features collection to Features’ fields, not EDR’s, on an API declaring both', () => {
+    const feature = { id: 'obs', links: [ITEMS], itemType: 'feature', extent: { spatial: { bbox: [[1, 2, 3, 4]] } } };
+    const found = entryFieldFindings([feature], EDR_AND_FEATURES, null);
+    expect(found.some(finding => /data_queries|output_formats|parameter_names/.test(finding.check))).toBe(false);
+    // What Features 1 doesn't ask for is a note, citing nothing
+    expect(found.filter(finding => finding.severity !== 'info')).toEqual([]);
+    expect(found.find(finding => finding.check === 'fields.keywords')).toEqual(expect.objectContaining({ title: 'No keywords', severity: 'info' }));
+    expect(found.some(finding => finding.rule !== undefined)).toBe(false);
+    // Its items link where it has none, under Features' rule
+    const noItems = entryFieldFindings([{ ...feature, links: [] }], EDR_AND_FEATURES, null).find(finding => finding.check === 'fields.items');
+    expect(noItems).toMatchObject({ title: 'No items link', severity: 'error', path: '/collections/0/links', rule: FEATURES1.collectionItemsLinks });
+  });
+
+  it('says only that it doesn’t check the fields of a collection served under none of the standards checked', () => {
+    const coverage = { id: 'c', links: [{ href: 'x', rel: 'http://www.opengis.net/def/rel/ogc/1.0/coverage' }] };
+    expect(entryFieldFindings([coverage], FEATURES, null)).toEqual([{
+      title: 'Served under none of the standards checked', message: NOT_CHECKED, severity: 'info', check: 'fields.standard', section: 'Collections', path: '/collections/0', collectionId: 'c',
+    }]);
+  });
+
+  it('skips what isn’t a collection', () => {
+    expect(entryFieldFindings([null, 'x', [], { ...given, keywords: undefined }], EDR_1_2, null).map(finding => finding.path)).toEqual(['/collections/3']);
+  });
+
+  // The fixtures' own: recorded lists that give the very schema findings harvested
+  it('on the real APIs: FMI’s 20 collections without a description or keywords, a cause each; GeoMet held to no EDR field', () => {
+    const fmi = causesOf(harvestedFindings('fmi')).filter(cause => cause.check?.startsWith('fields.'));
+    expect(fmi.map(cause => [cause.check, cause.severity, cause.collections.size])).toEqual([['fields.description', 'warning', 20], ['fields.keywords', 'warning', 20]]);
+    const geomet = causesOf(harvestedFindings('geomet')).filter(cause => cause.check?.startsWith('fields.'));
+    expect(geomet.map(cause => [cause.check, cause.severity, cause.collections.size])).toEqual([['fields.extent-temporal', 'info', 7], ['fields.standard', 'info', 60]]);
+    expect(recordedCollections('geomet').collections).toHaveLength(104);
+    // Polytope's 9 collections without output_formats are the schema's cause, and only its
+    const polytope = causesOf(harvestedFindings('polytope'));
+    expect(polytope.filter(cause => cause.member === 'output_formats' || cause.check === 'fields.output_formats').map(cause => [cause.check, cause.collections.size])).toEqual([['schema.required', 9]]);
   });
 });

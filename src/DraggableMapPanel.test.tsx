@@ -15,7 +15,7 @@ const render = (id: string, validation: ValidationResult) => {
 
 describe('DraggableMapPanel', () => {
   it('has the row’s status line, counted by cause', () => {
-    expect(render('ecmwf', harvestedResult('fmi'))).toContain('2 errors · 1 issue ECMWF');
+    expect(render('ecmwf', harvestedResult('fmi'))).toContain('2 errors · 3 issues ECMWF');
     expect(render('ecmwf', harvestedResult('meteocore'))).toContain('No faults found ECMWF');
   });
 

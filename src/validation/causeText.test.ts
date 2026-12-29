@@ -29,6 +29,8 @@ describe('a cause’s title and places, on real APIs', () => {
       'warning | No default_output_format | 329 places: 7 query types in 47 collections',
       'info | No crs_details | 329 places: 7 query types in 47 collections',
       'info | Not a date-time | 100 places in 47 collections',
+      'warning | No description | 20 collections',
+      'warning | No keywords | 20 collections',
       'warning | The API docs mark corridor-height optional; EDR requires it | 47 collections',
       'warning | The API docs mark height-units optional; EDR requires it | 47 collections',
     ]);
@@ -58,7 +60,12 @@ describe('a cause’s title and places, on real APIs', () => {
     // Its place is the document itself, which is said elsewhere
     expect(causePlaces(conformance)).toBe('');
     // A schema's cause says nothing beside its title
-    for (const cause of causesOf(harvestedFindings('fmi'))) expect(causeMessage(cause)).toBeNull();
+    const fmi = causesOf(harvestedFindings('fmi'));
+    for (const cause of fmi.filter(each => each.check?.startsWith('schema.'))) expect(causeMessage(cause)).toBeNull();
+    // A field check's says what its rule asks
+    const description = fmi.find(cause => cause.check === 'fields.description')!;
+    expect(causeTitle(description)).toBe('No description');
+    expect(causeMessage(description)).toBe('Every Collection within a collections array SHOULD have a description parameter.');
   });
 });
 

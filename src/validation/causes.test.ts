@@ -41,14 +41,14 @@ const definition = (path: string, extra: Partial<ValidationError> = {}): Validat
 const alternative = (path: string, keyword = 'oneOf', extra: Partial<ValidationError> = {}) =>
   definition(path, { keyword, check: keyword === 'oneOf' ? 'schema.oneOf' : 'schema.required', member: keyword === 'required' ? '$ref' : undefined, ...extra });
 
-describe('causesOf on five real APIs, as loaded on 2026-12-19', () => {
+describe('causesOf on five real APIs, as loaded on 2026-12-19, with the field checks of their entries', () => {
   it.each<[HarvestName, number, number, number, number, number]>([
     // name, findings, causes, errors, issues, notes
-    ['fmi', 1922, 10, 2, 3, 5],
-    ['geomet', 20, 10, 10, 0, 0],
-    ['knmi', 23, 4, 0, 2, 2],
-    ['polytope', 134, 17, 6, 9, 2],
-    ['meteocore', 0, 0, 0, 0, 0],
+    ['fmi', 1962, 12, 2, 5, 5],
+    ['geomet', 87, 12, 10, 0, 2],
+    ['knmi', 83, 7, 0, 5, 2],
+    ['polytope', 137, 20, 6, 9, 5],
+    ['meteocore', 14, 1, 0, 1, 0],
   ])('%s: %i findings are %i causes, %i errors, %i issues and %i notes', (name, findings, causes, errors, issues, notes) => {
     const harvested = harvestedFindings(name);
     const grouped = causesOf(harvested);

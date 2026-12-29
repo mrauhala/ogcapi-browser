@@ -3,10 +3,15 @@ import { gunzipSync } from 'zlib';
 import type { ValidationError, ValidationResult } from '../../types/api';
 import { isProblem, serviceValid } from '../severity';
 import SchemaValidator from '../../SchemaValidator';
+import { entryFieldFindings } from '../../collectionFieldChecks';
+import type { Collection } from '../../types/api';
 
 // What the app found loading five real APIs on 2026-12-19, as the badge counts it: getCollections, then the API
 // definition's structure and its lint, merged as OpenApiContext merges them. Trimmed to the fields grouping by cause
-// reads, the values found cut at 300 characters, titles as the app words them now, and gzipped to keep the repo small
+// reads, the values found cut at 300 characters, titles as the app words them now, and gzipped to keep the repo small.
+// The field checks of each entry in /collections are computed as the load computes them, from each API's list and
+// conformance as recorded on 2026-12-29 (recorded-collections.json.gz): lists that give the very schema findings
+// harvested, each collection trimmed to what its field checks read
 export const HARVESTS = {
   fmi: 'https://opendata.fmi.fi/edr',
   geomet: 'https://api.weather.gc.ca',
@@ -48,8 +53,30 @@ export async function checkedSections(conformsTo: readonly string[]): Promise<Pi
   };
 }
 
+// Each API's list of collections and conformance, as recorded
+interface Recorded {
+  api: string;
+  conformsTo: string[];
+  collections: Collection[];
+}
+let recorded: Record<HarvestName, Recorded> | null = null;
+export function recordedCollections(name: HarvestName): Recorded {
+  recorded ??= JSON.parse(gunzipSync(readFileSync(new URL('./recorded-collections.json.gz', import.meta.url))).toString('utf8')).apis as Record<HarvestName, Recorded>;
+  return recorded[name];
+}
+
+// The list's own section, and the landing page's before it: the load's field checks come after them, as the list's
+const BEFORE_FIELDS = /^(landing|collections$)/i;
+
 export function harvestedFindings(name: HarvestName): ValidationError[] {
-  return JSON.parse(gunzipSync(readFileSync(new URL(`./${name}-findings.json.gz`, import.meta.url))).toString('utf8')).findings;
+  const findings: ValidationError[] = JSON.parse(gunzipSync(readFileSync(new URL(`./${name}-findings.json.gz`, import.meta.url))).toString('utf8')).findings;
+  const { collections, conformsTo } = recordedCollections(name);
+  const listed = findings.filter(finding => finding.section === 'Collections');
+  let after = 0;
+  findings.forEach((finding, index) => {
+    if (BEFORE_FIELDS.test(finding.section ?? '')) after = index + 1;
+  });
+  return [...findings.slice(0, after), ...entryFieldFindings(collections, conformsTo, listed), ...findings.slice(after)];
 }
 
 const harvestedResults = new Map<HarvestName, ValidationResult>();

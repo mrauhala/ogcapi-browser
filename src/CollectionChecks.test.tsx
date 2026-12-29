@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import CollectionChecks from './CollectionChecks';
 import { words } from './coverage/cellsTestData';
 import { openerHere } from './hooks/useCauseOpener';
-import type { Collection, Place, ValidationResult } from './types/api';
+import { entryFieldFindings, NOT_CHECKED } from './collectionFieldChecks';
+import type { Collection, Place, ValidationError, ValidationResult } from './types/api';
 import { causesOf, type Cause } from './validation/causes';
 import { entryChecks, entrySummary, notChecked, tally } from './validation/severity';
-import { DECLARED, harvestedResult, HARVESTS, type HarvestName } from './validation/__fixtures__/findings';
-import polytope from './validation/__fixtures__/polytope-edr-maps.json';
+import { harvestedResult, HARVESTS, recordedCollections, type HarvestName } from './validation/__fixtures__/findings';
 
 // The loaded API's conformance, which says which EDR version is cited, and how its API definition stands
 const api = vi.hoisted(() => ({ conformsTo: null as readonly string[] | null, openApi: 'none' }));
@@ -19,7 +19,6 @@ afterEach(() => {
   api.openApi = 'none';
 });
 
-const CONFORMS: Record<HarvestName, readonly string[] | null> = { fmi: DECLARED.fmi, knmi: DECLARED.knmi, polytope: polytope.conformsTo, geomet: null, meteocore: null };
 const EDR_1_2 = ['http://www.opengis.net/spec/ogcapi-edr-1/1.2/conf/core'];
 // The list checked against a schema, as a load reports it
 const LIST = { isValid: true, errors: null, schemaResults: [{ schema: 'EDR 1.2', isValid: true }] };
@@ -39,10 +38,18 @@ const full = {
 
 const render = (collection: object, validation: ValidationResult) =>
   renderToStaticMarkup(<CollectionChecks collection={collection as unknown as Collection} validationResult={validation} />);
-// A collection of a harvested API, checked as its load had it
-const harvested = (name: HarvestName, id: string, collection: object = { ...full, id }) => {
-  api.conformsTo = CONFORMS[name];
-  return render(collection, harvestedResult(name));
+// A collection of a harvested API, as its list has it, checked as its load had it
+const harvested = (name: HarvestName, id: string) => {
+  const { conformsTo, collections } = recordedCollections(name);
+  api.conformsTo = conformsTo;
+  return render(collections.find(collection => String(collection.id) === id)!, harvestedResult(name));
+};
+// A collection checked as a load checks it, alone in its list: what its schema found, and what its field checks add
+const loaded = (collection: object, schema: ValidationError[] = []): ValidationResult => {
+  const fields = entryFieldFindings([collection], api.conformsTo, schema);
+  const errors = [...schema, ...fields];
+  const id = String((collection as { id: unknown }).id);
+  return { isValid: false, errors: errors.length > 0 ? errors : null, collectionsValidation: { ...LIST, errors }, collectionErrors: errors.length > 0 ? { [id]: errors } : {} };
 };
 
 // The parts of the checks, from the HTML: the causes of its entry, before anything folded, and each fold, from its
@@ -74,20 +81,23 @@ describe('CollectionChecks', () => {
   describe('FMI’s ecmwf', () => {
     const html = () => harvested('fmi', 'ecmwf');
 
-    it('lists the 3 causes of its entry, errors first, each with its places here out of all', () => {
+    it('lists the 5 causes of its entry, errors first, each with its places here out of all, its fields’ among them', () => {
       const entry = entryOf(html());
-      expect(rowsOf(entry)).toEqual(['error', 'error', 'warning']);
+      expect(rowsOf(entry)).toEqual(['error', 'error', 'warning', 'warning', 'warning']);
       const rows = rowTexts(entry);
       expect(rows[0]).toMatch(/^A number, not a string or null 2 places here · 44 in 22 collections/);
       expect(rows[1]).toMatch(/^A number, not a string or null 4 places here · 131 in 22 collections/);
       expect(rows[2]).toMatch(/^No default_output_format 7 places here · 329 in 47 collections/);
       expect(rows[1]).toContain('/extent/custom/*/values/*');
+      // What its field checks found, said with the rule it rests on
+      expect(rows[3]).toBe('No description 1 place here · 20 collections Every Collection within a collections array SHOULD have a description parameter. EDR 1.2 /req/edr/rc-collection-info C, test B.14');
+      expect(rows[4]).toMatch(/^No keywords 1 place here · 20 collections /);
     });
 
     it('heads them with its tally, as its row has it, and says its own document is checked only when sent', () => {
       const text = textOf(html());
-      expect(text).toMatch(/^Checks of its entry in \/collections Its own document, \/collections\/ecmwf, is a separate request, not checked until it’s sent\. 2 errors 1 issue /);
-      expect(entrySummary(entryChecks(harvestedResult('fmi'), 'ecmwf'))?.text).toBe('2 errors · 1 issue');
+      expect(text).toMatch(/^Checks of its entry in \/collections Its own document, \/collections\/ecmwf, is a separate request, not checked until it’s sent\. 2 errors 3 issues /);
+      expect(entrySummary(entryChecks(harvestedResult('fmi'), 'ecmwf'))?.text).toBe('2 errors · 3 issues');
     });
 
     it('says the API definition’s 2 issues about its queries apart, folded, and doesn’t count them', () => {
@@ -96,7 +106,7 @@ describe('CollectionChecks', () => {
       expect(queries.heading).toBe(`${QUERIES} 2 issues`);
       expect(queries.rows).toEqual(['warning', 'warning']);
       expect(rowTexts(queries.body).every(row => row.includes('1 place here · 47 collections'))).toBe(true);
-      expect(words(html())).not.toContain('3 issues');
+      expect(words(html())).not.toContain('5 issues');
     });
 
     it('folds its 5 notes', () => {
@@ -133,6 +143,11 @@ describe('CollectionChecks', () => {
     expect(foldOf(html, QUERIES)?.heading).toBe(`${QUERIES} 8 issues`);
     expect(foldOf(html, '2 notes')?.rows).toEqual(['info', 'info']);
     expect(entrySummary(entryChecks(harvestedResult('polytope'), 'extremes-dt'))?.text).toBe('3 errors');
+    // Its field check of output_formats, which the schema found missing, is that cause, rated as it is, and no other
+    const fields = foldOf(html, FIELDS)!;
+    expect(fields.heading).toBe(`${FIELDS} 1 error · 11 passed`);
+    expect(rowTexts(fields.body)[rowsOf(fields.body).indexOf('error')]).toBe('K: OUTPUT_FORMATS');
+    expect(words(entry).split('output_formats').length - 1).toBe(1);
   });
 
   it('puts each row’s places under its title, the pane being narrower than the popover', () => {
@@ -147,10 +162,10 @@ describe('CollectionChecks', () => {
     expect(rowTexts(entry)[0]).toBe('No output_formats 1 place here · 9 collections EDR 1.2 /req/collections/rc-md-success B, test B.10');
   });
 
-  it('KNMI’s EV24_oper: no faults found, a note, and a note on its queries', () => {
+  it('KNMI’s EV24_oper: 3 issues of its fields, a note, and a note on its queries', () => {
     const html = harvested('knmi', 'EV24_oper');
-    expect(words(html)).toContain('not checked until it’s sent. No faults found ');
-    expect(rowsOf(entryOf(html))).toEqual([]);
+    expect(words(html)).toContain('not checked until it’s sent. 3 issues ');
+    expect(rowTexts(entryOf(html)).map(row => row.slice(0, row.indexOf(' 1 place')))).toEqual(['No title', 'No description', 'No keywords']);
     expect(foldOf(html, QUERIES)?.heading).toBe(`${QUERIES} 1 note`);
     expect(foldOf(html, '1 note')?.rows).toEqual(['info']);
   });
@@ -164,15 +179,19 @@ describe('CollectionChecks', () => {
     expect(html).toContain(FIELDS);
   });
 
-  // The row, the map panel and the chip count the same
-  it('lists as many errors and issues as its row counts, for every collection of every API', () => {
+  // The row, the map panel and the chip count the same, and the fields say no more than they do
+  it('lists as many errors and issues as its row counts, for every collection of every API, its fields none it doesn’t', () => {
     for (const name of Object.keys(HARVESTS) as HarvestName[]) {
       const result = harvestedResult(name);
       for (const id of Object.keys(result.collectionErrors ?? {})) {
-        const entry = entryOf(harvested(name, id));
+        const html = harvested(name, id);
+        const entry = entryOf(html);
         const counts = tally(result.collectionErrors![id]);
         expect(rowsOf(entry).length, `${name} ${id}`).toBe(counts.problems);
         expect(rowsOf(entry).filter(kind => kind === 'error').length, `${name} ${id}`).toBe(counts.errors);
+        const fields = rowsOf(foldOf(html, FIELDS)!.body);
+        expect(fields.filter(kind => kind === 'error').length, `${name} ${id}`).toBeLessThanOrEqual(counts.errors);
+        expect(fields.filter(kind => kind === 'warning').length, `${name} ${id}`).toBeLessThanOrEqual(counts.problems - counts.errors);
       }
     }
   });
@@ -216,35 +235,48 @@ describe('CollectionChecks', () => {
       expect(body).toContain('aria-label="Passed"');
     });
 
-    it('says what’s wrong with one, with the rule it rests on, and only there', () => {
+    it('marks one that fails with its icon only, its cause above saying what’s wrong and citing the rule', () => {
       api.conformsTo = EDR_1_2;
-      const { heading, body } = fields({ ...full, keywords: undefined });
+      const html = render({ ...full, keywords: undefined }, loaded({ ...full, keywords: undefined }));
+      const { heading, body } = foldOf(html, FIELDS)!;
       expect(heading).toMatch(new RegExp(`^${FIELDS} 1 issue · `));
-      const keywords = rowTexts(body).find(row => row.startsWith('D: KEYWORDS'));
-      expect(keywords).toBe('D: KEYWORDS Every Collection within a collections array SHOULD have a keywords parameter. EDR 1.2 /req/edr/rc-collection-info D, test B.14');
-      expect(rowTexts(body).find(row => row.startsWith('A: ID'))).toBe('A: ID');
-      expect(body.split('/req/edr/rc-collection-info').length - 1).toBe(1);
+      expect(rowTexts(body).find(row => row.startsWith('D: KEYWORDS'))).toBe('D: KEYWORDS');
+      expect(body).not.toContain('/req/edr/rc-collection-info');
+      expect(rowTexts(entryOf(html))).toEqual(['No keywords 1 place here Every Collection within a collections array SHOULD have a keywords parameter. EDR 1.2 /req/edr/rc-collection-info D, test B.14']);
+      expect(words(html)).toContain('not checked until it’s sent. 1 issue ');
     });
 
-    it('doesn’t count them as its entry’s: what its schema found is what the row counts', () => {
+    it('rates one as the cause that counts it: the schema’s, where it found the fault, and no second cause for it', () => {
       api.conformsTo = EDR_1_2;
-      const html = render({ ...full, links: undefined, crs: undefined }, VALID);
+      const missing = (member: string): ValidationError => ({ message: `: must have required property '${member}'`, keyword: 'required', check: 'schema.required', member, params: { missingProperty: member }, path: '/collections/0', section: 'Collections', collectionId: 'one', schema: 'EDR 1.2' });
+      const collection = { ...full, links: undefined, crs: undefined };
+      const html = render(collection, loaded(collection, [missing('links'), missing('crs')]));
       expect(foldOf(html, FIELDS)?.heading).toMatch(new RegExp(`^${FIELDS} 2 errors · `));
-      expect(words(html)).toContain('not checked until it’s sent. No faults found ');
+      expect(rowTexts(entryOf(html)).map(row => row.split(' ').slice(0, 2).join(' '))).toEqual(['No links', 'No crs']);
+      expect(words(html)).toContain('not checked until it’s sent. 2 errors ');
+      // An assumed schema's issue rates it as an issue
+      const assumed = { ...missing('crs'), severity: 'warning' as const };
+      expect(foldOf(render({ ...full, crs: undefined }, loaded({ ...full, crs: undefined }, [assumed])), FIELDS)?.heading).toMatch(new RegExp(`^${FIELDS} 1 issue · `));
     });
 
     it('says once that an API declaring no EDR version is cited against 1.1', () => {
-      const html = render({ ...full, keywords: undefined }, VALID);
+      const html = render({ ...full, keywords: undefined }, loaded({ ...full, keywords: undefined }));
       expect(html.split('The API declares no EDR version; cited against EDR 1.1').length - 1).toBe(1);
-      expect(html).toContain('EDR 1.1 /req/edr/rc-collection-info D, test B.14');
+      expect(html.split('EDR 1.1 /req/edr/rc-collection-info D, test B.14').length - 1).toBe(1);
       api.conformsTo = EDR_1_2;
       expect(render(full, VALID)).not.toContain('The API declares');
     });
 
-    it('says it doesn’t check the fields of a collection served under none of the standards it checks', () => {
+    it('says it doesn’t check the fields of a collection served under none of the standards it checks, and shows them', () => {
       api.conformsTo = ['http://www.opengis.net/spec/ogcapi-common-2/1.0/conf/collections'];
-      const { body } = fields({ id: 'c', links: [{ href: 'https://a.example/collections/c/coverage', rel: 'http://www.opengis.net/def/rel/ogc/1.0/coverage' }] });
+      const collection = { id: 'c', links: [{ href: 'https://a.example/collections/c/coverage', rel: 'http://www.opengis.net/def/rel/ogc/1.0/coverage' }] };
+      const html = render(collection, loaded(collection));
+      const { body } = foldOf(html, FIELDS)!;
       expect(words(body)).toContain('served under none of the standards checked here');
+      expect(rowTexts(body)).toContain('TITLE Not given.');
+      // Said once among its notes, and nothing of each field
+      expect(foldOf(html, '1 note')?.rows).toEqual(['info']);
+      expect(words(foldOf(html, '1 note')!.body)).toContain(`Served under none of the standards checked 1 place here ${NOT_CHECKED}`);
     });
   });
 });

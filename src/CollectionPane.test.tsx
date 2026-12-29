@@ -200,7 +200,7 @@ describe('CollectionPane', () => {
   });
 
   it('counts FMI’s ecmwf by cause, as its row does', () => {
-    expect(words(render({ ...edr, id: 'ecmwf', title: 'ECMWF' }, harvestedResult('fmi')))).toContain('2 errors · 1 issue ECMWF');
+    expect(words(render({ ...edr, id: 'ecmwf', title: 'ECMWF' }, harvestedResult('fmi')))).toContain('2 errors · 3 issues ECMWF');
   });
 
   it('heads it with name, ID and description, and a way back', () => {

@@ -75,9 +75,10 @@ export function tallyText({ problems, errors }: Counted): string {
   return errors === problems ? counted(errors, 'error') : `${counted(errors, 'error')} · ${counted(problems - errors, 'issue')}`;
 }
 
-// What a collection's row, its map panel and the Request pane count: the findings in its entry in /collections. Its
-// own document, /collections/{id}, is another request, checked only when it's sent. Not checked where the list's check
-// couldn't run, and null where there's nothing to say: no list checked yet, or no schema the app could check it with
+// What a collection's row, its map panel and the Request pane count: the findings in its entry in /collections, its
+// schemas' and its field checks'. Its own document, /collections/{id}, is another request, checked only when it's sent.
+// Where no schema ran, what the field checks found, or else not checked where the list's check couldn't run, and null
+// where there's nothing to say: no list checked yet, or no schema the app could check it with
 export type EntryChecks = readonly ValidationError[] | 'not checked' | null;
 
 const NOTHING_FOUND: readonly ValidationError[] = [];
@@ -85,9 +86,10 @@ const NOTHING_FOUND: readonly ValidationError[] = [];
 export function entryChecks(result: ValidationResult, collectionId: string): EntryChecks {
   const list = result.collectionsValidation;
   if (!list) return null;
+  const found = result.collectionErrors?.[collectionId];
+  if (list.schemaResults?.length || found?.length) return found ?? NOTHING_FOUND;
   // No schema ran: there was none to run, or each one threw
-  if (!list.schemaResults?.length) return list.errors?.some(finding => finding.check === 'app.not-checked') ? 'not checked' : null;
-  return result.collectionErrors?.[collectionId] ?? NOTHING_FOUND;
+  return list.errors?.some(finding => finding.check === 'app.not-checked') ? 'not checked' : null;
 }
 
 // An entry's checks as its line sums them up: its causes' errors and issues, or no faults found, with any notes. Tone

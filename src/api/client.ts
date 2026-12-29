@@ -1,5 +1,6 @@
 import axios from 'axios';
 import SchemaValidator from '../SchemaValidator';
+import { entryFieldFindings } from '../collectionFieldChecks';
 import type { CheckedFinding, Collection, CollectionsResponse, GetCollectionsResult, LandingPage, Link, ResolvedLink, ValidationError, ValidationResult } from '../types/api';
 import { normalizeHref, resolveCollectionHrefs, resolveHref } from '../utils/href';
 import { sanitizeUrl } from '../utils/sanitizeUrl';
@@ -11,6 +12,30 @@ import { classifyDataLinks, dataLinkUrls, hasCollectionsList } from './landingPa
 import { COMMON1, crossOrigin, EDR, FEATURES1 } from '../standards';
 import type { CheckId } from '../validation/checks';
 import { isProblem, notChecked, serviceValid } from '../validation/severity';
+
+// The list's checks with its entries' field checks after the schemas', each in its collection's too
+function withFieldFindings<T extends { valid: boolean; errors: ValidationError[] | null; collectionErrors?: { [collectionId: string]: ValidationError[] } }>(
+  validation: T, found: readonly CheckedFinding[],
+): T {
+  if (found.length === 0) return validation;
+  const collectionErrors = { ...validation.collectionErrors };
+  const copied = new Set<string>();
+  for (const finding of found) {
+    const id = finding.collectionId;
+    if (id === undefined) continue;
+    if (!copied.has(id)) {
+      collectionErrors[id] = [...(collectionErrors[id] ?? [])];
+      copied.add(id);
+    }
+    collectionErrors[id].push(finding);
+  }
+  return {
+    ...validation,
+    valid: validation.valid && !found.some(isProblem),
+    errors: [...(validation.errors ?? []), ...found],
+    collectionErrors,
+  };
+}
 
 // The landing page's URL: at {root}/, as OGC API Common has it, or at the root as given; with f=json unless f is set
 export function landingUrlOf(apiUrl: string, atRoot: boolean): string {
@@ -403,6 +428,8 @@ export async function getCollections(apiUrl: string, credentialsFor: Credentials
     } catch (error) {
       collectionsValidation = { valid: true, errors: [notChecked('The list of collections', error, { section: 'collections', type: 'unknown' })] };
     }
+    // Each entry's fields, as its standard asks for them, checked on the list in hand: what the schemas haven't found
+    collectionsValidation = withFieldFindings(collectionsValidation, entryFieldFindings(collections, conformsTo, collectionsValidation.errors));
 
     // Step 8: Validate conformance response if we fetched it
     let conformanceValidation: {

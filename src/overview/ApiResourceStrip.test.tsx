@@ -103,12 +103,12 @@ describe('ApiResourceStrip', () => {
     expect(render()).toContain('>1 error<');
   });
 
-  it('counts FMI by cause, its cells adding up to the badge’s 2 errors and 3 issues', () => {
+  it('counts FMI by cause, its cells adding up to the badge’s 2 errors and 5 issues', () => {
     state.validation = { ...harvestedResult('fmi') };
     state.openApi = { status: 'ready', url: `${API}/api`, description: { doc: { paths: {} } }, captured: answer('/api') };
     const flat = [...render().matchAll(/>([^<>]+)</g)].map(match => match[1]).filter(text => !text.includes('{')).join('');
     expect(flat).toContain('API definition/api200 · 76 ms · 1.1 KB · 0 paths · 2 issues');
-    expect(flat).toContain('Collections/collections200 · 76 ms · 3 · 2 errors · 1 issue');
+    expect(flat).toContain('Collections/collections200 · 76 ms · 3 · 2 errors · 3 issues');
     expect(flat.match(/error|issue/g)).toHaveLength(3);
   });
 
