@@ -263,9 +263,9 @@ describe('ResponseChecks', () => {
         schemaRule: EDR.collectionSuccessB,
         dataNotes: [
           { message: 'links: the list’s data link isn’t here (this has it as self).', line: 5, severity: 'info', source: 'listing', rule: COMMON2_UNPUBLISHED.descriptionSuccessC },
-          { message: 'A: ID: Given.', line: 2, severity: 'pass', source: 'fields', rule: EDR.collectionId },
+          { message: 'Given.', field: 'id', line: 2, severity: 'pass', source: 'fields', rule: EDR.collectionId },
           { message: 'id, title, description, extent: the same as in the list.', severity: 'pass', source: 'listing', rule: EDR.collectionSuccessC },
-          { message: 'D: KEYWORDS: Every Collection SHOULD have a keywords parameter.', severity: 'warning', source: 'fields', rule: EDR.collectionKeywords },
+          { message: 'Every Collection SHOULD have a keywords parameter.', field: 'keywords', severity: 'warning', source: 'fields', rule: EDR.collectionKeywords },
         ],
       });
       const format = html.indexOf('>The format<');
@@ -276,10 +276,12 @@ describe('ResponseChecks', () => {
       expect(listing).toBeGreaterThan(fields);
       expect(html).not.toContain('>The data<');
       const at = (text: string) => html.indexOf(text);
-      // The worst first in each
-      expect(at('D: KEYWORDS')).toBeGreaterThan(fields);
-      expect(at('A: ID: Given.')).toBeGreaterThan(at('D: KEYWORDS'));
-      expect(at('A: ID: Given.')).toBeLessThan(listing);
+      // The worst first in each, a field's note led by the field as the JSON spells it, in a code font
+      expect(at('<code')).toBeGreaterThan(fields);
+      expect(at('>keywords</code>Every Collection SHOULD')).toBeGreaterThan(fields);
+      expect(at('>id</code>Given.')).toBeGreaterThan(at('>keywords</code>'));
+      expect(at('>id</code>Given.')).toBeLessThan(listing);
+      expect(html.match(/<code/g)).toHaveLength(2);
       expect(at('the list’s data link')).toBeGreaterThan(listing);
       expect(at('id, title, description, extent: the same as in the list.')).toBeGreaterThan(at('the list’s data link'));
       expect(html).toContain('>EDR 1.1 /req/collections/src-md-success B, test B.12</a>');

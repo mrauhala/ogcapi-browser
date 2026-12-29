@@ -304,7 +304,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   // Only when they're asked for: each is a walk through the whole of the text
   const showingChecks = tab === 'checks';
   const asNotes = useCallback((found: ValidationError[]) => found.map(note => ({
-    message: note.message, severity: note.severity, source: note.source, rule: note.rule, line: note.path ? findLineForJsonPointer(formattedData, note.path) : undefined,
+    message: note.message, field: note.field, severity: note.severity, source: note.source, rule: note.rule, line: note.path ? findLineForJsonPointer(formattedData, note.path) : undefined,
   })), [formattedData]);
   const dataNotes = useMemo(() => (showingChecks ? asNotes(coverageNotes) : []), [showingChecks, coverageNotes, asNotes]);
   const formatNotes = useMemo(() => (showingChecks ? asNotes(formatFindings) : []), [showingChecks, formatFindings, asNotes]);

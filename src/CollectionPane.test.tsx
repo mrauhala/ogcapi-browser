@@ -351,7 +351,7 @@ describe('CollectionPane', () => {
     const chip = /<button[^>]*aria-expanded="false"[^>]*title="Checks of its entry in \/collections"[^>]*>(?:(?!<\/button>).)*No faults found/.exec(html)?.[0] ?? '';
     expect(chip).toMatch(/aria-controls="[^"]+"/);
     expect(html).not.toContain('role="region"');
-    expect(html).not.toContain('A: ID');
+    expect(html).not.toContain('>id</code>');
     expect(words(html)).not.toMatch(/validation/i);
     // Before the name, as the row's line is
     expect(html.indexOf('No faults found')).toBeLessThan(html.indexOf('First collection'));

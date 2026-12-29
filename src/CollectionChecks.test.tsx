@@ -146,7 +146,7 @@ describe('CollectionChecks', () => {
     // Its field check of output_formats, which the schema found missing, is that cause, rated as it is, and no other
     const fields = foldOf(html, FIELDS)!;
     expect(fields.heading).toBe(`${FIELDS} 1 error · 11 passed`);
-    expect(rowTexts(fields.body)[rowsOf(fields.body).indexOf('error')]).toBe('K: OUTPUT_FORMATS');
+    expect(rowTexts(fields.body)[rowsOf(fields.body).indexOf('error')]).toBe('output_formats');
     expect(words(entry).split('output_formats').length - 1).toBe(1);
   });
 
@@ -230,7 +230,12 @@ describe('CollectionChecks', () => {
       expect(rows.length).toBeGreaterThan(10);
       expect(new Set(rows)).toEqual(new Set(['pass', 'info']));
       expect(heading).toBe(`${FIELDS} ${rows.filter(kind => kind === 'info').length} note · ${rows.filter(kind => kind === 'pass').length} passed`);
-      expect(rowTexts(body).slice(0, 3)).toEqual(['A: ID', 'B: TITLE', 'C: DESCRIPTION']);
+      // Each named as the JSON spells it, in a code font, with no letter and nothing of how much it matters
+      expect(rowTexts(body).slice(0, 3)).toEqual(['id', 'title', 'description']);
+      expect(rowTexts(body)).toContain('extent.spatial');
+      expect(body).toContain('<code');
+      expect(body).toContain('>extent.temporal</code>');
+      expect(words(body)).not.toMatch(/\b[A-Z](\.\d)?: |Mandatory|Optional/);
       // A tick says what it is
       expect(body).toContain('aria-label="Passed"');
     });
@@ -240,8 +245,9 @@ describe('CollectionChecks', () => {
       const html = render({ ...full, keywords: undefined }, loaded({ ...full, keywords: undefined }));
       const { heading, body } = foldOf(html, FIELDS)!;
       expect(heading).toMatch(new RegExp(`^${FIELDS} 1 issue · `));
-      expect(rowTexts(body).find(row => row.startsWith('D: KEYWORDS'))).toBe('D: KEYWORDS');
+      expect(rowTexts(body).find(row => row.startsWith('keywords'))).toBe('keywords');
       expect(body).not.toContain('/req/edr/rc-collection-info');
+      // The letter is in the rule's link above
       expect(rowTexts(entryOf(html))).toEqual(['No keywords 1 place here Every Collection within a collections array SHOULD have a keywords parameter. EDR 1.2 /req/edr/rc-collection-info D, test B.14']);
       expect(words(html)).toContain('not checked until it’s sent. 1 issue ');
     });
@@ -273,7 +279,7 @@ describe('CollectionChecks', () => {
       const html = render(collection, loaded(collection));
       const { body } = foldOf(html, FIELDS)!;
       expect(words(body)).toContain('served under none of the standards checked here');
-      expect(rowTexts(body)).toContain('TITLE Not given.');
+      expect(rowTexts(body)).toContain('title Not given.');
       // Said once among its notes, and nothing of each field
       expect(foldOf(html, '1 note')?.rows).toEqual(['info']);
       expect(words(foldOf(html, '1 note')!.body)).toContain(`Served under none of the standards checked 1 place here ${NOT_CHECKED}`);

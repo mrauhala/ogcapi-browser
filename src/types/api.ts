@@ -179,6 +179,9 @@ export interface ValidationError {
   // API definition, a collection's locations and a collection's own document has one; a response's don't yet
   check?: CheckId;
   member?: string;
+  // The field of a collection's own document a field check found it of, as the JSON spells it: description,
+  // extent.spatial
+  field?: string;
   // Each place a finding stands for, where it stands for many: the collections the API definition's lint found it for,
   // the pointers a repeated structure finding was found at, the items of a locations list. Its path is the first
   places?: Place[];

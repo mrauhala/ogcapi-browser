@@ -30,7 +30,7 @@ const checked = (collection: object, conformsTo: readonly string[] | null = null
 const titlesOf = (found: readonly FieldFound[]) => found.map(line => line.title);
 const severities = (found: readonly FieldFound[]) => Object.fromEntries(found.map(line => [line.title, line.severity]));
 // The fields' own lines, not their parts'
-const fieldTitles = (found: readonly FieldFound[]) => titlesOf(found).filter(title => !title.includes('.') && title !== 'Legacy bbox format');
+const fieldTitles = (found: readonly FieldFound[]) => titlesOf(found).filter(title => !title.startsWith('extent.'));
 // Whether anything said of it, or cited, names EDR
 const namesEdr = ({ found, cited }: ReturnType<typeof checked>) => found.some(line => /EDR/.test(line.says) || cited(line.title).some(label => /EDR|\/req\/edr\//.test(label)));
 
@@ -47,22 +47,28 @@ const full = {
   parameter_names: { t: { type: 'Parameter', description: 'Temperature' } },
 };
 
-// Each field's title, lettered by its statement of /req/edr/rc-collection-info: in EDR 1.1, which an API declaring none
-// is cited against, and in 1.2. 1.1 has no statement for data_queries, so it has no letter there, and comes last
+// Each field's title, as the JSON spells it, in the order of the letters of its statements of
+// /req/edr/rc-collection-info: in EDR 1.1, which an API declaring none is cited against, and in 1.2. 1.1 has no
+// statement for data_queries, so it comes last there
 const V11 = {
-  id: 'A: ID', title: 'B: TITLE', description: 'C: DESCRIPTION', keywords: 'D: KEYWORDS', links: 'E: LINKS', extent: 'F: EXTENT',
-  crs: 'G: CRS', outputFormats: 'J: OUTPUT_FORMATS', parameterNames: 'K: PARAMETER_NAMES', dataQueries: 'DATA_QUERIES',
+  id: 'id', title: 'title', description: 'description', keywords: 'keywords', links: 'links', extent: 'extent',
+  crs: 'crs', outputFormats: 'output_formats', parameterNames: 'parameter_names', dataQueries: 'data_queries',
 };
 const V12 = {
-  id: 'A: ID', title: 'B: TITLE', description: 'C: DESCRIPTION', keywords: 'D: KEYWORDS', links: 'E: LINKS', extent: 'F: EXTENT',
-  dataQueries: 'G: DATA_QUERIES', crs: 'H: CRS', outputFormats: 'K: OUTPUT_FORMATS', parameterNames: 'L: PARAMETER_NAMES',
+  id: 'id', title: 'title', description: 'description', keywords: 'keywords', links: 'links', extent: 'extent',
+  dataQueries: 'data_queries', crs: 'crs', outputFormats: 'output_formats', parameterNames: 'parameter_names',
 };
-const EDR_ONLY = ['DATA_QUERIES', 'OUTPUT_FORMATS', 'PARAMETER_NAMES'];
+// The letters of those statements, which only their rules' links give
+const LETTERS: Record<'1.1' | '1.2', Record<string, string | null>> = {
+  '1.1': { id: 'A', title: 'B', description: 'C', keywords: 'D', links: 'E', extent: 'F', crs: 'G', output_formats: 'J', parameter_names: 'K', data_queries: null },
+  '1.2': { id: 'A', title: 'B', description: 'C', keywords: 'D', links: 'E', extent: 'F', data_queries: 'G', crs: 'H', output_formats: 'K', parameter_names: 'L' },
+};
+const EDR_ONLY = ['data_queries', 'output_formats', 'parameter_names'];
 
 describe('fieldsFound', () => {
   it('passes a complete collection on every field', () => {
     const { found } = checked(full);
-    for (const title of [...Object.values(V11), 'F.1: Spatial Extent (Mandatory)']) expect(severities(found)[title], title).toBe('pass');
+    for (const title of [...Object.values(V11), 'extent.spatial']) expect(severities(found)[title], title).toBe('pass');
     expect(found.find(line => line.title === V11.id)?.says).toBe('Given.');
   });
 
@@ -88,49 +94,51 @@ describe('fieldsFound', () => {
 
   // The collections "SHALL be based upon the schema collections.yaml", which has an array of boxes
   it('makes an error of a flat bounding box', () => {
-    expect(severities(checked({ ...full, extent: { spatial: { bbox: [20, 55, 30, 65], crs: 'CRS84' } } }).found)['Legacy bbox format']).toBe('error');
-    expect(titlesOf(checked(full).found)).not.toContain('Legacy bbox format');
+    expect(severities(checked({ ...full, extent: { spatial: { bbox: [20, 55, 30, 65], crs: 'CRS84' } } }).found)['extent.spatial.bbox']).toBe('error');
+    expect(titlesOf(checked(full).found)).not.toContain('extent.spatial.bbox');
   });
 
   // A temporal extent is optional, and the data may have no time
   it('notes a collection without a temporal extent', () => {
-    const temporal = checked(full).found.find(line => line.title === 'F.2: Temporal Extent (Optional)');
+    const temporal = checked(full).found.find(line => line.title === 'extent.temporal');
     expect(temporal).toMatchObject({ severity: 'info', says: expect.stringContaining('No temporal extent information available') });
   });
 
   it('calls a spatial extent without a CRS missing', () => {
-    expect(severities(checked({ ...full, extent: { spatial: { bbox: [[1, 2, 3, 4]] } } }).found)['F.1: Spatial Extent (Mandatory)']).toBe('error');
+    expect(severities(checked({ ...full, extent: { spatial: { bbox: [[1, 2, 3, 4]] } } }).found)['extent.spatial']).toBe('error');
   });
 
   it('accepts parameter names as a list', () => {
     expect(severities(checked({ ...full, parameter_names: [{ id: 't', label: 'Temperature', type: 'Parameter' }, { id: 'p' }] }).found)[V11.parameterNames]).toBe('pass');
   });
 
-  describe('the letters', () => {
+  describe('the names and the order', () => {
     const withLevels = { ...full, extent: { ...full.extent, temporal: { interval: [['2026-11-01T00:00:00Z', null]], trs: 'Gregorian' }, vertical: { interval: [['1000', '10']], vrs: 'pressure' } } };
 
-    it('are EDR 1.1’s statements’ where it is cited, with data_queries unlettered and last', () => {
+    it('are in the order of EDR 1.1’s statements where it is cited, with data_queries last', () => {
       const titles = titlesOf(checked(withLevels, EDR_1_1).found);
-      expect(titles.filter(title => !title.includes('.'))).toEqual(Object.values(V11));
-      // The extent's parts are numbered under its letter
-      expect(titles.filter(title => title.includes('.'))).toEqual(['F.1: Spatial Extent (Mandatory)', 'F.2: Temporal Extent (Optional)', 'F.3: Vertical Extent (Optional)']);
+      expect(titles.filter(title => !title.startsWith('extent.'))).toEqual(Object.values(V11));
+      // The extent's parts, after it, by where they are in it
+      expect(titles.slice(titles.indexOf('extent'), titles.indexOf('extent') + 4)).toEqual(['extent', 'extent.spatial', 'extent.temporal', 'extent.vertical']);
       // As for an API that declares none
       expect(titlesOf(checked(withLevels).found)).toEqual(titles);
     });
 
-    it('are EDR 1.2’s statements’ where it is declared, in their order', () => {
+    it('are in the order of EDR 1.2’s statements where it is declared', () => {
       const titles = titlesOf(checked(withLevels, EDR_1_2).found);
-      expect(titles.filter(title => !title.includes('.'))).toEqual(Object.values(V12));
-      expect(titles.filter(title => title.startsWith('F.'))).toHaveLength(3);
+      expect(titles.filter(title => !title.startsWith('extent.'))).toEqual(Object.values(V12));
+      expect(titles.filter(title => title.startsWith('extent.'))).toHaveLength(3);
     });
 
-    it('agree with the statement each check cites, in either version', () => {
+    // The letter is the rule's, in its link, not the field's name
+    it('have no letters and say nothing of how much they matter, and each cites its statement by its letter, in either version', () => {
       for (const conformsTo of [EDR_1_1, EDR_1_2]) {
-        const { found, cited } = checked({ title: 'x', links: [] }, conformsTo);
+        const { found, cited, version } = checked({ title: 'x', links: [], extent: { spatial: { bbox: [1, 2, 3, 4], crs: 'CRS84' } } }, conformsTo);
+        expect(titlesOf(found).filter(title => !/^[a-z_]+(\.[a-z_]+)*$/.test(title))).toEqual([]);
         const titles = fieldTitles(found);
         expect(titles.length).toBe(10);
         for (const title of titles) {
-          const letter = title.includes(': ') ? title.split(': ')[0] : null;
+          const letter = LETTERS[version][title];
           const statements = cited(title).filter(label => label.includes('/req/edr/rc-collection-info'));
           if (letter) expect(statements, `${conformsTo[0]} ${title}`).toEqual([expect.stringContaining(`/req/edr/rc-collection-info ${letter}, test B.14`)]);
           else expect(statements, `${conformsTo[0]} ${title}`).toEqual([]);
@@ -142,7 +150,7 @@ describe('fieldsFound', () => {
   describe('the rules', () => {
     it('cites each field’s statement of /req/edr/rc-collection-info, in the version the API declares', () => {
       const { found, cited } = checked(full, EDR_1_2);
-      for (const title of Object.values(V12)) expect(cited(title), title).toContain(`EDR 1.2 /req/edr/rc-collection-info ${title[0]}, test B.14`);
+      for (const title of Object.values(V12)) expect(cited(title), title).toContain(`EDR 1.2 /req/edr/rc-collection-info ${LETTERS['1.2'][title]}, test B.14`);
       expect(citedRules(found.find(line => line.title === V12.id)?.rule, '1.2')[0].url).toBe('https://docs.ogc.org/is/19-086r9/19-086r9.html#_1fdd19b3-2587-d511-f40e-f46bab33516b');
     });
 
@@ -162,8 +170,8 @@ describe('fieldsFound', () => {
     // EDR's collections.yaml has the box as an array of boxes. Features' has too, but this collection is EDR's
     it('cites EDR’s schema alone for a flat bounding box of an EDR collection, naming EDR', () => {
       const { found, cited } = checked({ ...full, extent: { spatial: { bbox: [20, 55, 30, 65], crs: 'CRS84' } } });
-      expect(cited('Legacy bbox format')).toEqual(['EDR 1.1 /req/collections/rc-md-success B, test B.10']);
-      expect(found.find(line => line.title === 'Legacy bbox format')?.says).toContain('instead of the EDR standard array-of-bbox-arrays format');
+      expect(cited('extent.spatial.bbox')).toEqual(['EDR 1.1 /req/collections/rc-md-success B, test B.10']);
+      expect(found.find(line => line.title === 'extent.spatial.bbox')?.says).toContain('instead of the EDR standard array-of-bbox-arrays format');
     });
 
     it('cites nothing for what Maps isn’t asked for', () => {
@@ -188,34 +196,34 @@ describe('fieldsFound', () => {
     describe('a Features collection on an API declaring Features', () => {
       it('is checked against Features 1 alone, with nothing of EDR’s', () => {
         const features = checked(feature, FEATURES);
-        expect(titlesOf(features.found)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'ITEMS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+        expect(titlesOf(features.found)).toEqual(['id', 'title', 'description', 'keywords', 'links', 'links[rel=items]', 'extent', 'extent.spatial', 'extent.temporal', 'crs']);
         expect(new Set(Object.values(severities(features.found)))).toEqual(new Set(['pass']));
         expect(namesEdr(features)).toBe(false);
       });
 
       it('cites what Features 1 says of a collection: collection.yaml’s id and links, its items link and its extent', () => {
         const { found, cited } = checked(feature, FEATURES);
-        for (const title of ['ID', 'LINKS']) expect(cited(title), title).toEqual(['Features 1 /req/core/fc-md-success B']);
-        expect(cited('ITEMS')).toEqual(['Features 1 /req/core/fc-md-items-links A']);
-        expect(citedRules(found.find(line => line.title === 'ITEMS')?.rule, '1.1')[0].url).toBe('https://docs.ogc.org/is/17-069r4/17-069r4.html#req_core_fc-md-items-links');
-        expect(cited('EXTENT')).toEqual(['Features 1 /req/core/fc-md-extent A']);
+        for (const title of ['id', 'links']) expect(cited(title), title).toEqual(['Features 1 /req/core/fc-md-success B']);
+        expect(cited('links[rel=items]')).toEqual(['Features 1 /req/core/fc-md-items-links A']);
+        expect(citedRules(found.find(line => line.title === 'links[rel=items]')?.rule, '1.1')[0].url).toBe('https://docs.ogc.org/is/17-069r4/17-069r4.html#req_core_fc-md-items-links');
+        expect(cited('extent')).toEqual(['Features 1 /req/core/fc-md-extent A']);
         // It doesn't ask for a title, description, keywords or crs, so nothing is cited for them
-        for (const title of ['TITLE', 'DESCRIPTION', 'KEYWORDS', 'CRS']) expect(cited(title), title).toEqual([]);
+        for (const title of ['title', 'description', 'keywords', 'crs']) expect(cited(title), title).toEqual([]);
       });
 
       it('holds what collection.yaml requires and the items link against it, and only notes what Features 1 doesn’t ask for', () => {
         const bare = checked({ itemType: 'feature' }, FEATURES);
         expect(severities(bare.found)).toEqual({
-          ID: 'error', TITLE: 'info', DESCRIPTION: 'info', KEYWORDS: 'info', LINKS: 'error', ITEMS: 'error', EXTENT: 'info', CRS: 'info',
+          id: 'error', title: 'info', description: 'info', keywords: 'info', links: 'error', 'links[rel=items]': 'error', extent: 'info', crs: 'info',
         });
         const says = Object.fromEntries(bare.found.map(line => [line.title, line.says]));
-        expect(says.ID).toBe('collection.yaml, the schema the collections response SHALL be based upon, requires an id.');
-        expect(says.LINKS).toBe('collection.yaml, the schema the collections response SHALL be based upon, requires links.');
-        expect(says.ITEMS).toContain('the links property of the collection SHALL include an item for each supported encoding with a link to the features resource (relation: items).');
+        expect(says.id).toBe('collection.yaml, the schema the collections response SHALL be based upon, requires an id.');
+        expect(says.links).toBe('collection.yaml, the schema the collections response SHALL be based upon, requires links.');
+        expect(says['links[rel=items]']).toContain('the links property of the collection SHALL include an item for each supported encoding with a link to the features resource (relation: items).');
         expect(Object.values(says).some(said => said.includes('SHOULD'))).toBe(false);
-        expect(says.TITLE).toBe("Not given; Features 1 doesn't ask for it.");
+        expect(says.title).toBe("Not given; Features 1 doesn't ask for it.");
         // The notes cite nothing
-        for (const title of ['TITLE', 'DESCRIPTION', 'KEYWORDS', 'EXTENT', 'CRS']) expect(bare.cited(title), title).toEqual([]);
+        for (const title of ['title', 'description', 'keywords', 'extent', 'crs']) expect(bare.cited(title), title).toEqual([]);
         expect(namesEdr(bare)).toBe(false);
       });
 
@@ -223,16 +231,16 @@ describe('fieldsFound', () => {
       // its CRS defaults to CRS84
       it('takes an extent without a spatial part, or a box without its CRS, as given', () => {
         const timeOnly = checked({ ...feature, extent: { temporal: feature.extent.temporal } }, FEATURES).found;
-        expect(severities(timeOnly)['Spatial Extent (Optional)']).toBe('info');
+        expect(severities(timeOnly)['extent.spatial']).toBe('info');
         expect(timeOnly.some(line => line.severity === 'error')).toBe(false);
-        expect(severities(checked({ ...feature, extent: { spatial: { bbox: [[1, 2, 3, 4]] } } }, FEATURES).found)['Spatial Extent (Optional)']).toBe('pass');
+        expect(severities(checked({ ...feature, extent: { spatial: { bbox: [[1, 2, 3, 4]] } } }, FEATURES).found)['extent.spatial']).toBe('pass');
       });
 
       it('cites Features 1’s schema alone for a flat bounding box, naming Features', () => {
         const flat = checked({ ...feature, extent: { spatial: { bbox: [20, 55, 30, 65] } } }, FEATURES);
-        expect(severities(flat.found)['Legacy bbox format']).toBe('error');
-        expect(flat.cited('Legacy bbox format')).toEqual(['Features 1 /req/core/fc-md-success B']);
-        expect(flat.found.find(line => line.title === 'Legacy bbox format')?.says).toContain('instead of the OGC API Features Part 1 array-of-bbox-arrays format');
+        expect(severities(flat.found)['extent.spatial.bbox']).toBe('error');
+        expect(flat.cited('extent.spatial.bbox')).toEqual(['Features 1 /req/core/fc-md-success B']);
+        expect(flat.found.find(line => line.title === 'extent.spatial.bbox')?.says).toContain('instead of the OGC API Features Part 1 array-of-bbox-arrays format');
         expect(namesEdr(flat)).toBe(false);
       });
     });
@@ -240,7 +248,7 @@ describe('fieldsFound', () => {
     describe('on an API declaring EDR and Features', () => {
       it('checks a collection with an items link and no data_queries as Features’', () => {
         const features = checked(feature, EDR_AND_FEATURES);
-        expect(features.cited('ITEMS')).toEqual(['Features 1 /req/core/fc-md-items-links A']);
+        expect(features.cited('links[rel=items]')).toEqual(['Features 1 /req/core/fc-md-items-links A']);
         expect(namesEdr(features)).toBe(false);
         for (const title of EDR_ONLY) expect(titlesOf(features.found)).not.toContain(title);
       });
@@ -249,7 +257,7 @@ describe('fieldsFound', () => {
         const { found, version } = checked(full, EDR_AND_FEATURES);
         expect(version).toBe('1.1');
         expect(fieldTitles(found)).toEqual(Object.values(V11));
-        expect(titlesOf(found)).not.toContain('ITEMS');
+        expect(titlesOf(found)).not.toContain('links[rel=items]');
       });
 
       it('holds one with neither data_queries nor an items link to EDR, the fields it lacks as errors', () => {
@@ -271,7 +279,7 @@ describe('fieldsFound', () => {
       it('holds a collection with an items link and no data_queries to EDR, its missing fields errors', () => {
         const { found } = checked({ ...feature, links: [ITEMS] }, EDR_1_2);
         for (const title of [V12.dataQueries, V12.outputFormats, V12.parameterNames]) expect(severities(found)[title], title).toBe('error');
-        expect(titlesOf(found)).not.toContain('ITEMS');
+        expect(titlesOf(found)).not.toContain('links[rel=items]');
       });
 
       it('holds one with neither data_queries nor an items link to EDR, in the version declared', () => {
@@ -295,35 +303,35 @@ describe('fieldsFound', () => {
 
       it('is checked against Records 1: Table 11’s mandatory properties, its items link and its recommendations', () => {
         const records = checked({ ...catalog, type: 'Collection' }, RECORDS);
-        expect(titlesOf(records.found)).toEqual(['ID', 'TYPE', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'ITEMS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
-        expect(severities(records.found)).toMatchObject({ ID: 'pass', TYPE: 'pass', TITLE: 'pass', LINKS: 'pass', ITEMS: 'pass', EXTENT: 'pass', CRS: 'info' });
-        for (const title of ['ID', 'TYPE', 'LINKS']) expect(records.cited(title), title).toEqual(['Records 1 /req/record-collection/mandatory-properties-collection A']);
-        expect(records.cited('ITEMS')).toEqual(['Records 1 /req/record-collection/links-records A']);
-        expect(records.cited('TITLE')).toEqual(['Records 1 /rec/record-core/catalog-title A']);
-        expect(records.cited('DESCRIPTION')).toEqual(['Records 1 /rec/record-core/catalog-description A']);
-        expect(records.cited('KEYWORDS')).toEqual(['Records 1 /rec/record-collection/keywords-themes A']);
+        expect(titlesOf(records.found)).toEqual(['id', 'type', 'title', 'description', 'keywords', 'links', 'links[rel=items]', 'extent', 'extent.spatial', 'extent.temporal', 'crs']);
+        expect(severities(records.found)).toMatchObject({ id: 'pass', type: 'pass', title: 'pass', links: 'pass', 'links[rel=items]': 'pass', extent: 'pass', crs: 'info' });
+        for (const title of ['id', 'type', 'links']) expect(records.cited(title), title).toEqual(['Records 1 /req/record-collection/mandatory-properties-collection A']);
+        expect(records.cited('links[rel=items]')).toEqual(['Records 1 /req/record-collection/links-records A']);
+        expect(records.cited('title')).toEqual(['Records 1 /rec/record-core/catalog-title A']);
+        expect(records.cited('description')).toEqual(['Records 1 /rec/record-core/catalog-description A']);
+        expect(records.cited('keywords')).toEqual(['Records 1 /rec/record-collection/keywords-themes A']);
         // Its extent is Features 1's, whose core a Records API implements
-        expect(records.cited('EXTENT')).toEqual(['Features 1 /req/core/fc-md-extent A']);
+        expect(records.cited('extent')).toEqual(['Features 1 /req/core/fc-md-extent A']);
         expect(namesEdr(records)).toBe(false);
       });
 
       it('holds a missing or wrong type, id, links and items link against it, and warns of what it recommends', () => {
-        const untyped = checked(catalog, RECORDS).found.find(line => line.title === 'TYPE');
+        const untyped = checked(catalog, RECORDS).found.find(line => line.title === 'type');
         expect(untyped).toMatchObject({ severity: 'error', says: 'A catalog SHALL include all the mandatory properties listed in Table 11, a type with the fixed value of “Collection” among them.' });
-        expect(checked({ ...catalog, type: 'FeatureCollection' }, RECORDS).found.find(line => line.title === 'TYPE'))
+        expect(checked({ ...catalog, type: 'FeatureCollection' }, RECORDS).found.find(line => line.title === 'type'))
           .toMatchObject({ severity: 'error', says: 'Its type is "FeatureCollection", where Table 11 has the fixed value of “Collection”.' });
         const bare = checked({ itemType: 'record' }, RECORDS).found;
-        expect(severities(bare)).toMatchObject({ ID: 'error', TYPE: 'error', TITLE: 'warning', DESCRIPTION: 'warning', KEYWORDS: 'warning', LINKS: 'error', ITEMS: 'error', EXTENT: 'info' });
+        expect(severities(bare)).toMatchObject({ id: 'error', type: 'error', title: 'warning', description: 'warning', keywords: 'warning', links: 'error', 'links[rel=items]': 'error', extent: 'info' });
         const says = Object.fromEntries(bare.map(line => [line.title, line.says]));
-        expect(says.ID).toBe('A catalog SHALL include all the mandatory properties listed in Table 11, an id among them.');
-        expect(says.TITLE).toBe('A catalog SHOULD include the title property.');
-        expect(says.ITEMS).toContain('A link (relation: items) SHALL be included in the links section of the catalog');
+        expect(says.id).toBe('A catalog SHALL include all the mandatory properties listed in Table 11, an id among them.');
+        expect(says.title).toBe('A catalog SHOULD include the title property.');
+        expect(says['links[rel=items]']).toContain('A link (relation: items) SHALL be included in the links section of the catalog');
       });
 
       it('cites the catalog schema for a flat bounding box', () => {
         const flat = checked({ ...catalog, extent: { spatial: { bbox: [-180, -90, 180, 90] } } }, RECORDS);
-        expect(flat.cited('Legacy bbox format')).toEqual(['Records 1 /req/records-api/catalogs-response B']);
-        expect(flat.found.find(line => line.title === 'Legacy bbox format')?.says).toContain('instead of the OGC API Records Part 1 array-of-bbox-arrays format');
+        expect(flat.cited('extent.spatial.bbox')).toEqual(['Records 1 /req/records-api/catalogs-response B']);
+        expect(flat.found.find(line => line.title === 'extent.spatial.bbox')?.says).toContain('instead of the OGC API Records Part 1 array-of-bbox-arrays format');
       });
     });
 
@@ -337,7 +345,7 @@ describe('fieldsFound', () => {
       describe('on an API declaring Maps and not EDR', () => {
         it('is checked against Maps 1 alone, with nothing of EDR’s', () => {
           const maps = checked(chmi, MAPS);
-          expect(titlesOf(maps.found)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'MAP', 'MAP TILESETS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+          expect(titlesOf(maps.found)).toEqual(['id', 'title', 'description', 'keywords', 'links', 'links[rel=map]', 'links[rel=tilesets-map]', 'extent', 'extent.spatial', 'extent.temporal', 'crs']);
           expect(new Set(Object.values(severities(maps.found)))).toEqual(new Set(['pass']));
           expect(namesEdr(maps)).toBe(false);
           expect(maps.found.some(line => line.says.startsWith('Not applicable'))).toBe(false);
@@ -345,47 +353,47 @@ describe('fieldsFound', () => {
 
         it('cites what Maps 1 says of a collection: its map link and crs, and its map tilesets link, at the links', () => {
           const { found, cited } = checked(chmi, MAPS);
-          expect(citedRules(found.find(line => line.title === 'MAP')?.rule, '1.1')[0].url).toBe('https://docs.ogc.org/is/20-058/20-058.html#_480325b6-1236-7239-a3f4-b116c55b28bd');
-          expect(cited('MAP')).toEqual(['Maps 1 /req/collection-map/desc-links A']);
-          expect(cited('MAP TILESETS')).toEqual(['Maps 1 /req/tilesets/desc-links A']);
-          expect(cited('CRS')).toEqual(['Maps 1 /req/collection-map/desc-crs A']);
+          expect(citedRules(found.find(line => line.title === 'links[rel=map]')?.rule, '1.1')[0].url).toBe('https://docs.ogc.org/is/20-058/20-058.html#_480325b6-1236-7239-a3f4-b116c55b28bd');
+          expect(cited('links[rel=map]')).toEqual(['Maps 1 /req/collection-map/desc-links A']);
+          expect(cited('links[rel=tilesets-map]')).toEqual(['Maps 1 /req/tilesets/desc-links A']);
+          expect(cited('crs')).toEqual(['Maps 1 /req/collection-map/desc-crs A']);
           // It asks nothing else of a collection, so nothing else is cited
-          for (const title of ['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'EXTENT']) expect(cited(title), title).toEqual([]);
-          expect(found.find(line => line.title === 'MAP')?.path).toBe('/links');
+          for (const title of ['id', 'title', 'description', 'keywords', 'links', 'extent']) expect(cited(title), title).toEqual([]);
+          expect(found.find(line => line.title === 'links[rel=map]')?.path).toBe('/links');
         });
 
         it('only notes what Maps 1 doesn’t ask for, and warns of nothing', () => {
           const maps = checked({ links: [MAP_LINK] }, MAPS);
           expect(severities(maps.found)).toEqual({
-            ID: 'info', TITLE: 'info', DESCRIPTION: 'info', KEYWORDS: 'info', LINKS: 'pass', MAP: 'pass', 'MAP TILESETS': 'info', EXTENT: 'info', CRS: 'info',
+            id: 'info', title: 'info', description: 'info', keywords: 'info', links: 'pass', 'links[rel=map]': 'pass', 'links[rel=tilesets-map]': 'info', extent: 'info', crs: 'info',
           });
           const says = Object.fromEntries(maps.found.map(line => [line.title, line.says]));
-          expect(says.ID).toBe("Not given; Maps 1 doesn't ask for it.");
-          expect(says.CRS).toBe('Not given, so only CRS84 is supported.');
-          for (const title of ['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'MAP TILESETS', 'EXTENT', 'CRS']) expect(maps.cited(title), title).toEqual([]);
+          expect(says.id).toBe("Not given; Maps 1 doesn't ask for it.");
+          expect(says.crs).toBe('Not given, so only CRS84 is supported.');
+          for (const title of ['id', 'title', 'description', 'keywords', 'links[rel=tilesets-map]', 'extent', 'crs']) expect(maps.cited(title), title).toEqual([]);
           expect(namesEdr(maps)).toBe(false);
         });
 
         // As opera-precipitation: the map link is for a collection "available as a map"
         it('doesn’t hold the map link against one offered as map tilesets alone', () => {
           const tilesetsOnly = checked(opera, MAPS);
-          expect(severities(tilesetsOnly.found)).toMatchObject({ MAP: 'info', 'MAP TILESETS': 'pass', CRS: 'pass' });
-          expect(tilesetsOnly.cited('MAP')).toEqual([]);
+          expect(severities(tilesetsOnly.found)).toMatchObject({ 'links[rel=map]': 'info', 'links[rel=tilesets-map]': 'pass', crs: 'pass' });
+          expect(tilesetsOnly.cited('links[rel=map]')).toEqual([]);
           expect(tilesetsOnly.found.some(line => line.severity === 'error')).toBe(false);
         });
 
         it('holds a crs that isn’t URIs or safe CURIEs, and a map link with a bare relation, against it', () => {
           const crs = checked({ ...chmi, crs: ['http://www.opengis.net/def/crs/OGC/1.3/CRS84', '[EPSG:3067]', 'CRS84', 3857] }, MAPS);
-          expect(crs.found.find(line => line.title === 'CRS')).toMatchObject({ severity: 'error', says: 'Not a URI or safe CURIE: CRS84, 3857.' });
-          expect(crs.cited('CRS')).toEqual(['Maps 1 /req/collection-map/desc-crs A']);
-          expect(severities(checked({ ...chmi, crs: 'CRS84' }, MAPS).found).CRS).toBe('error');
+          expect(crs.found.find(line => line.title === 'crs')).toMatchObject({ severity: 'error', says: 'Not a URI or safe CURIE: CRS84, 3857.' });
+          expect(crs.cited('crs')).toEqual(['Maps 1 /req/collection-map/desc-crs A']);
+          expect(severities(checked({ ...chmi, crs: 'CRS84' }, MAPS).found).crs).toBe('error');
           const bare = checked({ ...chmi, links: [{ ...MAP_LINK, rel: 'map' }, TILESETS] }, MAPS);
-          expect(bare.found.find(line => line.title === 'MAP')).toMatchObject({
+          expect(bare.found.find(line => line.title === 'links[rel=map]')).toMatchObject({
             severity: 'error', says: 'Its relation is “map”, where the rule names https://www.opengis.net/def/rel/ogc/1.0/map or [ogc-rel:map].',
           });
-          expect(bare.cited('MAP')).toEqual(['Maps 1 /req/collection-map/desc-links A']);
+          expect(bare.cited('links[rel=map]')).toEqual(['Maps 1 /req/collection-map/desc-links A']);
           // The safe CURIE is named as Maps 1 names it
-          expect(severities(checked({ ...chmi, links: [{ ...MAP_LINK, rel: '[ogc-rel:map]' }] }, MAPS).found).MAP).toBe('pass');
+          expect(severities(checked({ ...chmi, links: [{ ...MAP_LINK, rel: '[ogc-rel:map]' }] }, MAPS).found)['links[rel=map]']).toBe('pass');
         });
 
         it('cites only the classes the API declares', () => {
@@ -395,16 +403,16 @@ describe('fieldsFound', () => {
           expect(core.found.every(line => line.rule === undefined)).toBe(true);
           // Collection Map without Map Tilesets, and the other way round
           const collectionMap = checked(chmi, [...MAPS_CORE, 'https://www.opengis.net/spec/ogcapi-maps-1/1.0/conf/collection-map']);
-          expect(collectionMap.cited('MAP')).toEqual(['Maps 1 /req/collection-map/desc-links A']);
-          expect(collectionMap.cited('CRS')).toEqual(['Maps 1 /req/collection-map/desc-crs A']);
-          expect(collectionMap.cited('MAP TILESETS')).toEqual([]);
+          expect(collectionMap.cited('links[rel=map]')).toEqual(['Maps 1 /req/collection-map/desc-links A']);
+          expect(collectionMap.cited('crs')).toEqual(['Maps 1 /req/collection-map/desc-crs A']);
+          expect(collectionMap.cited('links[rel=tilesets-map]')).toEqual([]);
           const tilesets = checked(chmi, [...MAPS_CORE, `${OGC}/ogcapi-maps-1/1.0/conf/tilesets`]);
-          expect(tilesets.cited('MAP TILESETS')).toEqual(['Maps 1 /req/tilesets/desc-links A']);
-          for (const title of ['MAP', 'CRS']) expect(tilesets.cited(title), title).toEqual([]);
+          expect(tilesets.cited('links[rel=tilesets-map]')).toEqual(['Maps 1 /req/tilesets/desc-links A']);
+          for (const title of ['links[rel=map]', 'crs']) expect(tilesets.cited(title), title).toEqual([]);
         });
 
         it('has no rule to hold a flat bounding box to', () => {
-          expect(titlesOf(checked({ ...chmi, extent: { spatial: { bbox: [1, 2, 3, 4] } } }, MAPS).found)).not.toContain('Legacy bbox format');
+          expect(titlesOf(checked({ ...chmi, extent: { spatial: { bbox: [1, 2, 3, 4] } } }, MAPS).found)).not.toContain('extent.spatial.bbox');
         });
       });
 
@@ -413,13 +421,13 @@ describe('fieldsFound', () => {
         // Maps core, no class of which speaks of a collection
         it('is checked against Maps 1, with nothing of EDR’s', () => {
           const maps = checked(polytope.collections[0], polytope.conformsTo);
-          expect(titlesOf(maps.found)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'MAP', 'MAP TILESETS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
-          expect(severities(maps.found)).toMatchObject({ MAP: 'pass', 'MAP TILESETS': 'info', CRS: 'info' });
+          expect(titlesOf(maps.found)).toEqual(['id', 'title', 'description', 'keywords', 'links', 'links[rel=map]', 'links[rel=tilesets-map]', 'extent', 'extent.spatial', 'extent.temporal', 'crs']);
+          expect(severities(maps.found)).toMatchObject({ 'links[rel=map]': 'pass', 'links[rel=tilesets-map]': 'info', crs: 'info' });
           expect(namesEdr(maps)).toBe(false);
           expect(maps.found.every(line => line.rule === undefined)).toBe(true);
           // Where the API declares the Collection Map class, its rules are cited
           const declared = checked(chmi, [...EDR_1_2, ...MAPS]);
-          expect(declared.cited('MAP')).toEqual(['Maps 1 /req/collection-map/desc-links A']);
+          expect(declared.cited('links[rel=map]')).toEqual(['Maps 1 /req/collection-map/desc-links A']);
           expect(namesEdr(declared)).toBe(false);
         });
 
@@ -459,8 +467,8 @@ describe('fieldsFound', () => {
       it('with items, on an API declaring Features, is Features’', () => {
         const items = checked(cap, MAPS);
         expect(items.standard).toBe('features');
-        expect(severities(items.found).ITEMS).toBe('pass');
-        expect(titlesOf(items.found).some(title => title.startsWith('MAP'))).toBe(false);
+        expect(severities(items.found)['links[rel=items]']).toBe('pass');
+        expect(titlesOf(items.found).some(title => /map\]$/.test(title))).toBe(false);
         expect(namesEdr(items)).toBe(false);
       });
 
@@ -475,14 +483,14 @@ describe('fieldsFound', () => {
       it('passes what it gives, notes what it doesn’t, and cites nothing', () => {
         const none = checked({ ...feature, links: [{ href: 'https://a.example/collections/one/coverage', rel: 'http://www.opengis.net/def/rel/ogc/1.0/coverage' }], itemType: undefined }, COMMON);
         expect(none.standard).toBe('other');
-        expect(titlesOf(none.found)).toEqual(['ID', 'TITLE', 'DESCRIPTION', 'KEYWORDS', 'LINKS', 'EXTENT', 'Spatial Extent (Optional)', 'Temporal Extent (Optional)', 'CRS']);
+        expect(titlesOf(none.found)).toEqual(['id', 'title', 'description', 'keywords', 'links', 'extent', 'extent.spatial', 'extent.temporal', 'crs']);
         expect(new Set(Object.values(severities(none.found)))).toEqual(new Set(['pass']));
         expect(none.found.every(line => line.rule === undefined)).toBe(true);
         const bare = checked({}, COMMON).found;
         expect(new Set(Object.values(severities(bare)))).toEqual(new Set(['info']));
         expect(bare.every(line => line.rule === undefined)).toBe(true);
         // A flat box has no rule to hold it to
-        expect(titlesOf(checked({ id: 'one', extent: { spatial: { bbox: [1, 2, 3, 4] } } }, COMMON).found)).not.toContain('Legacy bbox format');
+        expect(titlesOf(checked({ id: 'one', extent: { spatial: { bbox: [1, 2, 3, 4] } } }, COMMON).found)).not.toContain('extent.spatial.bbox');
       });
     });
   });
@@ -504,40 +512,45 @@ describe('collectionFieldFindings', () => {
     it(`finds what the field checks find, one finding each: ${name}`, () => {
       const { found } = fieldsFound(collection as Collection, conformsTo, conformsTo === EDR_1_2 ? '1.2' : '1.1');
       expect(found.length).toBeGreaterThan(0);
-      expect(findings(collection, conformsTo)).toEqual(found.map(({ title, says, severity, check, rule, path }) => ({
-        message: `${title}: ${says}`, source: 'fields', severity, check, ...(rule ? { rule } : {}), ...(path ? { path } : {}),
+      expect(findings(collection, conformsTo)).toEqual(found.map(({ title, says, severity, check, rule, path, brief }) => ({
+        ...(brief ? { title: brief } : {}), message: says, field: title, source: 'fields', severity, check, ...(rule ? { rule } : {}), ...(path ? { path } : {}),
       })));
     });
   }
 
-  it('says what it found of each field, at the field, under its rule', () => {
+  it('says what it found of each field, named as the JSON spells it, at the field, under its rule', () => {
     const found = findings(vedur, EDR_1_1);
-    expect(found.find(finding => finding.message.startsWith('A: ID'))).toEqual({ message: 'A: ID: Given.', severity: 'pass', source: 'fields', check: 'fields.id', path: '/id', rule: EDR.collectionId });
-    expect(found.find(finding => finding.message.startsWith('D: KEYWORDS'))).toMatchObject({ severity: 'warning', rule: EDR.collectionKeywords });
-    expect(found.find(finding => finding.message.startsWith('D: KEYWORDS'))).not.toHaveProperty('path');
-    // A part of the extent, under the extent's letter, at the extent
-    expect(found.find(finding => finding.message.startsWith('F.2: Temporal'))).toMatchObject({ severity: 'pass', path: '/extent' });
-    // Lettered as the version the API declares has them
-    expect(findings(vedur, EDR_1_2).find(finding => finding.message.startsWith('H: CRS'))).toMatchObject({ severity: 'pass', path: '/crs', rule: EDR.collectionCrs });
+    const of = (field: string) => found.find(finding => finding.field === field);
+    expect(of('id')).toEqual({ message: 'Given.', field: 'id', severity: 'pass', source: 'fields', check: 'fields.id', path: '/id', rule: EDR.collectionId });
+    // What's wrong, titled as an entry's cause is
+    expect(of('keywords')).toMatchObject({ title: 'No keywords', message: 'Every Collection within a collections array SHOULD have a keywords parameter.', severity: 'warning', rule: EDR.collectionKeywords });
+    expect(of('keywords')).not.toHaveProperty('path');
+    // A part of the extent, at the extent
+    expect(of('extent.temporal')).toMatchObject({ severity: 'pass', path: '/extent' });
+    // Cited as the version the API declares has it
+    expect(findings(vedur, EDR_1_2).find(finding => finding.field === 'crs')).toMatchObject({ severity: 'pass', path: '/crs', rule: EDR.collectionCrs });
   });
 
   it('cites nothing for a note on what isn’t asked', () => {
     const found = findings({ ...vedur, extent: { spatial: vedur.extent.spatial } }, EDR_1_1);
-    expect(found.find(finding => /No temporal extent/.test(finding.message))).toMatchObject({ severity: 'info' });
-    expect(found.find(finding => /No temporal extent/.test(finding.message))).not.toHaveProperty('rule');
+    const temporal = found.find(finding => finding.field === 'extent.temporal');
+    expect(temporal).toMatchObject({ title: 'No extent.temporal', message: expect.stringContaining('No temporal extent information available'), severity: 'info' });
+    expect(temporal).not.toHaveProperty('rule');
   });
 
   it('cites nothing for a link a declared class asks for where it isn’t given, and places it at the links', () => {
     const maps = ['core', 'collection-map', 'tilesets'].map(name => `${OGC}/ogcapi-maps-1/1.0/conf/${name}`);
     const found = findings(polytope.collections[0], maps);
-    expect(found.find(finding => finding.message.startsWith('MAP TILESETS'))).toEqual({ message: 'MAP TILESETS: Not given.', severity: 'info', source: 'fields', check: 'fields.map-tilesets', path: '/links' });
-    expect(found.find(finding => finding.message.startsWith('MAP:'))).toMatchObject({ severity: 'pass', path: '/links' });
+    expect(found.find(finding => finding.field === 'links[rel=tilesets-map]')).toEqual({
+      title: 'No tilesets-map link', message: 'Not given.', field: 'links[rel=tilesets-map]', severity: 'info', source: 'fields', check: 'fields.map-tilesets', path: '/links',
+    });
+    expect(found.find(finding => finding.field === 'links[rel=map]')).toMatchObject({ severity: 'pass', path: '/links' });
   });
 
   it('says it doesn’t check the fields of a collection served under none of the standards it checks', () => {
     const coverage = { id: 'c', links: [{ href: 'https://a.example/collections/c/coverage', rel: 'http://www.opengis.net/def/rel/ogc/1.0/coverage' }] };
     const found = findings(coverage, FEATURES);
-    expect(found[0]).toEqual({ message: NOT_CHECKED, severity: 'info', source: 'fields', check: 'fields.standard' });
+    expect(found[0]).toEqual({ title: 'Served under none of the standards checked', message: NOT_CHECKED, severity: 'info', source: 'fields', check: 'fields.standard' });
     expect(found.slice(1).every(finding => finding.severity === 'pass' || finding.severity === 'info')).toBe(true);
   });
 });

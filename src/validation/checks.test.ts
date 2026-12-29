@@ -341,34 +341,36 @@ describe('a collection’s locations', () => {
 
 describe('a collection’s own document', () => {
   const fields = (collection: object, conformsTo: string[]) => collectionFieldFindings(collection as Collection, conformsTo, '1.1');
+  // The check of the finding of a field, as the JSON spells it
+  const fieldCheck = (found: readonly ValidationError[], field: string) => found.find(finding => finding.field === field)?.check;
 
   it('says which field each finding is of, and which part of the extent (Vedur)', () => {
     const withLevels = copy(vedur) as Json;
     withLevels.extent.vertical = { interval: [['2', '10']], vrs: 'height' };
     const found = fields(withLevels, EDR_1_1);
-    expect(checkOf(found, 'A: ID')).toBe('fields.id');
-    expect(checkOf(found, 'D: KEYWORDS')).toBe('fields.keywords');
-    expect(checks(found.filter(finding => /^[A-Z](\.\d)?: (Spatial|Temporal|Vertical)/.test(finding.message))))
+    expect(fieldCheck(found, 'id')).toBe('fields.id');
+    expect(fieldCheck(found, 'keywords')).toBe('fields.keywords');
+    expect(checks(found.filter(finding => finding.field?.startsWith('extent.'))))
       .toEqual(['fields.extent-spatial', 'fields.extent-temporal', 'fields.extent-vertical']);
-    expect(checkOf(found, 'F: EXTENT')).toBe('fields.extent');
+    expect(fieldCheck(found, 'extent')).toBe('fields.extent');
     for (const name of ['DATA_QUERIES', 'OUTPUT_FORMATS', 'PARAMETER_NAMES'] as const) {
-      expect(found.find(finding => finding.message.includes(`${name}:`))?.check).toBe(FIELD_CHECKS[name]);
+      expect(fieldCheck(found, name.toLowerCase())).toBe(FIELD_CHECKS[name]);
     }
     const flat = copy(vedur) as Json;
     flat.extent.spatial.bbox = [-25, 63, -13, 67];
-    expect(checkOf(fields(flat, EDR_1_1), 'Legacy bbox format')).toBe('fields.extent-bbox');
+    expect(fieldCheck(fields(flat, EDR_1_1), 'extent.spatial.bbox')).toBe('fields.extent-bbox');
   });
 
   it('says so of a map’s links, a catalog’s type and items, and a collection under no standard checked', () => {
     const maps = ['core', 'collection-map', 'tilesets'].map(name => `${OGC}/ogcapi-maps-1/1.0/conf/${name}`);
     const map = fields(polytope.collections[0], maps);
-    expect(checkOf(map, 'MAP:')).toBe('fields.map');
-    expect(checkOf(map, 'MAP TILESETS')).toBe('fields.map-tilesets');
-    expect(checkOf(fields({ ...polytope.collections[0], crs: ['EPSG:4326'] }, maps), 'CRS')).toBe('fields.crs');
+    expect(fieldCheck(map, 'links[rel=map]')).toBe('fields.map');
+    expect(fieldCheck(map, 'links[rel=tilesets-map]')).toBe('fields.map-tilesets');
+    expect(fieldCheck(fields({ ...polytope.collections[0], crs: ['EPSG:4326'] }, maps), 'crs')).toBe('fields.crs');
     const records = [`${OGC}/ogcapi-records-1/1.0/conf/core`, `${OGC}/ogcapi-features-1/1.0/conf/core`];
     const catalog = fields({ id: 'c', itemType: 'record', type: 'Feature', links: [] }, records);
-    expect(checkOf(catalog, 'TYPE')).toBe('fields.type');
-    expect(checkOf(catalog, 'ITEMS')).toBe('fields.items');
+    expect(fieldCheck(catalog, 'type')).toBe('fields.type');
+    expect(fieldCheck(catalog, 'links[rel=items]')).toBe('fields.items');
     expect(checks(fields({ id: 'c', links: [{ href: 'https://a.example/c/coverage', rel: 'http://www.opengis.net/def/rel/ogc/1.0/coverage' }] }, [`${OGC}/ogcapi-features-1/1.0/conf/core`])).slice(0, 1))
       .toEqual(['fields.standard']);
   });

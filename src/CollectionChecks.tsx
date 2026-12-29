@@ -73,8 +73,8 @@ function asCounted(line: FieldFound, found: readonly ValidationError[]): FieldFo
   return { ...line, severity };
 }
 
-// The collection's fields, one line each: a tick for each given as its standard asks, and an icon where one isn't, its
-// cause above saying what's wrong. A collection under none of the standards checked has its fields shown, which only
+// The collection's fields, one line each, named as the JSON spells them: a tick for each given as its standard asks, and
+// an icon where one isn't, its cause above saying what's wrong. A collection under none of the standards checked has its fields shown, which only
 // its lines say
 function FieldList({ found, shown }: { found: readonly FieldFound[]; shown: boolean }) {
   return (
@@ -84,8 +84,8 @@ function FieldList({ found, shown }: { found: readonly FieldFound[]; shown: bool
           display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr)', columnGap: 0.75, alignItems: 'baseline', py: 0.25,
         }}>
           <Box component="span" sx={{ fontSize: '1rem', display: 'inline-flex', alignSelf: 'start', pt: '1px' }}>{FIELD_ICON[line.severity]}</Box>
-          <Typography variant="body2" component="span" sx={{ minWidth: 0, overflowWrap: 'break-word' }}>
-            {line.title}
+          <Typography variant="body2" component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Box component="code" sx={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{line.title}</Box>
             {shown && line.severity !== 'pass' && (
               <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.75rem' }}>
                 {line.says}

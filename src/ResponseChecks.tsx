@@ -29,7 +29,7 @@ const SEVERITY_ICON = {
 const APP_ICON = <BuildOutlinedIcon fontSize="inherit" color="action" aria-label="The app’s own notice" />;
 const WORST_FIRST = ['error', 'warning', 'info', 'pass'] as const;
 // A finding about the data, and its line in Raw if it's about something there
-type DataNote = { message: string; line?: number; severity?: ValidationError['severity']; source?: ValidationError['source']; rule?: ValidationError['rule'] };
+type DataNote = { message: string; field?: string; line?: number; severity?: ValidationError['severity']; source?: ValidationError['source']; rule?: ValidationError['rule'] };
 const worstFirst = (notes: DataNote[]) => WORST_FIRST.flatMap(severity => notes.filter(note => (note.severity ?? 'info') === severity));
 // The notes with a section of their own, not the data's: about the collection, or a collection's own document
 const OWN_SECTIONS: readonly DataNote['source'][] = ['collection', 'fields', 'listing'];
@@ -125,8 +125,10 @@ export default function ResponseChecks({ schemaName, schemaRule, checkedAs, find
   const serverFindings = findings.filter(finding => !isAppFault(finding));
   const count = checksCount(serverFindings);
   const hasFormat = Boolean(schemaName) || findings.length > 0 || formatNotes.length > 0;
+  // A field's note leads with the field, as the JSON spells it
   const noteItem = (note: DataNote) => (
-    <Item key={note.message} icon={SEVERITY_ICON[note.severity ?? 'info']} line={note.line} onClick={() => note.line !== undefined && onGoToNote?.(note.line)}>
+    <Item key={`${note.field ?? ''}\u0000${note.message}`} icon={SEVERITY_ICON[note.severity ?? 'info']} line={note.line} onClick={() => note.line !== undefined && onGoToNote?.(note.line)}>
+      {note.field && <Box component="code" sx={{ fontFamily: 'monospace', fontSize: '0.8rem', mr: 0.75 }}>{note.field}</Box>}
       {note.message}
       <RuleLinks rule={note.rule} edr={edr} />
     </Item>
