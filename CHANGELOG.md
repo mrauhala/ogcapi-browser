@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.9.0](https://github.com/mrauhala/ogcapi-browser/compare/v0.8.0...v0.9.0) (2026-12-30)
+
+
+### Features
+
+* support downloading binary responses for NetCDF, GRIB2 and GeoTIFF ([#252](https://github.com/mrauhala/ogcapi-browser/issues/252)) ([caf464d](https://github.com/mrauhala/ogcapi-browser/commit/caf464d466625af0c211dbe8232ad19c28a9ff37))
+* the Request pane's checks of its entry, and every entry's fields checked at load ([#254](https://github.com/mrauhala/ogcapi-browser/issues/254)) ([31eb76e](https://github.com/mrauhala/ogcapi-browser/commit/31eb76eed0fb95ab4c7282e0e3e6be227061c868))
+* the Response pane's checks by cause, with the full tally on the tab ([#257](https://github.com/mrauhala/ogcapi-browser/issues/257)) ([668eb4f](https://github.com/mrauhala/ogcapi-browser/commit/668eb4fcb8561c95abf9efcffca7db405cbaf322))
+
+
+### Bug Fixes
+
+* call the OpenAPI document the API definition in the query form and its checks ([#256](https://github.com/mrauhala/ogcapi-browser/issues/256)) ([0bc5173](https://github.com/mrauhala/ogcapi-browser/commit/0bc51735d990e03232d7287a581b427a54538544))
+
 ## [0.8.0](https://github.com/mrauhala/ogcapi-browser/compare/v0.7.0...v0.8.0) (2026-12-29)
 
 
