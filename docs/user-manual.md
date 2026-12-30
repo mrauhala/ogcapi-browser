@@ -442,7 +442,7 @@ The Request pane shows the open collection:
 - **About:** the collection's CRS, time, levels, item type, licence and keywords.
 - The query row and the form.
 
-<img src="images/manual/entry-checks.webp" alt="The checks of KNMI's EV24_oper entry: 3 issues, No title, No description and No keywords, each in 1 place here of 20 collections; its queries in the API definition and its notes folded; and its fields, ticks for 9 and an issue icon for title, description and keywords" width="327">
+<img src="images/manual/entry-checks.webp" alt="The checks of KNMI's EV24_oper entry: 3 issues, No title, No description and No keywords, each in 1 place here of 20 collections; its queries in the API definition and its notes, under Notes, folded; and its fields, ticks for 9 and an issue icon for title, description and keywords" width="335">
 
 *Figure 7. The checks of a collection's entry in `/collections`.*
 
@@ -457,7 +457,7 @@ the collections response, which was checked when the API loaded:
   others.
 - **Its queries in the API definition**, folded: the causes in the API definition about this
   collection's queries. They are said apart, and not counted in the chip.
-- Its notes, folded under **N notes**.
+- Its notes, folded under **Notes** and their number, such as **1 note**.
 - **The collection's fields**, folded, with how many failed and passed in the heading, such as **3
   issues · 9 passed**: a line for each field, named as the JSON spells it, such as `description`,
   `extent.spatial`, `extent.temporal` or `links[rel=items]` for a link by its relation. A tick
@@ -824,8 +824,9 @@ response stays.
 **Data** opens first when there is one; otherwise **Raw**. The tab you choose is kept for the next
 response that has it.
 
-The **Checks** tab shows the count of its worst findings: errors in red, issues in orange or notes
-in blue.
+The **Checks** tab shows how many causes of each kind its checks found, such as **2 errors · 3
+issues**: in red where there is an error, otherwise in orange. Where there are only notes, it shows
+their number in blue, such as **2 notes**.
 
 ### 8.3 Data: CoverageJSON
 
@@ -939,7 +940,9 @@ two spaces, so its line numbers can differ from the bytes as sent.
   buttons (`Cmd+↑`, `Cmd+↓`). The bar under it shows the current line's finding.
 - A **line N** link in **Checks**, **Open in Raw** and **Find in Raw** go to a line in Raw. A cause's
   **Open in Raw** in the validation popover opens its document with every place of the cause flagged
-  (see [9.5](#95-validating-the-service)).
+  (see [9.5](#95-validating-the-service)). In the **Checks** tab, a cause's **Open in Raw** flags only
+  its places in this response; the bar names the cause, and **All findings** flags every finding
+  again (see [9.2](#92-the-checks-tab)).
 - The copy button at the right of the tabs copies the response exactly as received.
 
 Raw has no search of its own and no folding.
@@ -985,8 +988,9 @@ A collection or a response with notes only is valid.
 
 The Checks tab lists the findings for the response, grouped as:
 
-- **The format:** the schema check, such as **CoverageJSON 1.0 schema: 0 errors**, the media type and
-  the format asked for.
+- **The format:** the schema check, with what it found, such as **CoverageJSON 1.0 schema: No faults
+  found** or **… schema: 2 errors · 3 issues · 5 notes**, then the media type and the format asked
+  for. What the schema found is listed under it by cause (see below).
 - **The data:** what is in the response, checked against the standard and against the request.
 - **Against the collection:** the response checked against the collection's metadata. The heading
   names the collection, such as **Against the collection: ecmwf-ifs-pressure**.
@@ -1007,8 +1011,25 @@ sent from the request line, are checked with the schemas of the standards the AP
 **The format**. A collection's own document is checked with the part of each collections schema for
 one collection, of the standard it is served under.
 
-Each list starts with errors, then issues, notes and passes. A finding about a place in the response
-has a **line N** link to it in Raw.
+What the schema found is listed by **cause**, as in the checks of the API
+([9.5](#95-validating-the-service)): one row for each fault, however many places it has, errors first,
+then issues, with the notes folded under **Notes** and their number. A row says what is wrong, such
+as **No default_output_format in variables**, where its places are, such as **44 places in 22
+collections** or **329 places: 7 query types in 47 collections**, the place in general, such as
+`/collections/*/data_queries/*/link/variables`, and the rules it rests on. Press a row to open it:
+**Found** and **Expected**, its collections, its first places and **Show all N places**. **Open in
+Raw**, or a place, opens **Raw** with only the cause's places flagged, at that place or the first;
+the previous and next buttons, or `Cmd+↑` and `Cmd+↓`, step through them, and **All findings**
+flags every finding of the response again.
+
+The loaded API's `/collections`, sent from the request line, lists the same causes as **Collections**
+in the checks of the API: its entries' fields are checked as the load checks them, and a field is
+counted once where a schema found the same member missing or wrong. A collection's own document
+counts a field once in the same way.
+
+The other findings, about the data and against the request, the collection and a map, are listed one
+by one, errors first, then issues, notes and passes. A finding about a place in the response has a
+**line N** link to it in Raw.
 
 When no check applies, the tab says **No schema applies to this response, so there was nothing to
 check it against.** A check that could not run says so under **The format**, such as **The response
@@ -1128,7 +1149,7 @@ in one way, at one kind of place. The same fault in 131 places in 22 collections
   its place, as **in variables** for `/data_queries/*/link/variables`; one missing in the entry
   itself is just **No description**. **found by 3 schemas** says that more than one schema found the same fault, and **2
   folded in** that findings saying only that another form the schema allows failed too were counted
-  with it. The notes are folded under **N notes**. The app's own faults are listed apart under
+  with it. The notes are folded under **Notes** and their number. The app's own faults are listed apart under
   **The app's**. After 50 rows, **Show N more causes** lists the rest.
 - At the bottom, **Checked against …** says what the API was checked against: the schemas of the
   standards it declares, its API definition's OpenAPI version, and the API definition against the
@@ -1180,7 +1201,8 @@ To test a service:
    to check the collection's own document.
 3. Build each query that the collection offers. The form's findings show where the metadata, the
    API definition and EDR disagree.
-4. Send each query, and open **Checks**. Use the **line N** links to find the place in the response.
+4. Send each query, and open **Checks**. Use a cause's **Open in Raw**, or the **line N** links, to
+   find the place in the response.
 5. Look at the data in **Data**. A picture of cells that looks flipped, a profile in the wrong order
    or a chart with gaps is often a server fault that no schema finds.
 
