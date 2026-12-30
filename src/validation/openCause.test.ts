@@ -3,7 +3,7 @@ import type { CapturedResponse } from '../api/capture';
 import type { ResponseDetails } from '../api/sendRequest';
 import type { ValidationError } from '../types/api';
 import { causesOf } from './causes';
-import { canOpen, causeSource, placeFindings, rawDetail, rawPlaces, type SourceInputs } from './openCause';
+import { canOpen, causeSource, openedCause, placeFindings, rawDetail, rawFlags, rawPlaces, type SourceInputs } from './openCause';
 import { harvestedFindings, harvestedResult } from './__fixtures__/findings';
 
 const API = 'https://opendata.fmi.fi/edr';
@@ -83,5 +83,27 @@ describe('a cause’s places in Raw', () => {
     expect(rawPlaces(response, response.places[7]).scrollToPath).toBe(values.places[7].path);
     // None to open at where no place has a pointer
     expect(rawPlaces(causesOf([{ message: 'm', path: 'root', check: 'landing.data-link' }], 'response')[0])).toEqual({ errors: [] });
+  });
+});
+
+describe('a cause opened from the Response pane’s Checks', () => {
+  const findings = harvestedFindings('fmi').filter(finding => finding.section === 'Collections');
+  const values = causesOf(findings, 'response').find(cause => cause.where === '/collections/*/extent/custom/*/values/*')!;
+  const data = '{"collections":[]}';
+
+  it('flags only its places in Raw, at the place asked for or its first, under its title', () => {
+    const opened = openedCause(values, data, findings, values.places[7]);
+    expect(rawFlags(opened, data, findings, '/elsewhere')).toEqual({ findings: placeFindings(values), at: values.places[7].path, cause: 'A number, not a string or null' });
+    expect(rawFlags(openedCause(values, data, findings), data, findings).at).toBe('/collections/0/extent/custom/0/values/0');
+    expect(rawFlags(opened, data, findings).findings).toHaveLength(131);
+  });
+
+  it('flags every finding, where none is opened, or it was opened in another response', () => {
+    const opened = openedCause(values, data, findings);
+    const every = { findings, at: '/collections/3', cause: null };
+    expect(rawFlags(null, data, findings, '/collections/3')).toEqual(every);
+    expect(rawFlags(opened, '{"collections":[{}]}', findings, '/collections/3')).toEqual(every);
+    const others = [...findings];
+    expect(rawFlags(opened, data, others, '/collections/3')).toEqual({ findings: others, at: '/collections/3', cause: null });
   });
 });

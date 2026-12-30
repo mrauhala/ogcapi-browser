@@ -62,8 +62,7 @@ import type { ResponseDetails } from './api/sendRequest';
 import type { Collection, ValidationError } from './DataRetrievalAPI';
 import type { Place } from './types/api';
 import type { Cause } from './validation/causes';
-import { causeTitle } from './validation/causeText';
-import { rawPlaces } from './validation/openCause';
+import { openedCause, rawFlags, type OpenedCause } from './validation/openCause';
 import { useContentTypeDetection } from './hooks/useContentTypeDetection';
 import { useXSLTTransform } from './hooks/useXSLTTransform';
 import type { GeoJsonFeature } from './featureRows';
@@ -265,11 +264,10 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   const [noteLine, setNoteLine] = useState<number | null>(null);
   // A cause opened from Checks: Raw flags its places, and steps through them, in place of every finding's. Only for the
   // response it was opened in
-  const [opened, setOpened] = useState<{ data: string | null; findings: ValidationError[]; title: string; places: ValidationError[]; at?: string } | null>(null);
-  const openedHere = opened && opened.data === data && opened.findings === validationErrors ? opened : null;
+  const [opened, setOpened] = useState<OpenedCause | null>(null);
+  const flags = rawFlags(opened, data, validationErrors, scrollToPath);
   const openCause = useCallback((cause: Cause, at?: Place) => {
-    const { errors: places, scrollToPath: first } = rawPlaces(cause, at);
-    setOpened({ data, findings: validationErrors, title: causeTitle(cause), places, at: first });
+    setOpened(openedCause(cause, data, validationErrors, at));
     setNoteLine(null);
     setPreferredTab('raw');
   }, [data, validationErrors, setOpened, setNoteLine, setPreferredTab]);
@@ -291,7 +289,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   const {
     errorLineList, errorLines, gutterRanges,
     currentErrorIdx, currentError, scrollLine, handlePrevError, handleNextError,
-  } = useValidationErrorNavigation(openedHere?.places ?? validationErrors, formattedData, contentType, openedHere ? openedHere.at : scrollToPath, open && tab === 'raw');
+  } = useValidationErrorNavigation(flags.findings, formattedData, contentType, flags.at, open && tab === 'raw');
 
   // Stepping through the flagged lines leaves the note's behind
   useEffect(() => setNoteLine(null), [currentErrorIdx]);
@@ -513,7 +511,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
 
         {!isLoading && tab === 'raw' && data && (
           <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            {(errorLineList.length > 0 || tabs.length === 0 || openedHere) && (
+            {(errorLineList.length > 0 || tabs.length === 0 || flags.cause !== null) && (
               <Box role="toolbar" aria-label="The response's text" sx={{
                 px: 1,
                 py: 0.25,
@@ -566,10 +564,10 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
                     </>
                   )}
                   {/* The cause whose places are flagged, and the way back to every finding's */}
-                  {openedHere && (
+                  {flags.cause !== null && (
                     <>
-                      <Typography variant="caption" noWrap title={openedHere.title} sx={{ color: 'text.secondary', minWidth: 0, ml: 0.5 }}>
-                        {openedHere.title}
+                      <Typography variant="caption" noWrap title={flags.cause} sx={{ color: 'text.secondary', minWidth: 0, ml: 0.5 }}>
+                        {flags.cause}
                       </Typography>
                       <Button size="small" onClick={() => setOpened(null)} sx={{ py: 0, minWidth: 0, flexShrink: 0, textTransform: 'none' }}>
                         All findings
