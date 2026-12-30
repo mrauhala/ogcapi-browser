@@ -171,6 +171,29 @@ describe('CauseRow', () => {
     }
   });
 
+  // A row's text as it copies, and with each place it may break shown as |
+  const copied = (html: string) => words(html);
+  const breaksOf = (html: string) => words(html.replace(/<wbr\/>/g, '|'));
+
+  it('breaks a pointer only after a /, whether it’s the generalised place or the one place, and copies it as it is', () => {
+    const queries = fmi.find(cause => cause.where === '/data_queries/*/link/variables' && cause.member === 'default_output_format')!;
+    const response = causesOf(queries.findings, 'response')[0];
+    for (const [cause, here] of [[queries, undefined], [queries, 'ecmwf'], [response, undefined]] as const) {
+      const html = renderToStaticMarkup(<CauseRow cause={cause} here={here} />);
+      const pointer = cause.where;
+      expect(breaksOf(html)).toContain(pointer.replace(/\//g, '/|').replace(/\|$/, ''));
+      expect(copied(html)).toContain(` ${pointer} `);
+    }
+    expect(breaksOf(renderToStaticMarkup(<CauseRow cause={response} />))).toContain('/|collections/|*/|data_queries/|*/|link/|variables');
+    // The one place, said whole as its pointer, likewise
+    const href = causesOf(harvestedResult('geomet').errors)[0];
+    const html = renderToStaticMarkup(<CauseRow cause={href} />);
+    expect(breaksOf(html)).toMatch(/^An object, not a string \/\|links\/\|0\/\|href Landing page/);
+    expect(copied(html)).toMatch(/^An object, not a string \/links\/0\/href Landing page/);
+    // Inside a segment only where it's wider than the row: the box still lets it
+    expect(cssOf(html, /<span[^>]*class="[^"]*MuiTypography-caption[^"]*"[^>]*>(?=\/)/)).toContain('overflow-wrap:anywhere');
+  });
+
   it('the app’s own never open', () => {
     const [cause] = causesOf([notChecked('The landing page', new Error('boom'), { section: 'landing page' })]);
     const html = renderToStaticMarkup(<CauseRow cause={cause} defaultOpen />);

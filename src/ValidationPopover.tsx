@@ -37,6 +37,7 @@ import { causeMessage, causePlaces, causeTitle, placesHere } from './validation/
 import { filterCauses, filterWords, isFiltered, NO_FILTER, toggled, type CauseFilter } from './validation/causeFilter';
 import { checkedAgainst } from './validation/checkedAgainst';
 import CauseDetails, { type DetailsView } from './validation/CauseDetails';
+import PointerText from './validation/PointerText';
 import RuleLinks, { EdrVersionNote } from './RuleLinks';
 import { documentChecks, type FindingDocument } from './overview/apiResources';
 import type { CitedEdr } from './standards';
@@ -165,7 +166,7 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view, here, edr }
   const own = here !== undefined && cause.document === 'collectionEntry';
   const document = !where && !own && (!app || cause.findings.some(finding => finding.section)) ? DOCUMENT_NAMES[cause.document] : undefined;
   const parts: ReactNode[] = [
-    ...(where ? [<Box component="span" key="where" sx={MONOSPACE}>{where}</Box>] : []),
+    ...(where ? [<Box component="span" key="where" sx={MONOSPACE}><PointerText path={where} /></Box>] : []),
     ...(document ? [document] : []),
     ...(message ? [message] : []),
   ];
@@ -203,10 +204,11 @@ export function CauseRow({ cause, onOpen, defaultOpen = false, view, here, edr }
               {causeTitle(cause)}
             </ButtonBase>
           )}
-          {/* A pointer breaks where it must; the words after their colon first, each part whole where it fits */}
+          {/* A pointer breaks after a /, and inside a segment only where one is wider than the row; the words after their
+              colon first, each part whole where it fits */}
           {places && (
             <Typography variant="caption" component="span" sx={{ color: 'text.secondary', flex: '0 1 auto', minWidth: 0, overflowWrap: 'anywhere', ...(pointer && MONOSPACE) }}>
-              {pointer ? places : places.split(/(?<=:) /).map((part, index) => (
+              {pointer ? <PointerText path={places} /> : places.split(/(?<=:) /).map((part, index) => (
                 <React.Fragment key={part}>{index > 0 && ' '}<Box component="span" sx={{ display: 'inline-block' }}>{part}</Box></React.Fragment>
               ))}
             </Typography>

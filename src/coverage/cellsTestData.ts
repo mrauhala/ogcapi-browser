@@ -151,7 +151,8 @@ export function pathSection({ n, levels, levelInTuples = false, timeAlong = fals
 
 export const PATH_URL = 'https://example.org/edr/collections/c/trajectory?coords=LINESTRING(20%2060,30%2065)&parameter-name=temperature&f=CoverageJSON';
 
-// Only what shows: the text between tags, without emotion's styles. Read tag by tag, rather than cut out by a pattern
+// Only what shows: the text between tags, without emotion's styles, and nothing for a <wbr>, a place it may break that
+// adds no text. Read tag by tag, rather than cut out by a pattern
 export const words = (html: string) => {
   let inStyle = false;
   const shown: string[] = [];
@@ -159,7 +160,7 @@ export const words = (html: string) => {
     if (piece.startsWith('<')) {
       if (/^<style[\s>]/.test(piece)) inStyle = true;
       else if (piece === '</style>') inStyle = false;
-      shown.push(' ');
+      shown.push(piece === '<wbr/>' ? '' : ' ');
     } else if (!inStyle) {
       shown.push(piece);
     }

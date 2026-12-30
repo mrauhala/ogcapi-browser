@@ -140,7 +140,7 @@ describe('ResponseChecks', () => {
       const at = (text: string) => html.indexOf(text);
       expect(at('schema: 1 error')).toBeGreaterThan(at('>The format<'));
       expect(at('Content-Type is application/prs.coverage+json')).toBeGreaterThan(at('schema: 1 error'));
-      expect(at('>/ranges/t</span>')).toBeGreaterThan(at('Content-Type is'));
+      expect(at('>/<wbr/>ranges/<wbr/>t</span>')).toBeGreaterThan(at('Content-Type is'));
       expect(html).toContain('>CoverageJSON 10</a>');
       // The media type is /req/covjson/definition's, in the version the API declares: none here, so 1.1
       expect(html).toContain('href="https://docs.ogc.org/is/19-086r6/19-086r6.html#_da8d1d16-17c3-6009-f1e9-d07ea6096a7e"');
@@ -336,7 +336,7 @@ describe('ResponseChecks', () => {
       expect(html.split('>CoverageJSON 2</a>').length - 1).toBe(1);
       expect(html.split('>EDR 1.1 /req/covjson/content B, test B.32</a>').length - 1).toBe(1);
       expect(html.indexOf('>CoverageJSON 2</a>')).toBeGreaterThan(html.indexOf('schema: 2 errors'));
-      expect(html.indexOf('>CoverageJSON 2</a>')).toBeLessThan(html.indexOf('>/ranges/t</span>'));
+      expect(html.indexOf('>CoverageJSON 2</a>')).toBeLessThan(html.indexOf('>/<wbr/>ranges/<wbr/>t</span>'));
       // Passing too
       expect(render({ schemaName: 'CoverageJSON 1.0', schemaRule: SCHEMA_RULE })).toContain('>CoverageJSON 2</a>');
     });
