@@ -37,7 +37,7 @@ can:
 - Build a data request in a form, with the geometry drawn on a map. The request URL is built as you
   fill in the form, and you can also edit the URL directly.
 - Send the request and read the response as a picture of grid cells, a chart, a profile, a table, an
-  image or text.
+  image or text. Download a binary response as a file.
 - Check the response against the standards: the data format, the data itself, and what the request
   and the collection said it would be.
 - Validate the service against the OGC JSON schemas and its OpenAPI document.
@@ -815,8 +815,8 @@ response stays.
 
 | Tab | Shown for |
 |---|---|
-| **Data** | CoverageJSON, EDR locations lists, Features items, IWXXM and images |
-| **Raw** | Any response but an image |
+| **Data** | CoverageJSON, EDR locations lists, Features items, IWXXM, images and binary downloads |
+| **Raw** | Any response except an image or binary response |
 | **Headers** | Any response |
 | **Sizes** | Any response |
 | **Checks** | Any response |
@@ -923,6 +923,9 @@ in this response**. **Raw** has what was sent.
 - **Images**, such as a Maps response: **Fit** or **1:1**, **On the map** and its opacity. A table
   under the image compares what the headers say (`Content-Type`, `Content-Crs`, `Content-Bbox`,
   `Content-Datetime`) with what was asked.
+- **Binary responses**, such as NetCDF, GRIB2 and GeoTIFF (`image/tiff`). **Data** shows the format
+  when known, the content type, the size and the headers the browser can read. **Download** saves
+  the response as a file. Its name comes from `Content-Disposition` when available, or the request URL.
 
 A landing page, a collections document, a STAC catalogue or GeoJSON from an EDR data query has no
 **Data** tab. A GeoJSON response from a data query is drawn on the map as **(Fetched)**.
@@ -961,8 +964,8 @@ which header the API could send to show it, such as `Timing-Allow-Origin`.
 
 ### 8.8 Copying
 
-The application has no download. To keep a response, copy it from **Raw**. A pinned cell's **Copy
-path** copies its JSON pointer.
+Copy a text response from **Raw**. To save a binary response, choose **Download** in **Data**.
+A pinned cell's **Copy path** copies its JSON pointer.
 
 ## 9. Checks and validation
 

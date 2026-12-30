@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { checksCount, responseTabs, shownTab } from './responseTabs';
 import type { ValidationError } from './types/api';
 
-const tabs = (hasDataView: boolean, hasImage = false) => responseTabs({ hasResponse: true, hasDataView, hasImage });
+const tabs = (hasDataView: boolean, hasImage = false, hasBinary = false) =>
+  responseTabs({ hasResponse: true, hasDataView, hasImage, hasBinary });
 
 describe('responseTabs', () => {
   it('offers Data when there is a view of the data', () => {
@@ -15,6 +16,10 @@ describe('responseTabs', () => {
 
   it('has no Raw for an image, which has no text', () => {
     expect(tabs(true, true)).toEqual(['data', 'headers', 'sizes', 'checks']);
+  });
+
+  it('has no Raw for a binary response, which has no text', () => {
+    expect(tabs(true, false, true)).toEqual(['data', 'headers', 'sizes', 'checks']);
   });
 
   it('has none without a response', () => {
@@ -37,6 +42,7 @@ describe('shownTab', () => {
     expect(shownTab('data', tabs(false))).toBe('raw');
     expect(shownTab('data', tabs(true))).toBe('data');
     expect(shownTab('raw', tabs(true, true))).toBe('data');
+    expect(shownTab('raw', tabs(true, false, true))).toBe('data');
   });
 
   it('shows the text when there are no tabs', () => {

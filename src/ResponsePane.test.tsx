@@ -442,6 +442,83 @@ describe('ResponsePane', () => {
     expect(html).toContain('blob:abc');
   });
 
+  describe('a binary response', () => {
+    it('opens a NetCDF cube response on Data with the Binary response view, Download link, and no Raw tab', () => {
+      const cubeUrl = 'https://example.test/edr/collections/forecast/cube?bbox=-2,50,2,52';
+      const html = render({
+        url: cubeUrl,
+        contentType: 'application/x-netcdf',
+        binary: { url: 'blob:nc', filename: 'forecast-cube.nc', format: 'NetCDF' },
+        response: {
+          ...OK,
+          sizeBytes: 4096,
+          contentType: 'application/x-netcdf',
+          headers: [{ name: 'content-type', value: 'application/x-netcdf' }, { name: 'x-request-id', value: 'abc' }],
+        },
+      }, cubeUrl);
+
+      expect(tabNames(html)).toEqual(['Data', 'Headers', 'Sizes', 'Checks']);
+      expect(selectedTab(html)).toBe('Data');
+      expect(words(html)).toContain('Binary response');
+      expect(words(html)).toContain('Format NetCDF');
+      expect(words(html)).toContain('Content-Type application/x-netcdf');
+      expect(words(html)).toContain('Size 4.1 KB (4096 B)');
+      expect(words(html)).toContain('x-request-id abc');
+      expect(html).toContain('href="blob:nc"');
+      expect(html).toContain('download="forecast-cube.nc"');
+      expect(html).toContain('>Download<');
+      expect(html).not.toContain('<img');
+      expect(html).not.toContain('The response has no body.');
+      expect(html).not.toContain('Transforming XSLT');
+    });
+
+    it('opens a GeoTIFF items response on the Binary response view instead of an unreadable <img>', () => {
+      const itemUrl = 'https://example.test/edr/collections/land-cover/items?f=GeoTiff';
+      const html = render({
+        url: itemUrl,
+        contentType: 'image/tiff; application=geotiff',
+        binary: { url: 'blob:tif', filename: 'land-cover-items.tif', format: 'GeoTIFF' },
+        response: {
+          ...OK,
+          sizeBytes: 12000,
+          contentType: 'image/tiff; application=geotiff',
+          headers: [{ name: 'content-type', value: 'image/tiff; application=geotiff' }],
+        },
+      }, itemUrl);
+
+      expect(tabNames(html)).toEqual(['Data', 'Headers', 'Sizes', 'Checks']);
+      expect(selectedTab(html)).toBe('Data');
+      expect(words(html)).toContain('Format GeoTIFF');
+      expect(html).toContain('href="blob:tif"');
+      expect(html).toContain('download="land-cover-items.tif"');
+      expect(html).not.toContain('<img');
+    });
+
+    it('still validates Content-Bbox on Checks when an OGC API Maps request returns image/tiff', () => {
+      const mapUrl = 'https://meteocore.app.meteo.fi/collections/ecmwf/map?bbox=15.5,58.5,35.5,71.0';
+      const html = render({
+        url: mapUrl,
+        contentType: 'image/tiff',
+        binary: { url: 'blob:map-tif', filename: 'ecmwf-map.tif', format: 'TIFF' },
+        response: {
+          ...OK,
+          sizeBytes: 8192,
+          contentType: 'image/tiff',
+          // Content-Bbox completely disjoint from requested bbox -> must be flagged as 1 error in Checks
+          headers: [
+            { name: 'content-type', value: 'image/tiff' },
+            { name: 'content-crs', value: '<http://www.opengis.net/def/crs/OGC/1.3/CRS84>' },
+            { name: 'content-bbox', value: '-10,-10,-5,-5' },
+          ],
+        },
+      }, mapUrl);
+
+      expect(selectedTab(html)).toBe('Data');
+      expect(words(html)).toContain('Binary response');
+      expect(checksLabel(html)).toBe('Checks 1 error');
+    });
+  });
+
   describe('a map response', () => {
     const MATCH = maps.responses.matchView;
     const bytes = (base64: string) => readImageBytes(Uint8Array.from(atob(base64), char => char.charCodeAt(0)));

@@ -5,13 +5,18 @@ import { counted, tallyCauses, tallyText } from './validation/severity';
 export type ResponseTab = 'data' | 'raw' | 'headers' | 'sizes' | 'checks';
 
 // The ways to read a response. Data only if there's a view of the data, and Raw only if there's text
-// to show or none at all to say so: an image has no text. A stored response or a failure with no
-// response has no tabs, since there's only its text, if that.
-export function responseTabs({ hasResponse, hasDataView, hasImage }: { hasResponse: boolean; hasDataView: boolean; hasImage: boolean }): ResponseTab[] {
+// to show or none at all to say so: an image or binary response has no text. A stored response or a
+// failure with no response has no tabs, since there's only its text, if that.
+export function responseTabs({ hasResponse, hasDataView, hasImage, hasBinary = false }: {
+  hasResponse: boolean;
+  hasDataView: boolean;
+  hasImage: boolean;
+  hasBinary?: boolean;
+}): ResponseTab[] {
   if (!hasResponse) return [];
   return [
     ...(hasDataView ? ['data' as const] : []),
-    ...(hasImage ? [] : ['raw' as const]),
+    ...(hasImage || hasBinary ? [] : ['raw' as const]),
     'headers', 'sizes', 'checks',
   ];
 }

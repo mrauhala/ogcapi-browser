@@ -7,6 +7,7 @@ import { useGeoJsonLayers } from '../contexts/GeoJsonLayerContext';
 import { useMapInteraction } from '../contexts/MapInteractionContext';
 import { useService } from '../contexts/ServiceContext';
 import { locationsSchemaOf, validateQueryResponse } from '../locations/locationsList';
+import { buildBinaryResponse, decodeResponseText, isBinaryResponse, isRenderableImageType, type BinaryResponse } from '../query/binaryResponse';
 import { imageUrlOf, releaseImageUrl } from '../query/imageUrl';
 import { notAnImage, readImageBytes, type ImageBytes } from '../query/mapResponse';
 import type { QueryResultValidation } from '../QueryResultValidator';
@@ -29,9 +30,11 @@ export function useQueryResponse(showResponse: () => void) {
 
   const [data, setData] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const imageUrlRef = useRef<string | null>(null);
+  // A response owns at most one URL, for an image or a download.
+  const mediaUrlRef = useRef<string | null>(null);
   // What an image's bytes say: its format and size from its header, and what it starts with
   const [image, setImage] = useState<ImageBytes | null>(null);
+  const [binary, setBinary] = useState<BinaryResponse | null>(null);
   const [contentType, setContentType] = useState<string | null>(null);
   // Status, time, size and headers of what was fetched; null for a stored copy, which has none of them
   const [response, setResponse] = useState<ResponseDetails | null>(null);
@@ -51,13 +54,19 @@ export function useQueryResponse(showResponse: () => void) {
   // A tab a stored response asked to be shown in, as Raw for a cause's places: a new one each time it's asked
   const [requestedTab, setRequestedTab] = useState<{ tab: ResponseTab } | null>(null);
 
-  // Release the image URL of a previous response
-  const releaseImage = useCallback(() => {
-    if (imageUrlRef.current) {
-      releaseImageUrl(imageUrlRef.current);
-      imageUrlRef.current = null;
-    }
+  const releaseMedia = useCallback(() => {
+    if (mediaUrlRef.current) releaseImageUrl(mediaUrlRef.current);
+    mediaUrlRef.current = null;
     setImageUrl(null);
+    setImage(null);
+    setBinary(null);
+  }, []);
+
+  // Hiding the pane keeps the response. Unmounting its owner ends the request and releases the URL.
+  useEffect(() => () => {
+    fetchControllerRef.current?.abort();
+    fetchControllerRef.current = null;
+    if (mediaUrlRef.current) releaseImageUrl(mediaUrlRef.current);
   }, []);
 
   // Listen for validation error clicks to open API response viewer with stored data
@@ -69,7 +78,7 @@ export function useQueryResponse(showResponse: () => void) {
       // Replaces whatever the pane had, so a fetch still on its way mustn't arrive over it
       fetchControllerRef.current?.abort();
       fetchControllerRef.current = null;
-      releaseImage();
+      releaseMedia();
       showResponseLocation(null);
       showResponse();
       setSentAt(null);
@@ -92,9 +101,8 @@ export function useQueryResponse(showResponse: () => void) {
     const handleApiCleared = () => {
       fetchControllerRef.current?.abort();
       fetchControllerRef.current = null;
-      releaseImage();
+      releaseMedia();
       showResponseLocation(null);
-      setImage(null);
       setSentAt(null);
       setCancelledAfterMs(null);
       setError(null);
@@ -115,7 +123,7 @@ export function useQueryResponse(showResponse: () => void) {
       document.removeEventListener('open-validation-response', handleOpenValidationResponse);
       document.removeEventListener('api-cleared', handleApiCleared);
     };
-  }, [releaseImage, showResponse, showResponseLocation]);
+  }, [releaseMedia, showResponse, showResponseLocation]);
 
   // Fetches a query into the response pane, with the Accept it asks for, if any
   const fetchQuery = useCallback(async (requestUrl: string, accept: string | null = null) => {
@@ -137,7 +145,7 @@ export function useQueryResponse(showResponse: () => void) {
     setData(null);
     setContentType(null);
     setResponse(null);
-    releaseImage();
+    releaseMedia();
     showResponseLocation(null);
 
     try {
@@ -148,14 +156,24 @@ export function useQueryResponse(showResponse: () => void) {
       setResponse(details);
       setContentType(responseType);
 
-      const failure = httpFailure(status, body);
+      // Keep a readable error on Raw, but don't decode a binary error body to look for a message.
+      const download = isBinaryResponse(responseType, body, status);
+      const previewImage = isRenderableImageType(responseType);
+      const responseData = download || previewImage ? null : decodeResponseText(responseType, body);
+      const failure = httpFailure(status, download ? null : responseData ?? body);
       if (failure) setError(failure);
 
-      // An image response (image/png, image/jpeg, image/webp, image/svg+xml, etc.), for the pane's <img> and the map:
-      // a raster as a blob: URL, anything else as a data: URL (imageUrlOf says why)
-      if (responseType.startsWith('image/')) {
+      if (download) {
+        const file = buildBinaryResponse({ body, contentType: responseType, headers: details.headers, url: requestUrl });
+        mediaUrlRef.current = file.url;
+        setBinary(file);
+        return;
+      }
+
+      // An image the pane and map can show: a raster as a blob: URL, anything else as a data: URL (imageUrlOf says why)
+      if (previewImage) {
         const shownFrom = imageUrlOf(body, responseType);
-        imageUrlRef.current = shownFrom;
+        mediaUrlRef.current = shownFrom;
         setImageUrl(shownFrom);
         const bytes = readImageBytes(new Uint8Array(body, 0, Math.min(body.byteLength, 64 * 1024)));
         setImage(bytes);
@@ -165,8 +183,8 @@ export function useQueryResponse(showResponse: () => void) {
       }
 
       // Text-ish response: decode the arraybuffer and continue with the existing pipeline.
-      const responseData = new TextDecoder('utf-8').decode(body);
-      setData(responseData);
+      const text = responseData ?? '';
+      setData(text);
 
       // An error's body is shown as it came, but isn't data to check or map
       if (failure) return;
@@ -177,8 +195,8 @@ export function useQueryResponse(showResponse: () => void) {
       try {
         const document = apiDocumentOf(requestUrl, apiUrl);
         validation = document
-          ? await validateApiDocument(document, responseData, conformsTo)
-          : await validateQueryResponse(responseData, responseType, requestUrl, locationsSchemaOf(requestUrl, apiUrl, conformsTo));
+          ? await validateApiDocument(document, text, conformsTo)
+          : await validateQueryResponse(text, responseType, requestUrl, locationsSchemaOf(requestUrl, apiUrl, conformsTo));
       } catch (e) {
         console.error('Query result validation failed:', e);
         // The app's own fault, which leaves the response unchecked rather than with nothing to check it against
@@ -197,7 +215,7 @@ export function useQueryResponse(showResponse: () => void) {
       // but isn't a Feature(Collection).
       if (responseType.includes('json')) {
         try {
-          const geoJsonData = JSON.parse(responseData);
+          const geoJsonData = JSON.parse(text);
 
           if (geoJsonData.type === 'FeatureCollection' || geoJsonData.type === 'Feature') {
             // Generate a title from the URL or use a default
@@ -243,7 +261,7 @@ export function useQueryResponse(showResponse: () => void) {
         setSentAt(null);
       }
     }
-  }, [getAuthCredentials, setGeoJsonLayers, showResponse, releaseImage, showResponseLocation, apiUrl, conformsTo]);
+  }, [getAuthCredentials, setGeoJsonLayers, showResponse, releaseMedia, showResponseLocation, apiUrl, conformsTo]);
 
   // The pane's Try again: the request that failed or was cancelled, even if the query builder has moved on
   const retry = useCallback(() => {
@@ -259,10 +277,11 @@ export function useQueryResponse(showResponse: () => void) {
     setSentAt(null);
     setCancelledAfterMs(Date.now() - sentAt);
     // An answer being checked has its body and details set already
+    releaseMedia();
     setData(null);
     setContentType(null);
     setResponse(null);
-  }, [sentAt]);
+  }, [sentAt, releaseMedia]);
 
   return {
     fetchQuery,
@@ -271,6 +290,7 @@ export function useQueryResponse(showResponse: () => void) {
       data,
       imageUrl,
       image,
+      binary,
       contentType,
       response,
       isLoading: sentAt !== null,

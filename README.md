@@ -52,6 +52,7 @@ service follows the standards.
     *A point over time on MeteoCore, a chart per parameter with its figures. [Open it in the app](https://ogcapi-browser.meteo.fi/#request=https%3A%2F%2Fmeteocore.app.meteo.fi%2Fedr%2Fcollections%2Fecmwf-ifs-pressure%2Fposition%3Fcoords%3DPOINT%2824.94%2060.17%29%26z%3D850%26parameter-name%3Dt%2Cr%2Cws).*
   - **IWXXM** rendered for reading, **images**, and **feature tables**. Features items can be
     filtered by their queryables.
+  - **Binary responses** such as NetCDF, GRIB2 and GeoTIFF can be downloaded from the Data tab.
 - **Checks:** what's wrong with a response and what's right. Each finding is an error, an issue, a
   note or a pass, at its line in Raw. Many link to the section of the standard they rest on.
   - **The format:** the CoverageJSON 1.0 schema, each coverage as the domainType it inherits, or

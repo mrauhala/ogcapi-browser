@@ -28,8 +28,10 @@ import ResponseHeaders from './ResponseHeaders';
 import ResponseSizes from './ResponseSizes';
 import ResponseStatusLine from './ResponseStatusLine';
 import ResponseImage from './ResponseImage';
+import ResponseBinary from './ResponseBinary';
 import ResponseWaiting, { ResponseCancelled } from './ResponseWaiting';
 import { usePublishMapImage, type MapImage } from './contexts/mapImage';
+import type { BinaryResponse } from './query/binaryResponse';
 import { isMapRequest, notAnImage, readMapResponse, type ImageBytes } from './query/mapResponse';
 import { mapFindings } from './query/mapFindings';
 import { apiDocsParams } from './query/declared';
@@ -74,10 +76,12 @@ interface ResponsePaneProps {
   open: boolean;
   onClose: () => void;
   data: string | null;
-  // For image/* responses: a blob: or data: URL the pane renders via <img>. data stays null in that case.
+  // For image previews: a blob: or data: URL the pane renders via <img>. data stays null in that case.
   imageUrl?: string | null;
   // What the image's bytes say: its format, size and what it starts with
   image?: ImageBytes | null;
+  // A file to download in Data, in place of a preview
+  binary?: BinaryResponse | null;
   contentType: string | null;
   // Null without a response (a network failure) and for a stored response, which wasn't sent just now
   response?: ResponseDetails | null;
@@ -123,6 +127,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   data,
   imageUrl = null,
   image = null,
+  binary = null,
   contentType,
   response = null,
   isLoading,
@@ -187,7 +192,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   // response has no status to say it's one. Its body is read as JSON whatever its Content-Type says, as the format is
   // judged by the body too
   const { apiUrl, conformsTo, captured } = useApi();
-  const answered = response !== null && response.status >= 200 && response.status < 300 && (Boolean(data) || imageUrl !== null);
+  const answered = response !== null && response.status >= 200 && response.status < 300 && (Boolean(data) || imageUrl !== null || binary !== null);
   const bodyJson = useMemo(() => parsedJson ?? (answered && data && /^\s*\{/.test(data) ? jsonOrNull(data) : null), [parsedJson, answered, data]);
 
   // A collection's own document of the loaded API, a success: its fields as the standard it's served under asks, as
@@ -253,8 +258,9 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
   const tabs = responseTabs({
     hasResponse: response !== null && !isLoading,
     // A response the app failed to read opens there too, on the line that says so
-    hasDataView: coverage !== null || coverageFault !== null || isIWXXM() || imageUrl !== null || locations !== null || items !== null,
+    hasDataView: coverage !== null || coverageFault !== null || isIWXXM() || imageUrl !== null || binary !== null || locations !== null || items !== null,
     hasImage: imageUrl !== null && !bodyNotImage,
+    hasBinary: binary !== null,
   });
   const tab = shownTab(preferredTab, tabs);
 
@@ -461,6 +467,10 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
           <ResponseImage imageUrl={imageUrl} image={image} contentType={contentType ?? ''} reading={mapReading} />
         )}
 
+        {!isLoading && tab === 'data' && binary && response && (
+          <ResponseBinary binary={binary} response={response} />
+        )}
+
         {!isLoading && tab === 'data' && coverage && (
           <CoverageData summary={coverage} view={coverageView} onViewChange={setCoverageView} />
         )}
@@ -477,7 +487,7 @@ const ResponsePane: React.FC<ResponsePaneProps> = ({
           </Alert>
         )}
 
-        {!isLoading && tab === 'data' && data && !imageUrl && !coverage && !coverageFault && !locations && !items && (
+        {!isLoading && tab === 'data' && data && !imageUrl && !binary && !coverage && !coverageFault && !locations && !items && (
           <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', backgroundColor: 'background.paper' }}>
             {transformedHtml && !isTransforming ? (
               <iframe

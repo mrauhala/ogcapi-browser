@@ -6,7 +6,7 @@ import type { ResponseHeader } from './api/sendRequest';
 const TITLE_SX = { display: 'block', color: 'text.secondary', fontWeight: 500, mb: 0.5 };
 
 // Headers, stacked in a narrow pane, where a long name would leave its value no room
-const HeaderList = ({ headers }: { headers: ResponseHeader[] }) => (
+export const HeaderList = ({ headers }: { headers: ResponseHeader[] }) => (
   <Box
     component="dl"
     sx={{
